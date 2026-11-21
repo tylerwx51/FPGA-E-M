@@ -1,0 +1,54 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>FDTD Throughput</title>
+<style>
+  body { margin: 0; font-family: var(--font-sans, system-ui, sans-serif); color: var(--foreground); }
+  .t { font-size: 13px; font-weight: 600; margin: 0 0 2px; }
+  .sub { font-size: 12px; color: var(--muted-foreground); margin: 0 0 10px; }
+  .row { display: grid; grid-template-columns: 200px 1fr; align-items: center; gap: 10px; height: 34px; }
+  .lab { font-size: 12.5px; text-align: right; line-height: 1.2; }
+  .lab small { display: block; color: var(--muted-foreground); font-size: 11px; }
+  .track { position: relative; height: 18px; }
+  .bar { position: absolute; left: 0; top: 0; height: 18px; border-radius: 0 4px 4px 0; background: var(--chart-1); }
+  .bar.est { background: repeating-linear-gradient(135deg, transparent 0 4px, color-mix(in srgb, var(--chart-1) 45%, transparent) 4px 6px);
+             outline: 1.5px dashed var(--chart-1); outline-offset: -1.5px; }
+  .val { position: absolute; top: 1px; font-size: 12px; color: var(--foreground); white-space: nowrap; }
+  .row:hover .bar { filter: brightness(1.15); }
+  .axis { display: grid; grid-template-columns: 200px 1fr; gap: 10px; font-size: 11px; color: var(--muted-foreground); margin-top: 4px; }
+  .ticks { position: relative; height: 14px; border-top: 1px solid var(--border); }
+  .ticks span { position: absolute; transform: translateX(-50%); top: 2px; }
+  @media (max-width: 520px) { .row, .axis { grid-template-columns: 120px 1fr; } }
+</style></head>
+<body>
+<p class="t">Cell updates per second (one update = new Hx, Hy and Ez for one cell)</p>
+<p class="sub">256×256 grid. NumPy measured on a Ryzen 7 7800X3D, one thread. FPGA: step counter read back over JTAG with stepping unthrottled (fused: 1,045 clocks per step at 74.25 MHz).</p>
+<div id="chart"></div>
+<div class="axis"><div></div><div class="ticks" id="ticks"></div></div>
+<script>
+const rows = [
+  { name: "FPGA, 64 lanes, H+E fused", note: "measured on the board", v: 4662, steps: 71130 },
+  { name: "FPGA, 64 lanes, 2 passes", note: "measured, previous build", v: 2352, steps: 35887 },
+  { name: "NumPy float32", note: "plain FDTD, no rounding", v: 342.6, steps: 5228 },
+  { name: "NumPy int64", note: "bit-exact model of the RTL", v: 41.9, steps: 639 },
+  { name: "FPGA, 1 cell / clock", note: "first build", v: 37.1, steps: 566 },
+];
+const max = 6000;
+const chart = document.getElementById("chart");
+for (const r of rows) {
+  const pct = (r.v / max) * 100;
+  const el = document.createElement("div");
+  el.className = "row";
+  el.title = `${r.name}: ${r.v} Mcell/s, ${r.steps.toLocaleString()} steps/s` + (r.est ? " (estimate)" : "");
+  el.innerHTML = `<div class="lab">${r.name}<small>${r.note}</small></div>
+    <div class="track"><div class="bar${r.est ? " est" : ""}" style="width:${pct}%"></div>
+    <span class="val" style="left:calc(${pct}% + 6px)">${r.v} M/s · ${r.steps.toLocaleString()} steps/s</span></div>`;
+  chart.appendChild(el);
+}
+const ticks = document.getElementById("ticks");
+for (const t of [0, 1000, 2000, 3000, 4000, 5000]) {
+  const s = document.createElement("span");
+  s.style.left = `${(t / max) * 100}%`;
+  s.textContent = t;
+  ticks.appendChild(s);
+}
+</script>
+</body></html>

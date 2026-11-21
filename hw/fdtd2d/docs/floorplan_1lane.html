@@ -1,0 +1,1000 @@
+<!doctype html><html><head><meta charset="utf-8"><title>FDTD Floorplan</title>
+<style>
+:root{--fg:var(--foreground,#1b1b1f);--mut:var(--muted-foreground,#8a8a96);--bd:var(--border,#d8d8de);
+--c1:var(--chart-1,#3b82f6);--c2:var(--chart-2,#10b981);--c3:var(--chart-3,#f59e0b);--c4:var(--chart-4,#a855f7);
+--c5:var(--chart-5,#ef4444);--c6:var(--chart-6,#06b6d4);--c7:var(--warning,#eab308)}
+body{margin:0;font-family:var(--font-sans,system-ui,sans-serif);color:var(--fg)}
+svg{width:100%;height:auto;display:block}
+.hps{fill:none;stroke:var(--bd);stroke-dasharray:6 4}
+.hpsl{font-size:22px;font-weight:700;fill:var(--mut)}
+.lbl{font-size:11px;fill:var(--mut)}
+.ax{font-size:9px;fill:var(--mut)}
+.colm{fill:var(--mut);opacity:.10} .cold{fill:var(--c6);opacity:.12}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;margin:8px 0}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+p{font-size:12px;color:var(--mut);margin:4px 0}
+</style></head><body>
+<div class="legend"><span><i style="background:var(--c1)"></i>Ez RAM</span><span><i style="background:var(--c2)"></i>Hx RAM</span><span><i style="background:var(--c3)"></i>Hy RAM</span><span><i style="background:var(--c4)"></i>Display buffer</span><span><i style="background:var(--c5)"></i>Material map + small ROMs</span><span><i style="background:var(--c6)"></i>Core pipeline / control / DSP</span><span><i style="background:var(--c7)"></i>Video timing</span><span><i style="background:var(--mut)"></i>I²C, JTAG status probe, misc</span></div>
+<svg viewBox="0 0 729 745" role="img" aria-label="Chip floorplan of the fitted FDTD design">
+<rect x="450" y="-9" width="279" height="396" class="hps"/>
+<text x="522" y="180" class="hpsl">HPS</text>
+<text x="486" y="198" class="lbl">hard ARM subsystem</text>
+<text x="486" y="212" class="lbl">(no fabric here)</text>
+<rect x="45" y="27" width="9" height="693" class="colm"/>
+<rect x="126" y="27" width="9" height="693" class="colm"/>
+<rect x="234" y="27" width="9" height="693" class="colm"/>
+<rect x="342" y="27" width="9" height="693" class="colm"/>
+<rect x="369" y="27" width="9" height="693" class="colm"/>
+<rect x="441" y="27" width="9" height="693" class="colm"/>
+<rect x="522" y="396" width="9" height="324" class="colm"/>
+<rect x="621" y="396" width="9" height="324" class="colm"/>
+<rect x="684" y="396" width="9" height="324" class="colm"/>
+<rect x="180" y="27" width="9" height="693" class="cold"/>
+<rect x="288" y="27" width="9" height="693" class="cold"/>
+<rect x="136" y="631" width="7" height="7" fill="var(--c6)" opacity="1.00"><title>LAB X15 Y10: core 44</title></rect>
+<rect x="136" y="658" width="7" height="7" fill="var(--mut)" opacity="0.79"><title>LAB X15 Y7: dbg 27</title></rect>
+<rect x="118" y="667" width="7" height="7" fill="var(--mut)" opacity="0.63"><title>LAB X13 Y6: dbg 17</title></rect>
+<rect x="325" y="460" width="7" height="7" fill="var(--c6)" opacity="0.68"><title>LAB X36 Y29: core 17, dbg 3</title></rect>
+<rect x="325" y="442" width="7" height="7" fill="var(--c6)" opacity="1.00"><title>LAB X36 Y31: core 42</title></rect>
+<rect x="352" y="451" width="7" height="7" fill="var(--c6)" opacity="0.76"><title>LAB X39 Y30: core 25</title></rect>
+<rect x="100" y="640" width="7" height="7" fill="var(--mut)" opacity="0.74"><title>LAB X11 Y9: dbg 24</title></rect>
+<rect x="100" y="658" width="7" height="7" fill="var(--mut)" opacity="0.69"><title>LAB X11 Y7: dbg 21</title></rect>
+<rect x="253" y="694" width="7" height="7" fill="var(--c7)" opacity="0.80"><title>LAB X28 Y3: video 28</title></rect>
+<rect x="262" y="694" width="7" height="7" fill="var(--c7)" opacity="0.87"><title>LAB X29 Y3: video 32</title></rect>
+<rect x="136" y="613" width="7" height="7" fill="var(--mut)" opacity="0.79"><title>LAB X15 Y12: dbg 17, core 10</title></rect>
+<rect x="82" y="640" width="7" height="7" fill="var(--mut)" opacity="0.87"><title>LAB X9 Y9: dbg 32</title></rect>
+<rect x="82" y="649" width="7" height="7" fill="var(--mut)" opacity="0.53"><title>LAB X9 Y8: dbg 11</title></rect>
+<rect x="298" y="478" width="7" height="7" fill="var(--c7)" opacity="0.90"><title>LAB X33 Y27: video 34</title></rect>
+<rect x="316" y="487" width="7" height="7" fill="var(--c7)" opacity="0.85"><title>LAB X35 Y26: video 31</title></rect>
+<rect x="91" y="640" width="7" height="7" fill="var(--mut)" opacity="0.85"><title>LAB X10 Y9: dbg 31</title></rect>
+<rect x="91" y="631" width="7" height="7" fill="var(--mut)" opacity="0.94"><title>LAB X10 Y10: dbg 36</title></rect>
+<rect x="298" y="487" width="7" height="7" fill="var(--c7)" opacity="0.69"><title>LAB X33 Y26: video 21</title></rect>
+<rect x="109" y="658" width="7" height="7" fill="var(--mut)" opacity="0.69"><title>LAB X12 Y7: dbg 21</title></rect>
+<rect x="334" y="451" width="7" height="7" fill="var(--c7)" opacity="0.90"><title>LAB X37 Y30: video 21, core 13</title></rect>
+<rect x="307" y="514" width="7" height="7" fill="var(--c6)" opacity="0.76"><title>LAB X34 Y23: core 25</title></rect>
+<rect x="316" y="514" width="7" height="7" fill="var(--c6)" opacity="0.79"><title>LAB X35 Y23: core 25, dbg 2</title></rect>
+<rect x="325" y="514" width="7" height="7" fill="var(--c6)" opacity="0.66"><title>LAB X36 Y23: core 17, dbg 2</title></rect>
+<rect x="334" y="505" width="7" height="7" fill="var(--c6)" opacity="0.79"><title>LAB X37 Y24: core 27</title></rect>
+<rect x="361" y="496" width="7" height="7" fill="var(--c6)" opacity="0.97"><title>LAB X40 Y25: core 38</title></rect>
+<rect x="334" y="496" width="7" height="7" fill="var(--c6)" opacity="0.85"><title>LAB X37 Y25: core 31</title></rect>
+<rect x="136" y="649" width="7" height="7" fill="var(--mut)" opacity="0.95"><title>LAB X15 Y8: dbg 36, core 1</title></rect>
+<rect x="334" y="442" width="7" height="7" fill="var(--c6)" opacity="0.89"><title>LAB X37 Y31: core 29, hy 4</title></rect>
+<rect x="352" y="496" width="7" height="7" fill="var(--c6)" opacity="0.68"><title>LAB X39 Y25: core 19, mat 1</title></rect>
+<rect x="352" y="487" width="7" height="7" fill="var(--c6)" opacity="0.72"><title>LAB X39 Y26: core 23</title></rect>
+<rect x="307" y="496" width="7" height="7" fill="var(--c6)" opacity="1.00"><title>LAB X34 Y25: core 40</title></rect>
+<rect x="298" y="469" width="7" height="7" fill="var(--c6)" opacity="1.00"><title>LAB X33 Y28: core 40</title></rect>
+<rect x="298" y="460" width="7" height="7" fill="var(--c6)" opacity="1.00"><title>LAB X33 Y29: core 40</title></rect>
+<rect x="316" y="451" width="7" height="7" fill="var(--c6)" opacity="0.51"><title>LAB X35 Y30: core 10</title></rect>
+<rect x="280" y="424" width="7" height="7" fill="var(--c6)" opacity="0.68"><title>LAB X31 Y33: core 20</title></rect>
+<rect x="298" y="424" width="7" height="7" fill="var(--c6)" opacity="0.74"><title>LAB X33 Y33: core 24</title></rect>
+<rect x="280" y="442" width="7" height="7" fill="var(--c6)" opacity="0.48"><title>LAB X31 Y31: core 8</title></rect>
+<rect x="280" y="406" width="7" height="7" fill="var(--c6)" opacity="0.53"><title>LAB X31 Y35: core 11</title></rect>
+<rect x="271" y="424" width="7" height="7" fill="var(--c6)" opacity="0.41"><title>LAB X30 Y33: core 4</title></rect>
+<rect x="280" y="469" width="7" height="7" fill="var(--c6)" opacity="0.68"><title>LAB X31 Y28: core 20</title></rect>
+<rect x="280" y="460" width="7" height="7" fill="var(--c6)" opacity="0.51"><title>LAB X31 Y29: core 10</title></rect>
+<rect x="280" y="451" width="7" height="7" fill="var(--c6)" opacity="0.64"><title>LAB X31 Y30: core 18</title></rect>
+<rect x="298" y="406" width="7" height="7" fill="var(--c6)" opacity="0.58"><title>LAB X33 Y35: core 14</title></rect>
+<rect x="190" y="523" width="7" height="7" fill="var(--c6)" opacity="1.00"><title>LAB X21 Y22: core 40</title></rect>
+<rect x="316" y="415" width="7" height="7" fill="var(--c6)" opacity="0.72"><title>LAB X35 Y34: core 23</title></rect>
+<rect x="316" y="424" width="7" height="7" fill="var(--c6)" opacity="0.71"><title>LAB X35 Y33: core 22</title></rect>
+<rect x="352" y="424" width="7" height="7" fill="var(--c6)" opacity="0.69"><title>LAB X39 Y33: core 21</title></rect>
+<rect x="298" y="433" width="7" height="7" fill="var(--c6)" opacity="0.66"><title>LAB X33 Y32: core 19</title></rect>
+<rect x="307" y="451" width="7" height="7" fill="var(--c6)" opacity="0.48"><title>LAB X34 Y30: core 8</title></rect>
+<rect x="280" y="478" width="7" height="7" fill="var(--c6)" opacity="0.54"><title>LAB X31 Y27: core 12</title></rect>
+<rect x="352" y="415" width="7" height="7" fill="var(--c6)" opacity="0.71"><title>LAB X39 Y34: core 22</title></rect>
+<rect x="298" y="442" width="7" height="7" fill="var(--c6)" opacity="0.38"><title>LAB X33 Y31: core 2</title></rect>
+<rect x="361" y="415" width="7" height="7" fill="var(--c6)" opacity="0.64"><title>LAB X40 Y34: core 18</title></rect>
+<rect x="361" y="424" width="7" height="7" fill="var(--c6)" opacity="0.74"><title>LAB X40 Y33: core 24</title></rect>
+<rect x="298" y="451" width="7" height="7" fill="var(--c6)" opacity="0.92"><title>LAB X33 Y30: core 35</title></rect>
+<rect x="352" y="442" width="7" height="7" fill="var(--c6)" opacity="0.76"><title>LAB X39 Y31: core 16, hx 9</title></rect>
+<rect x="496" y="559" width="7" height="7" fill="var(--c6)" opacity="0.74"><title>LAB X55 Y18: core 16, ez 8</title></rect>
+<rect x="136" y="640" width="7" height="7" fill="var(--c6)" opacity="0.80"><title>LAB X15 Y9: core 28</title></rect>
+<rect x="280" y="487" width="7" height="7" fill="var(--c6)" opacity="0.58"><title>LAB X31 Y26: core 14</title></rect>
+<rect x="325" y="190" width="7" height="7" fill="var(--c6)" opacity="0.97"><title>LAB X36 Y59: core 38</title></rect>
+<rect x="316" y="181" width="7" height="7" fill="var(--c6)" opacity="0.80"><title>LAB X35 Y60: core 28</title></rect>
+<rect x="316" y="190" width="7" height="7" fill="var(--c6)" opacity="0.68"><title>LAB X35 Y59: core 20</title></rect>
+<rect x="298" y="316" width="7" height="7" fill="var(--c6)" opacity="0.79"><title>LAB X33 Y45: core 27</title></rect>
+<rect x="298" y="325" width="7" height="7" fill="var(--c6)" opacity="1.00"><title>LAB X33 Y44: core 40</title></rect>
+<rect x="298" y="334" width="7" height="7" fill="var(--c6)" opacity="0.97"><title>LAB X33 Y43: core 38</title></rect>
+<rect x="298" y="361" width="7" height="7" fill="var(--c6)" opacity="0.59"><title>LAB X33 Y40: core 15</title></rect>
+<rect x="298" y="370" width="7" height="7" fill="var(--c6)" opacity="0.66"><title>LAB X33 Y39: core 17, hx 2</title></rect>
+<rect x="325" y="352" width="7" height="7" fill="var(--c6)" opacity="0.43"><title>LAB X36 Y41: core 5</title></rect>
+<rect x="298" y="379" width="7" height="7" fill="var(--c6)" opacity="0.50"><title>LAB X33 Y38: core 9</title></rect>
+<rect x="280" y="370" width="7" height="7" fill="var(--c6)" opacity="0.61"><title>LAB X31 Y39: core 16</title></rect>
+<rect x="307" y="370" width="7" height="7" fill="var(--c6)" opacity="0.59"><title>LAB X34 Y39: core 11, hx 4</title></rect>
+<rect x="280" y="352" width="7" height="7" fill="var(--c6)" opacity="0.48"><title>LAB X31 Y41: core 8</title></rect>
+<rect x="298" y="352" width="7" height="7" fill="var(--c6)" opacity="0.68"><title>LAB X33 Y41: core 20</title></rect>
+<rect x="298" y="343" width="7" height="7" fill="var(--c6)" opacity="0.64"><title>LAB X33 Y42: core 18</title></rect>
+<rect x="280" y="334" width="7" height="7" fill="var(--c6)" opacity="0.41"><title>LAB X31 Y43: core 4</title></rect>
+<rect x="316" y="361" width="7" height="7" fill="var(--c6)" opacity="0.38"><title>LAB X35 Y40: core 2</title></rect>
+<rect x="118" y="649" width="7" height="7" fill="var(--mut)" opacity="0.66"><title>LAB X13 Y8: dbg 19</title></rect>
+<rect x="118" y="658" width="7" height="7" fill="var(--mut)" opacity="0.68"><title>LAB X13 Y7: dbg 20</title></rect>
+<rect x="145" y="649" width="7" height="7" fill="var(--mut)" opacity="1.00"><title>LAB X16 Y8: dbg 40</title></rect>
+<rect x="307" y="397" width="7" height="7" fill="var(--c6)" opacity="0.72"><title>LAB X34 Y36: core 23</title></rect>
+<rect x="307" y="406" width="7" height="7" fill="var(--c6)" opacity="0.69"><title>LAB X34 Y35: core 21</title></rect>
+<rect x="109" y="667" width="7" height="7" fill="var(--mut)" opacity="0.74"><title>LAB X12 Y6: dbg 24</title></rect>
+<rect x="145" y="658" width="7" height="7" fill="var(--mut)" opacity="0.79"><title>LAB X16 Y7: dbg 27</title></rect>
+<rect x="100" y="649" width="7" height="7" fill="var(--mut)" opacity="0.94"><title>LAB X11 Y8: dbg 36</title></rect>
+<rect x="109" y="649" width="7" height="7" fill="var(--mut)" opacity="0.80"><title>LAB X12 Y8: dbg 28</title></rect>
+<rect x="334" y="478" width="7" height="7" fill="var(--c6)" opacity="0.74"><title>LAB X37 Y27: core 17, video 5, hy 2</title></rect>
+<rect x="325" y="496" width="7" height="7" fill="var(--mut)" opacity="0.69"><title>LAB X36 Y25: dbg 19, core 2</title></rect>
+<rect x="91" y="649" width="7" height="7" fill="var(--mut)" opacity="0.71"><title>LAB X10 Y8: dbg 22</title></rect>
+<rect x="100" y="667" width="7" height="7" fill="var(--mut)" opacity="0.68"><title>LAB X11 Y6: dbg 20</title></rect>
+<rect x="199" y="667" width="7" height="7" fill="var(--c7)" opacity="0.37"><title>LAB X22 Y6: video 1</title></rect>
+<rect x="208" y="667" width="7" height="7" fill="var(--c4)" opacity="0.51"><title>LAB X23 Y6: disp 9, video 1</title></rect>
+<rect x="262" y="667" width="7" height="7" fill="var(--c7)" opacity="0.46"><title>LAB X29 Y6: video 7</title></rect>
+<rect x="361" y="667" width="7" height="7" fill="var(--mut)" opacity="0.37"><title>LAB X40 Y6: dbg 1</title></rect>
+<rect x="316" y="478" width="7" height="7" fill="var(--c7)" opacity="0.38"><title>LAB X35 Y27: video 2</title></rect>
+<rect x="325" y="487" width="7" height="7" fill="var(--c7)" opacity="0.37"><title>LAB X36 Y26: video 1</title></rect>
+<rect x="172" y="604" width="7" height="7" fill="var(--c4)" opacity="0.61"><title>LAB X19 Y13: disp 12, video 4</title></rect>
+<rect x="172" y="595" width="7" height="7" fill="var(--c4)" opacity="0.53"><title>LAB X19 Y14: disp 10, video 1</title></rect>
+<rect x="307" y="487" width="7" height="7" fill="var(--c7)" opacity="0.37"><title>LAB X34 Y26: video 1</title></rect>
+<rect x="307" y="478" width="7" height="7" fill="var(--c7)" opacity="0.37"><title>LAB X34 Y27: video 1</title></rect>
+<rect x="640" y="496" width="7" height="7" fill="var(--mut)" opacity="0.41"><title>LAB X71 Y25: dbg 4</title></rect>
+<rect x="145" y="640" width="7" height="7" fill="var(--mut)" opacity="0.38"><title>LAB X16 Y9: dbg 2</title></rect>
+<rect x="91" y="694" width="7" height="7" fill="var(--mut)" opacity="0.37"><title>LAB X10 Y3: dbg 1</title></rect>
+<rect x="190" y="604" width="7" height="7" fill="var(--c4)" opacity="0.53"><title>LAB X21 Y13: disp 11</title></rect>
+<rect x="190" y="667" width="7" height="7" fill="var(--c4)" opacity="0.54"><title>LAB X21 Y6: disp 12</title></rect>
+<rect x="199" y="658" width="7" height="7" fill="var(--c4)" opacity="0.54"><title>LAB X22 Y7: disp 12</title></rect>
+<rect x="190" y="595" width="7" height="7" fill="var(--c4)" opacity="0.51"><title>LAB X21 Y14: disp 10</title></rect>
+<rect x="136" y="586" width="7" height="7" fill="var(--c4)" opacity="0.45"><title>LAB X15 Y15: disp 6</title></rect>
+<rect x="217" y="613" width="7" height="7" fill="var(--c4)" opacity="0.41"><title>LAB X24 Y12: disp 2, video 2</title></rect>
+<rect x="199" y="577" width="7" height="7" fill="var(--c4)" opacity="0.37"><title>LAB X22 Y16: disp 1</title></rect>
+<rect x="190" y="640" width="7" height="7" fill="var(--c4)" opacity="0.37"><title>LAB X21 Y9: disp 1</title></rect>
+<rect x="190" y="613" width="7" height="7" fill="var(--c4)" opacity="0.37"><title>LAB X21 Y12: disp 1</title></rect>
+<rect x="118" y="586" width="7" height="7" fill="var(--c4)" opacity="0.46"><title>LAB X13 Y15: disp 7</title></rect>
+<rect x="199" y="640" width="7" height="7" fill="var(--c4)" opacity="0.43"><title>LAB X22 Y9: disp 5</title></rect>
+<rect x="136" y="604" width="7" height="7" fill="var(--c4)" opacity="0.37"><title>LAB X15 Y13: disp 1</title></rect>
+<rect x="190" y="676" width="7" height="7" fill="var(--c4)" opacity="0.40"><title>LAB X21 Y5: disp 3</title></rect>
+<rect x="226" y="667" width="7" height="7" fill="var(--c4)" opacity="0.43"><title>LAB X25 Y6: disp 5</title></rect>
+<rect x="244" y="667" width="7" height="7" fill="var(--c4)" opacity="0.48"><title>LAB X27 Y6: disp 8</title></rect>
+<rect x="172" y="676" width="7" height="7" fill="var(--c4)" opacity="0.37"><title>LAB X19 Y5: disp 1</title></rect>
+<rect x="172" y="667" width="7" height="7" fill="var(--c4)" opacity="0.38"><title>LAB X19 Y6: disp 2</title></rect>
+<rect x="208" y="676" width="7" height="7" fill="var(--c4)" opacity="0.50"><title>LAB X23 Y5: disp 9</title></rect>
+<rect x="145" y="685" width="7" height="7" fill="var(--c4)" opacity="0.37"><title>LAB X16 Y4: disp 1</title></rect>
+<rect x="379" y="451" width="7" height="7" fill="var(--c6)" opacity="0.58"><title>LAB X42 Y30: core 14</title></rect>
+<rect x="172" y="622" width="7" height="7" fill="var(--c4)" opacity="0.68"><title>LAB X19 Y11: disp 20</title></rect>
+<rect x="118" y="532" width="7" height="7" fill="var(--c6)" opacity="0.38"><title>LAB X13 Y21: core 2</title></rect>
+<rect x="379" y="460" width="7" height="7" fill="var(--c6)" opacity="0.59"><title>LAB X42 Y29: core 15</title></rect>
+<rect x="298" y="559" width="7" height="7" fill="var(--c7)" opacity="0.37"><title>LAB X33 Y18: video 1</title></rect>
+<rect x="361" y="487" width="7" height="7" fill="var(--c7)" opacity="0.41"><title>LAB X40 Y26: video 2, core 2</title></rect>
+<rect x="334" y="487" width="7" height="7" fill="var(--c7)" opacity="0.38"><title>LAB X37 Y26: video 2</title></rect>
+<rect x="316" y="496" width="7" height="7" fill="var(--c7)" opacity="0.38"><title>LAB X35 Y25: video 2</title></rect>
+<rect x="298" y="496" width="7" height="7" fill="var(--c7)" opacity="0.40"><title>LAB X33 Y25: video 2, core 1</title></rect>
+<rect x="244" y="505" width="7" height="7" fill="var(--c7)" opacity="0.37"><title>LAB X27 Y24: video 1</title></rect>
+<rect x="271" y="622" width="7" height="7" fill="var(--c4)" opacity="0.54"><title>LAB X30 Y11: disp 12</title></rect>
+<rect x="163" y="559" width="7" height="7" fill="var(--c6)" opacity="0.38"><title>LAB X18 Y18: core 2</title></rect>
+<rect x="352" y="433" width="7" height="7" fill="var(--c6)" opacity="0.43"><title>LAB X39 Y32: core 5</title></rect>
+<rect x="118" y="289" width="7" height="7" fill="var(--c5)" opacity="0.64"><title>LAB X13 Y48: mat 18</title></rect>
+<rect x="280" y="388" width="7" height="7" fill="var(--c6)" opacity="0.80"><title>LAB X31 Y37: core 28</title></rect>
+<rect x="334" y="415" width="7" height="7" fill="var(--c6)" opacity="0.82"><title>LAB X37 Y34: core 29</title></rect>
+<rect x="307" y="424" width="7" height="7" fill="var(--c6)" opacity="0.41"><title>LAB X34 Y33: core 4</title></rect>
+<rect x="676" y="514" width="7" height="7" fill="var(--mut)" opacity="0.38"><title>LAB X75 Y23: dbg 2</title></rect>
+<rect x="361" y="505" width="7" height="7" fill="var(--c6)" opacity="0.38"><title>LAB X40 Y24: core 2</title></rect>
+<rect x="352" y="505" width="7" height="7" fill="var(--c6)" opacity="0.38"><title>LAB X39 Y24: core 2</title></rect>
+<rect x="307" y="433" width="7" height="7" fill="var(--c6)" opacity="0.38"><title>LAB X34 Y32: core 2</title></rect>
+<rect x="136" y="298" width="7" height="7" fill="var(--c5)" opacity="0.48"><title>LAB X15 Y47: mat 8</title></rect>
+<rect x="280" y="415" width="7" height="7" fill="var(--c6)" opacity="0.79"><title>LAB X31 Y34: core 27</title></rect>
+<rect x="262" y="496" width="7" height="7" fill="var(--c6)" opacity="0.54"><title>LAB X29 Y25: core 12</title></rect>
+<rect x="262" y="505" width="7" height="7" fill="var(--c6)" opacity="0.45"><title>LAB X29 Y24: core 6</title></rect>
+<rect x="253" y="505" width="7" height="7" fill="var(--c6)" opacity="0.38"><title>LAB X28 Y24: core 2</title></rect>
+<rect x="244" y="496" width="7" height="7" fill="var(--c6)" opacity="0.38"><title>LAB X27 Y25: core 2</title></rect>
+<rect x="253" y="496" width="7" height="7" fill="var(--c6)" opacity="0.48"><title>LAB X28 Y25: core 8</title></rect>
+<rect x="433" y="415" width="7" height="7" fill="var(--c2)" opacity="0.61"><title>LAB X48 Y34: hx 16</title></rect>
+<rect x="541" y="595" width="7" height="7" fill="var(--c1)" opacity="0.46"><title>LAB X60 Y14: ez 7</title></rect>
+<rect x="424" y="595" width="7" height="7" fill="var(--c1)" opacity="0.53"><title>LAB X47 Y14: ez 11</title></rect>
+<rect x="586" y="622" width="7" height="7" fill="var(--c1)" opacity="0.38"><title>LAB X65 Y11: ez 2</title></rect>
+<rect x="433" y="595" width="7" height="7" fill="var(--c1)" opacity="0.48"><title>LAB X48 Y14: ez 8</title></rect>
+<rect x="388" y="415" width="7" height="7" fill="var(--c2)" opacity="0.58"><title>LAB X43 Y34: hx 14</title></rect>
+<rect x="577" y="595" width="7" height="7" fill="var(--c1)" opacity="0.43"><title>LAB X64 Y14: ez 5</title></rect>
+<rect x="280" y="433" width="7" height="7" fill="var(--c2)" opacity="0.58"><title>LAB X31 Y32: hx 14</title></rect>
+<rect x="469" y="532" width="7" height="7" fill="var(--c1)" opacity="0.43"><title>LAB X52 Y21: ez 5</title></rect>
+<rect x="226" y="415" width="7" height="7" fill="var(--c2)" opacity="0.51"><title>LAB X25 Y34: hx 10</title></rect>
+<rect x="451" y="523" width="7" height="7" fill="var(--c1)" opacity="0.53"><title>LAB X50 Y22: ez 11</title></rect>
+<rect x="244" y="397" width="7" height="7" fill="var(--c2)" opacity="0.51"><title>LAB X27 Y36: hx 10</title></rect>
+<rect x="388" y="559" width="7" height="7" fill="var(--c1)" opacity="0.41"><title>LAB X43 Y18: ez 4</title></rect>
+<rect x="244" y="424" width="7" height="7" fill="var(--c2)" opacity="0.53"><title>LAB X27 Y33: hx 11</title></rect>
+<rect x="460" y="541" width="7" height="7" fill="var(--c1)" opacity="0.40"><title>LAB X51 Y20: ez 3</title></rect>
+<rect x="244" y="352" width="7" height="7" fill="var(--c2)" opacity="0.54"><title>LAB X27 Y41: hx 12</title></rect>
+<rect x="550" y="559" width="7" height="7" fill="var(--c1)" opacity="0.38"><title>LAB X61 Y18: ez 2</title></rect>
+<rect x="577" y="631" width="7" height="7" fill="var(--c1)" opacity="0.53"><title>LAB X64 Y10: ez 11</title></rect>
+<rect x="433" y="577" width="7" height="7" fill="var(--c1)" opacity="0.38"><title>LAB X48 Y16: ez 2</title></rect>
+<rect x="406" y="586" width="7" height="7" fill="var(--c1)" opacity="0.38"><title>LAB X45 Y15: ez 2</title></rect>
+<rect x="424" y="568" width="7" height="7" fill="var(--c1)" opacity="0.41"><title>LAB X47 Y17: ez 4</title></rect>
+<rect x="361" y="406" width="7" height="7" fill="var(--c2)" opacity="0.54"><title>LAB X40 Y35: hx 12</title></rect>
+<rect x="433" y="424" width="7" height="7" fill="var(--c2)" opacity="0.56"><title>LAB X48 Y33: hx 13</title></rect>
+<rect x="424" y="442" width="7" height="7" fill="var(--c2)" opacity="0.38"><title>LAB X47 Y31: hx 2</title></rect>
+<rect x="424" y="406" width="7" height="7" fill="var(--c2)" opacity="0.58"><title>LAB X47 Y35: hx 14</title></rect>
+<rect x="172" y="433" width="7" height="7" fill="var(--c2)" opacity="0.54"><title>LAB X19 Y32: hx 12</title></rect>
+<rect x="244" y="415" width="7" height="7" fill="var(--c2)" opacity="0.53"><title>LAB X27 Y34: hx 11</title></rect>
+<rect x="190" y="433" width="7" height="7" fill="var(--c2)" opacity="0.54"><title>LAB X21 Y32: hx 12</title></rect>
+<rect x="226" y="343" width="7" height="7" fill="var(--c2)" opacity="0.54"><title>LAB X25 Y42: hx 12</title></rect>
+<rect x="388" y="397" width="7" height="7" fill="var(--c2)" opacity="0.54"><title>LAB X43 Y36: hx 12</title></rect>
+<rect x="424" y="397" width="7" height="7" fill="var(--c2)" opacity="0.38"><title>LAB X47 Y36: hx 2</title></rect>
+<rect x="244" y="361" width="7" height="7" fill="var(--c2)" opacity="0.38"><title>LAB X27 Y40: hx 2</title></rect>
+<rect x="352" y="397" width="7" height="7" fill="var(--c2)" opacity="0.58"><title>LAB X39 Y36: hx 14</title></rect>
+<rect x="496" y="433" width="7" height="7" fill="var(--c2)" opacity="0.46"><title>LAB X55 Y32: hx 7</title></rect>
+<rect x="496" y="451" width="7" height="7" fill="var(--c2)" opacity="0.51"><title>LAB X55 Y30: hx 10</title></rect>
+<rect x="559" y="667" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X62 Y6: ez 1</title></rect>
+<rect x="613" y="667" width="7" height="7" fill="var(--c1)" opacity="0.48"><title>LAB X68 Y6: ez 8</title></rect>
+<rect x="505" y="658" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X56 Y7: ez 1</title></rect>
+<rect x="541" y="631" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X60 Y10: ez 1</title></rect>
+<rect x="532" y="541" width="7" height="7" fill="var(--c1)" opacity="0.50"><title>LAB X59 Y20: ez 9</title></rect>
+<rect x="577" y="424" width="7" height="7" fill="var(--c2)" opacity="0.46"><title>LAB X64 Y33: hx 7</title></rect>
+<rect x="433" y="469" width="7" height="7" fill="var(--c2)" opacity="0.37"><title>LAB X48 Y28: hx 1</title></rect>
+<rect x="433" y="433" width="7" height="7" fill="var(--c2)" opacity="0.48"><title>LAB X48 Y32: hx 8</title></rect>
+<rect x="514" y="658" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X57 Y7: ez 1</title></rect>
+<rect x="469" y="613" width="7" height="7" fill="var(--c1)" opacity="0.41"><title>LAB X52 Y12: ez 4</title></rect>
+<rect x="550" y="586" width="7" height="7" fill="var(--c1)" opacity="0.38"><title>LAB X61 Y15: ez 2</title></rect>
+<rect x="541" y="586" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X60 Y15: ez 1</title></rect>
+<rect x="469" y="451" width="7" height="7" fill="var(--c2)" opacity="0.51"><title>LAB X52 Y30: hx 10</title></rect>
+<rect x="532" y="658" width="7" height="7" fill="var(--c1)" opacity="0.40"><title>LAB X59 Y7: ez 3</title></rect>
+<rect x="568" y="586" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X63 Y15: ez 1</title></rect>
+<rect x="532" y="586" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X59 Y15: ez 1</title></rect>
+<rect x="577" y="622" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X64 Y11: ez 1</title></rect>
+<rect x="469" y="406" width="7" height="7" fill="var(--c2)" opacity="0.37"><title>LAB X52 Y35: hx 1</title></rect>
+<rect x="595" y="433" width="7" height="7" fill="var(--c2)" opacity="0.40"><title>LAB X66 Y32: hx 3</title></rect>
+<rect x="568" y="640" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X63 Y9: ez 1</title></rect>
+<rect x="496" y="667" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X55 Y6: ez 1</title></rect>
+<rect x="469" y="631" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X52 Y10: ez 1</title></rect>
+<rect x="532" y="568" width="7" height="7" fill="var(--c1)" opacity="0.40"><title>LAB X59 Y17: ez 3</title></rect>
+<rect x="388" y="442" width="7" height="7" fill="var(--c2)" opacity="0.45"><title>LAB X43 Y31: hx 6</title></rect>
+<rect x="577" y="577" width="7" height="7" fill="var(--c1)" opacity="0.46"><title>LAB X64 Y16: ez 7</title></rect>
+<rect x="451" y="550" width="7" height="7" fill="var(--c1)" opacity="0.45"><title>LAB X50 Y19: ez 6</title></rect>
+<rect x="145" y="433" width="7" height="7" fill="var(--c2)" opacity="0.48"><title>LAB X16 Y32: hx 8</title></rect>
+<rect x="136" y="397" width="7" height="7" fill="var(--c2)" opacity="0.41"><title>LAB X15 Y36: hx 4</title></rect>
+<rect x="118" y="388" width="7" height="7" fill="var(--c2)" opacity="0.41"><title>LAB X13 Y37: hx 4</title></rect>
+<rect x="100" y="415" width="7" height="7" fill="var(--c2)" opacity="0.41"><title>LAB X11 Y34: hx 4</title></rect>
+<rect x="118" y="469" width="7" height="7" fill="var(--c2)" opacity="0.43"><title>LAB X13 Y28: hx 5</title></rect>
+<rect x="433" y="604" width="7" height="7" fill="var(--c1)" opacity="0.48"><title>LAB X48 Y13: ez 8</title></rect>
+<rect x="541" y="487" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X60 Y26: ez 1</title></rect>
+<rect x="424" y="523" width="7" height="7" fill="var(--c1)" opacity="0.38"><title>LAB X47 Y22: ez 2</title></rect>
+<rect x="676" y="550" width="7" height="7" fill="var(--c1)" opacity="0.38"><title>LAB X75 Y19: ez 2</title></rect>
+<rect x="631" y="541" width="7" height="7" fill="var(--c1)" opacity="0.45"><title>LAB X70 Y20: ez 6</title></rect>
+<rect x="433" y="550" width="7" height="7" fill="var(--c1)" opacity="0.46"><title>LAB X48 Y19: ez 7</title></rect>
+<rect x="613" y="550" width="7" height="7" fill="var(--c1)" opacity="0.40"><title>LAB X68 Y19: ez 3</title></rect>
+<rect x="199" y="424" width="7" height="7" fill="var(--c2)" opacity="0.37"><title>LAB X22 Y33: hx 1</title></rect>
+<rect x="226" y="442" width="7" height="7" fill="var(--c2)" opacity="0.37"><title>LAB X25 Y31: hx 1</title></rect>
+<rect x="244" y="442" width="7" height="7" fill="var(--c2)" opacity="0.37"><title>LAB X27 Y31: hx 1</title></rect>
+<rect x="451" y="595" width="7" height="7" fill="var(--c1)" opacity="0.46"><title>LAB X50 Y14: ez 7</title></rect>
+<rect x="496" y="487" width="7" height="7" fill="var(--c1)" opacity="0.38"><title>LAB X55 Y26: ez 2</title></rect>
+<rect x="460" y="523" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X51 Y22: ez 1</title></rect>
+<rect x="361" y="523" width="7" height="7" fill="var(--c1)" opacity="0.40"><title>LAB X40 Y22: ez 3</title></rect>
+<rect x="172" y="424" width="7" height="7" fill="var(--c2)" opacity="0.46"><title>LAB X19 Y33: hx 7</title></rect>
+<rect x="226" y="433" width="7" height="7" fill="var(--c2)" opacity="0.37"><title>LAB X25 Y32: hx 1</title></rect>
+<rect x="379" y="559" width="7" height="7" fill="var(--c1)" opacity="0.43"><title>LAB X42 Y18: ez 5</title></rect>
+<rect x="244" y="433" width="7" height="7" fill="var(--c2)" opacity="0.38"><title>LAB X27 Y32: hx 2</title></rect>
+<rect x="469" y="487" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X52 Y26: ez 1</title></rect>
+<rect x="676" y="532" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X75 Y21: ez 1</title></rect>
+<rect x="631" y="550" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X70 Y19: ez 1</title></rect>
+<rect x="631" y="559" width="7" height="7" fill="var(--c1)" opacity="0.43"><title>LAB X70 Y18: ez 5</title></rect>
+<rect x="118" y="406" width="7" height="7" fill="var(--c2)" opacity="0.37"><title>LAB X13 Y35: hx 1</title></rect>
+<rect x="640" y="487" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X71 Y26: ez 1</title></rect>
+<rect x="568" y="550" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X63 Y19: ez 1</title></rect>
+<rect x="334" y="352" width="7" height="7" fill="var(--c2)" opacity="0.50"><title>LAB X37 Y41: hx 9</title></rect>
+<rect x="379" y="334" width="7" height="7" fill="var(--c2)" opacity="0.51"><title>LAB X42 Y43: hx 10</title></rect>
+<rect x="379" y="631" width="7" height="7" fill="var(--c1)" opacity="0.45"><title>LAB X42 Y10: ez 6</title></rect>
+<rect x="379" y="667" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X42 Y6: ez 1</title></rect>
+<rect x="631" y="595" width="7" height="7" fill="var(--c1)" opacity="0.40"><title>LAB X70 Y14: ez 3</title></rect>
+<rect x="631" y="613" width="7" height="7" fill="var(--c1)" opacity="0.45"><title>LAB X70 Y12: ez 6</title></rect>
+<rect x="532" y="595" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X59 Y14: ez 1</title></rect>
+<rect x="595" y="568" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X66 Y17: ez 1</title></rect>
+<rect x="226" y="388" width="7" height="7" fill="var(--c2)" opacity="0.37"><title>LAB X25 Y37: hx 1</title></rect>
+<rect x="379" y="352" width="7" height="7" fill="var(--c2)" opacity="0.48"><title>LAB X42 Y41: hx 7, core 1</title></rect>
+<rect x="361" y="352" width="7" height="7" fill="var(--c2)" opacity="0.38"><title>LAB X40 Y41: hx 2</title></rect>
+<rect x="379" y="361" width="7" height="7" fill="var(--c2)" opacity="0.37"><title>LAB X42 Y40: hx 1</title></rect>
+<rect x="352" y="622" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X39 Y11: ez 1</title></rect>
+<rect x="379" y="658" width="7" height="7" fill="var(--c1)" opacity="0.40"><title>LAB X42 Y7: ez 3</title></rect>
+<rect x="379" y="577" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X42 Y16: ez 1</title></rect>
+<rect x="379" y="595" width="7" height="7" fill="var(--c1)" opacity="0.40"><title>LAB X42 Y14: ez 3</title></rect>
+<rect x="631" y="577" width="7" height="7" fill="var(--c1)" opacity="0.38"><title>LAB X70 Y16: ez 2</title></rect>
+<rect x="433" y="586" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X48 Y15: ez 1</title></rect>
+<rect x="388" y="631" width="7" height="7" fill="var(--c1)" opacity="0.45"><title>LAB X43 Y10: ez 6</title></rect>
+<rect x="379" y="370" width="7" height="7" fill="var(--c2)" opacity="0.45"><title>LAB X42 Y39: hx 6</title></rect>
+<rect x="631" y="604" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X70 Y13: ez 1</title></rect>
+<rect x="586" y="595" width="7" height="7" fill="var(--c1)" opacity="0.38"><title>LAB X65 Y14: ez 2</title></rect>
+<rect x="379" y="388" width="7" height="7" fill="var(--c2)" opacity="0.37"><title>LAB X42 Y37: hx 1</title></rect>
+<rect x="361" y="451" width="7" height="7" fill="var(--c2)" opacity="0.46"><title>LAB X40 Y30: hx 7</title></rect>
+<rect x="451" y="640" width="7" height="7" fill="var(--c1)" opacity="0.43"><title>LAB X50 Y9: ez 5</title></rect>
+<rect x="451" y="613" width="7" height="7" fill="var(--c1)" opacity="0.40"><title>LAB X50 Y12: ez 3</title></rect>
+<rect x="415" y="604" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X46 Y13: ez 1</title></rect>
+<rect x="406" y="550" width="7" height="7" fill="var(--c1)" opacity="0.46"><title>LAB X45 Y19: ez 7</title></rect>
+<rect x="361" y="550" width="7" height="7" fill="var(--c1)" opacity="0.41"><title>LAB X40 Y19: ez 4</title></rect>
+<rect x="433" y="523" width="7" height="7" fill="var(--c1)" opacity="0.40"><title>LAB X48 Y22: ez 3</title></rect>
+<rect x="388" y="550" width="7" height="7" fill="var(--c1)" opacity="0.41"><title>LAB X43 Y19: ez 4</title></rect>
+<rect x="379" y="397" width="7" height="7" fill="var(--c2)" opacity="0.37"><title>LAB X42 Y36: hx 1</title></rect>
+<rect x="361" y="460" width="7" height="7" fill="var(--c2)" opacity="0.51"><title>LAB X40 Y29: hx 10</title></rect>
+<rect x="433" y="640" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X48 Y9: ez 1</title></rect>
+<rect x="433" y="613" width="7" height="7" fill="var(--c1)" opacity="0.40"><title>LAB X48 Y12: ez 3</title></rect>
+<rect x="433" y="379" width="7" height="7" fill="var(--c2)" opacity="0.37"><title>LAB X48 Y38: hx 1</title></rect>
+<rect x="424" y="640" width="7" height="7" fill="var(--c1)" opacity="0.43"><title>LAB X47 Y9: ez 5</title></rect>
+<rect x="361" y="568" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X40 Y17: ez 1</title></rect>
+<rect x="379" y="532" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X42 Y21: ez 1</title></rect>
+<rect x="433" y="541" width="7" height="7" fill="var(--c1)" opacity="0.40"><title>LAB X48 Y20: ez 3</title></rect>
+<rect x="352" y="361" width="7" height="7" fill="var(--c2)" opacity="0.37"><title>LAB X39 Y40: hx 1</title></rect>
+<rect x="496" y="604" width="7" height="7" fill="var(--c1)" opacity="0.54"><title>LAB X55 Y13: ez 12</title></rect>
+<rect x="496" y="406" width="7" height="7" fill="var(--c2)" opacity="0.37"><title>LAB X55 Y35: hx 1</title></rect>
+<rect x="568" y="415" width="7" height="7" fill="var(--c2)" opacity="0.37"><title>LAB X63 Y34: hx 1</title></rect>
+<rect x="514" y="451" width="7" height="7" fill="var(--c2)" opacity="0.41"><title>LAB X57 Y30: hx 4</title></rect>
+<rect x="433" y="460" width="7" height="7" fill="var(--c2)" opacity="0.45"><title>LAB X48 Y29: hx 6</title></rect>
+<rect x="316" y="262" width="7" height="7" fill="var(--c3)" opacity="0.58"><title>LAB X35 Y51: hy 14</title></rect>
+<rect x="586" y="433" width="7" height="7" fill="var(--c2)" opacity="0.37"><title>LAB X65 Y32: hx 1</title></rect>
+<rect x="496" y="442" width="7" height="7" fill="var(--c2)" opacity="0.43"><title>LAB X55 Y31: hx 5</title></rect>
+<rect x="595" y="442" width="7" height="7" fill="var(--c2)" opacity="0.37"><title>LAB X66 Y31: hx 1</title></rect>
+<rect x="433" y="442" width="7" height="7" fill="var(--c2)" opacity="0.37"><title>LAB X48 Y31: hx 1</title></rect>
+<rect x="388" y="460" width="7" height="7" fill="var(--c2)" opacity="0.50"><title>LAB X43 Y29: hx 9</title></rect>
+<rect x="451" y="451" width="7" height="7" fill="var(--c2)" opacity="0.37"><title>LAB X50 Y30: hx 1</title></rect>
+<rect x="631" y="424" width="7" height="7" fill="var(--c2)" opacity="0.38"><title>LAB X70 Y33: hx 2</title></rect>
+<rect x="568" y="424" width="7" height="7" fill="var(--c2)" opacity="0.45"><title>LAB X63 Y33: hx 6</title></rect>
+<rect x="478" y="451" width="7" height="7" fill="var(--c2)" opacity="0.48"><title>LAB X53 Y30: hx 8</title></rect>
+<rect x="334" y="271" width="7" height="7" fill="var(--c3)" opacity="0.56"><title>LAB X37 Y50: hy 13</title></rect>
+<rect x="433" y="631" width="7" height="7" fill="var(--c1)" opacity="0.51"><title>LAB X48 Y10: ez 10</title></rect>
+<rect x="460" y="613" width="7" height="7" fill="var(--c1)" opacity="0.53"><title>LAB X51 Y12: ez 11</title></rect>
+<rect x="496" y="460" width="7" height="7" fill="var(--c2)" opacity="0.37"><title>LAB X55 Y29: hx 1</title></rect>
+<rect x="172" y="397" width="7" height="7" fill="var(--c2)" opacity="0.41"><title>LAB X19 Y36: hx 4</title></rect>
+<rect x="154" y="388" width="7" height="7" fill="var(--c2)" opacity="0.37"><title>LAB X17 Y37: hx 1</title></rect>
+<rect x="154" y="469" width="7" height="7" fill="var(--c2)" opacity="0.37"><title>LAB X17 Y28: hx 1</title></rect>
+<rect x="388" y="271" width="7" height="7" fill="var(--c3)" opacity="0.59"><title>LAB X43 Y50: hy 15</title></rect>
+<rect x="460" y="559" width="7" height="7" fill="var(--c1)" opacity="0.46"><title>LAB X51 Y18: ez 7</title></rect>
+<rect x="154" y="397" width="7" height="7" fill="var(--c2)" opacity="0.43"><title>LAB X17 Y36: hx 5</title></rect>
+<rect x="190" y="451" width="7" height="7" fill="var(--c2)" opacity="0.45"><title>LAB X21 Y30: hx 6</title></rect>
+<rect x="136" y="415" width="7" height="7" fill="var(--c2)" opacity="0.37"><title>LAB X15 Y34: hx 1</title></rect>
+<rect x="136" y="469" width="7" height="7" fill="var(--c2)" opacity="0.40"><title>LAB X15 Y28: hx 3</title></rect>
+<rect x="415" y="541" width="7" height="7" fill="var(--c1)" opacity="0.48"><title>LAB X46 Y20: ez 8</title></rect>
+<rect x="244" y="451" width="7" height="7" fill="var(--c2)" opacity="0.37"><title>LAB X27 Y30: hx 1</title></rect>
+<rect x="172" y="460" width="7" height="7" fill="var(--c2)" opacity="0.37"><title>LAB X19 Y29: hx 1</title></rect>
+<rect x="199" y="451" width="7" height="7" fill="var(--c2)" opacity="0.37"><title>LAB X22 Y30: hx 1</title></rect>
+<rect x="136" y="406" width="7" height="7" fill="var(--c2)" opacity="0.37"><title>LAB X15 Y35: hx 1</title></rect>
+<rect x="136" y="433" width="7" height="7" fill="var(--c2)" opacity="0.37"><title>LAB X15 Y32: hx 1</title></rect>
+<rect x="352" y="190" width="7" height="7" fill="var(--c3)" opacity="0.54"><title>LAB X39 Y59: hy 12</title></rect>
+<rect x="388" y="568" width="7" height="7" fill="var(--c1)" opacity="0.48"><title>LAB X43 Y17: ez 8</title></rect>
+<rect x="334" y="343" width="7" height="7" fill="var(--c2)" opacity="0.40"><title>LAB X37 Y42: hx 3</title></rect>
+<rect x="388" y="343" width="7" height="7" fill="var(--c2)" opacity="0.51"><title>LAB X43 Y42: hx 10</title></rect>
+<rect x="388" y="352" width="7" height="7" fill="var(--c2)" opacity="0.50"><title>LAB X43 Y41: hx 9</title></rect>
+<rect x="361" y="370" width="7" height="7" fill="var(--c2)" opacity="0.46"><title>LAB X40 Y39: hx 7</title></rect>
+<rect x="334" y="82" width="7" height="7" fill="var(--c3)" opacity="0.56"><title>LAB X37 Y71: hy 13</title></rect>
+<rect x="271" y="370" width="7" height="7" fill="var(--c2)" opacity="0.48"><title>LAB X30 Y39: hx 8</title></rect>
+<rect x="352" y="352" width="7" height="7" fill="var(--c2)" opacity="0.45"><title>LAB X39 Y41: hx 6</title></rect>
+<rect x="316" y="82" width="7" height="7" fill="var(--c3)" opacity="0.56"><title>LAB X35 Y71: hy 13</title></rect>
+<rect x="244" y="379" width="7" height="7" fill="var(--c2)" opacity="0.37"><title>LAB X27 Y38: hx 1</title></rect>
+<rect x="388" y="127" width="7" height="7" fill="var(--c3)" opacity="0.50"><title>LAB X43 Y66: hy 9</title></rect>
+<rect x="451" y="559" width="7" height="7" fill="var(--c1)" opacity="0.50"><title>LAB X50 Y18: ez 9</title></rect>
+<rect x="334" y="460" width="7" height="7" fill="var(--c2)" opacity="0.38"><title>LAB X37 Y29: hx 2</title></rect>
+<rect x="325" y="163" width="7" height="7" fill="var(--c3)" opacity="0.50"><title>LAB X36 Y62: hy 9</title></rect>
+<rect x="352" y="388" width="7" height="7" fill="var(--c2)" opacity="0.37"><title>LAB X39 Y37: hx 1</title></rect>
+<rect x="316" y="145" width="7" height="7" fill="var(--c3)" opacity="0.51"><title>LAB X35 Y64: hy 10</title></rect>
+<rect x="352" y="460" width="7" height="7" fill="var(--c2)" opacity="0.51"><title>LAB X39 Y29: hx 10</title></rect>
+<rect x="352" y="379" width="7" height="7" fill="var(--c2)" opacity="0.37"><title>LAB X39 Y38: hx 1</title></rect>
+<rect x="334" y="136" width="7" height="7" fill="var(--c3)" opacity="0.50"><title>LAB X37 Y65: hy 9</title></rect>
+<rect x="388" y="451" width="7" height="7" fill="var(--c2)" opacity="0.37"><title>LAB X43 Y30: hx 1</title></rect>
+<rect x="334" y="145" width="7" height="7" fill="var(--c3)" opacity="0.50"><title>LAB X37 Y64: hy 9</title></rect>
+<rect x="379" y="442" width="7" height="7" fill="var(--c2)" opacity="0.50"><title>LAB X42 Y31: hx 8, core 1</title></rect>
+<rect x="451" y="496" width="7" height="7" fill="var(--c6)" opacity="0.37"><title>LAB X50 Y25: core 1</title></rect>
+<rect x="361" y="442" width="7" height="7" fill="var(--c2)" opacity="0.68"><title>LAB X40 Y31: hx 20</title></rect>
+<rect x="361" y="559" width="7" height="7" fill="var(--c6)" opacity="0.37"><title>LAB X40 Y18: core 1</title></rect>
+<rect x="496" y="568" width="7" height="7" fill="var(--c1)" opacity="0.74"><title>LAB X55 Y17: ez 20, core 4</title></rect>
+<rect x="496" y="577" width="7" height="7" fill="var(--c1)" opacity="0.61"><title>LAB X55 Y16: ez 16</title></rect>
+<rect x="496" y="505" width="7" height="7" fill="var(--c6)" opacity="0.45"><title>LAB X55 Y24: core 6</title></rect>
+<rect x="415" y="505" width="7" height="7" fill="var(--c6)" opacity="0.40"><title>LAB X46 Y24: core 3</title></rect>
+<rect x="460" y="568" width="7" height="7" fill="var(--c1)" opacity="0.40"><title>LAB X51 Y17: ez 3</title></rect>
+<rect x="631" y="667" width="7" height="7" fill="var(--c1)" opacity="0.50"><title>LAB X70 Y6: ez 9</title></rect>
+<rect x="496" y="640" width="7" height="7" fill="var(--c1)" opacity="0.43"><title>LAB X55 Y9: ez 5</title></rect>
+<rect x="559" y="631" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X62 Y10: ez 1</title></rect>
+<rect x="550" y="604" width="7" height="7" fill="var(--c1)" opacity="0.40"><title>LAB X61 Y13: ez 3</title></rect>
+<rect x="478" y="604" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X53 Y13: ez 1</title></rect>
+<rect x="496" y="532" width="7" height="7" fill="var(--c1)" opacity="0.38"><title>LAB X55 Y21: ez 2</title></rect>
+<rect x="514" y="550" width="7" height="7" fill="var(--c1)" opacity="0.40"><title>LAB X57 Y19: ez 3</title></rect>
+<rect x="136" y="235" width="7" height="7" fill="var(--c3)" opacity="0.43"><title>LAB X15 Y54: hy 5</title></rect>
+<rect x="325" y="298" width="7" height="7" fill="var(--c3)" opacity="0.38"><title>LAB X36 Y47: hy 2</title></rect>
+<rect x="280" y="244" width="7" height="7" fill="var(--c3)" opacity="0.43"><title>LAB X31 Y53: hy 5</title></rect>
+<rect x="334" y="433" width="7" height="7" fill="var(--c3)" opacity="0.37"><title>LAB X37 Y32: hy 1</title></rect>
+<rect x="262" y="271" width="7" height="7" fill="var(--c3)" opacity="0.45"><title>LAB X29 Y50: hy 6</title></rect>
+<rect x="316" y="208" width="7" height="7" fill="var(--c3)" opacity="0.40"><title>LAB X35 Y57: hy 3</title></rect>
+<rect x="388" y="262" width="7" height="7" fill="var(--c3)" opacity="0.45"><title>LAB X43 Y51: hy 6</title></rect>
+<rect x="505" y="631" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X56 Y10: ez 1</title></rect>
+<rect x="451" y="541" width="7" height="7" fill="var(--c1)" opacity="0.43"><title>LAB X50 Y20: ez 5</title></rect>
+<rect x="379" y="262" width="7" height="7" fill="var(--c3)" opacity="0.43"><title>LAB X42 Y51: hy 5</title></rect>
+<rect x="550" y="658" width="7" height="7" fill="var(--c1)" opacity="0.38"><title>LAB X61 Y7: ez 2</title></rect>
+<rect x="505" y="622" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X56 Y11: ez 1</title></rect>
+<rect x="577" y="604" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X64 Y13: ez 1</title></rect>
+<rect x="532" y="604" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X59 Y13: ez 1</title></rect>
+<rect x="478" y="541" width="7" height="7" fill="var(--c1)" opacity="0.38"><title>LAB X53 Y20: ez 2</title></rect>
+<rect x="361" y="307" width="7" height="7" fill="var(--c3)" opacity="0.38"><title>LAB X40 Y46: hy 2</title></rect>
+<rect x="325" y="235" width="7" height="7" fill="var(--c3)" opacity="0.41"><title>LAB X36 Y54: hy 2, core 2</title></rect>
+<rect x="478" y="622" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X53 Y11: ez 1</title></rect>
+<rect x="514" y="604" width="7" height="7" fill="var(--c1)" opacity="0.38"><title>LAB X57 Y13: ez 2</title></rect>
+<rect x="478" y="532" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X53 Y21: ez 1</title></rect>
+<rect x="415" y="532" width="7" height="7" fill="var(--c1)" opacity="0.41"><title>LAB X46 Y21: ez 4</title></rect>
+<rect x="379" y="235" width="7" height="7" fill="var(--c3)" opacity="0.46"><title>LAB X42 Y54: hy 7</title></rect>
+<rect x="469" y="658" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X52 Y7: ez 1</title></rect>
+<rect x="514" y="586" width="7" height="7" fill="var(--c1)" opacity="0.40"><title>LAB X57 Y15: ez 3</title></rect>
+<rect x="514" y="523" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X57 Y22: ez 1</title></rect>
+<rect x="334" y="235" width="7" height="7" fill="var(--c3)" opacity="0.37"><title>LAB X37 Y54: hy 1</title></rect>
+<rect x="451" y="586" width="7" height="7" fill="var(--c1)" opacity="0.43"><title>LAB X50 Y15: ez 5</title></rect>
+<rect x="631" y="487" width="7" height="7" fill="var(--c1)" opacity="0.43"><title>LAB X70 Y26: ez 5</title></rect>
+<rect x="424" y="541" width="7" height="7" fill="var(--c1)" opacity="0.43"><title>LAB X47 Y20: ez 5</title></rect>
+<rect x="676" y="541" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X75 Y20: ez 1</title></rect>
+<rect x="613" y="523" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X68 Y22: ez 1</title></rect>
+<rect x="613" y="541" width="7" height="7" fill="var(--c1)" opacity="0.38"><title>LAB X68 Y20: ez 2</title></rect>
+<rect x="388" y="307" width="7" height="7" fill="var(--c3)" opacity="0.37"><title>LAB X43 Y46: hy 1</title></rect>
+<rect x="388" y="163" width="7" height="7" fill="var(--c3)" opacity="0.37"><title>LAB X43 Y62: hy 1</title></rect>
+<rect x="406" y="271" width="7" height="7" fill="var(--c3)" opacity="0.37"><title>LAB X45 Y50: hy 1</title></rect>
+<rect x="388" y="226" width="7" height="7" fill="var(--c3)" opacity="0.51"><title>LAB X43 Y55: hy 10</title></rect>
+<rect x="334" y="523" width="7" height="7" fill="var(--c1)" opacity="0.38"><title>LAB X37 Y22: ez 2</title></rect>
+<rect x="676" y="523" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X75 Y22: ez 1</title></rect>
+<rect x="613" y="559" width="7" height="7" fill="var(--c1)" opacity="0.38"><title>LAB X68 Y18: ez 2</title></rect>
+<rect x="631" y="532" width="7" height="7" fill="var(--c1)" opacity="0.40"><title>LAB X70 Y21: ez 3</title></rect>
+<rect x="388" y="181" width="7" height="7" fill="var(--c3)" opacity="0.45"><title>LAB X43 Y60: hy 6</title></rect>
+<rect x="379" y="199" width="7" height="7" fill="var(--c3)" opacity="0.38"><title>LAB X42 Y58: hy 2</title></rect>
+<rect x="379" y="271" width="7" height="7" fill="var(--c3)" opacity="0.37"><title>LAB X42 Y50: hy 1</title></rect>
+<rect x="379" y="523" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X42 Y22: ez 1</title></rect>
+<rect x="694" y="541" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X77 Y20: ez 1</title></rect>
+<rect x="586" y="559" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X65 Y18: ez 1</title></rect>
+<rect x="361" y="217" width="7" height="7" fill="var(--c3)" opacity="0.51"><title>LAB X40 Y56: hy 10</title></rect>
+<rect x="676" y="559" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X75 Y18: ez 1</title></rect>
+<rect x="649" y="541" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X72 Y20: ez 1</title></rect>
+<rect x="334" y="586" width="7" height="7" fill="var(--c1)" opacity="0.38"><title>LAB X37 Y15: ez 2</title></rect>
+<rect x="379" y="622" width="7" height="7" fill="var(--c1)" opacity="0.40"><title>LAB X42 Y11: ez 3</title></rect>
+<rect x="334" y="658" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X37 Y7: ez 1</title></rect>
+<rect x="352" y="577" width="7" height="7" fill="var(--c1)" opacity="0.38"><title>LAB X39 Y16: ez 2</title></rect>
+<rect x="613" y="613" width="7" height="7" fill="var(--c1)" opacity="0.46"><title>LAB X68 Y12: ez 7</title></rect>
+<rect x="559" y="613" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X62 Y12: ez 1</title></rect>
+<rect x="352" y="73" width="7" height="7" fill="var(--c3)" opacity="0.43"><title>LAB X39 Y72: hy 5</title></rect>
+<rect x="280" y="82" width="7" height="7" fill="var(--c3)" opacity="0.43"><title>LAB X31 Y71: hy 5</title></rect>
+<rect x="316" y="64" width="7" height="7" fill="var(--c3)" opacity="0.46"><title>LAB X35 Y73: hy 7</title></rect>
+<rect x="298" y="82" width="7" height="7" fill="var(--c3)" opacity="0.40"><title>LAB X33 Y71: hy 3</title></rect>
+<rect x="361" y="73" width="7" height="7" fill="var(--c3)" opacity="0.43"><title>LAB X40 Y72: hy 5</title></rect>
+<rect x="361" y="658" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X40 Y7: ez 1</title></rect>
+<rect x="613" y="604" width="7" height="7" fill="var(--c1)" opacity="0.38"><title>LAB X68 Y13: ez 2</title></rect>
+<rect x="568" y="568" width="7" height="7" fill="var(--c1)" opacity="0.40"><title>LAB X63 Y17: ez 3</title></rect>
+<rect x="352" y="667" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X39 Y6: ez 1</title></rect>
+<rect x="352" y="595" width="7" height="7" fill="var(--c1)" opacity="0.38"><title>LAB X39 Y14: ez 2</title></rect>
+<rect x="550" y="577" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X61 Y16: ez 1</title></rect>
+<rect x="568" y="577" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X63 Y16: ez 1</title></rect>
+<rect x="379" y="613" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X42 Y12: ez 1</title></rect>
+<rect x="379" y="649" width="7" height="7" fill="var(--c1)" opacity="0.41"><title>LAB X42 Y8: ez 4</title></rect>
+<rect x="613" y="577" width="7" height="7" fill="var(--c1)" opacity="0.41"><title>LAB X68 Y16: ez 4</title></rect>
+<rect x="379" y="91" width="7" height="7" fill="var(--c3)" opacity="0.37"><title>LAB X42 Y70: hy 1</title></rect>
+<rect x="352" y="613" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X39 Y12: ez 1</title></rect>
+<rect x="352" y="604" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X39 Y13: ez 1</title></rect>
+<rect x="676" y="613" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X75 Y12: ez 1</title></rect>
+<rect x="424" y="550" width="7" height="7" fill="var(--c1)" opacity="0.51"><title>LAB X47 Y19: ez 10</title></rect>
+<rect x="379" y="550" width="7" height="7" fill="var(--c1)" opacity="0.43"><title>LAB X42 Y19: ez 5</title></rect>
+<rect x="451" y="514" width="7" height="7" fill="var(--c1)" opacity="0.38"><title>LAB X50 Y23: ez 2</title></rect>
+<rect x="298" y="154" width="7" height="7" fill="var(--c3)" opacity="0.48"><title>LAB X33 Y63: hy 8</title></rect>
+<rect x="424" y="649" width="7" height="7" fill="var(--c1)" opacity="0.38"><title>LAB X47 Y8: ez 2</title></rect>
+<rect x="451" y="649" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X50 Y8: ez 1</title></rect>
+<rect x="361" y="127" width="7" height="7" fill="var(--c3)" opacity="0.37"><title>LAB X40 Y66: hy 1</title></rect>
+<rect x="352" y="127" width="7" height="7" fill="var(--c3)" opacity="0.38"><title>LAB X39 Y66: hy 2</title></rect>
+<rect x="352" y="145" width="7" height="7" fill="var(--c3)" opacity="0.37"><title>LAB X39 Y64: hy 1</title></rect>
+<rect x="424" y="631" width="7" height="7" fill="var(--c1)" opacity="0.41"><title>LAB X47 Y10: ez 4</title></rect>
+<rect x="379" y="568" width="7" height="7" fill="var(--c1)" opacity="0.38"><title>LAB X42 Y17: ez 2</title></rect>
+<rect x="388" y="586" width="7" height="7" fill="var(--c1)" opacity="0.37"><title>LAB X43 Y15: ez 1</title></rect>
+<rect x="334" y="118" width="7" height="7" fill="var(--c3)" opacity="0.37"><title>LAB X37 Y67: hy 1</title></rect>
+<rect x="379" y="217" width="7" height="7" fill="var(--c6)" opacity="0.80"><title>LAB X42 Y56: core 16, hy 12</title></rect>
+<rect x="298" y="208" width="7" height="7" fill="var(--c6)" opacity="0.38"><title>LAB X33 Y57: core 2</title></rect>
+<rect x="361" y="199" width="7" height="7" fill="var(--c3)" opacity="0.68"><title>LAB X40 Y58: hy 20</title></rect>
+<rect x="307" y="316" width="7" height="7" fill="var(--c6)" opacity="0.48"><title>LAB X34 Y45: core 8</title></rect>
+<rect x="307" y="325" width="7" height="7" fill="var(--c6)" opacity="0.37"><title>LAB X34 Y44: core 1</title></rect>
+<rect x="118" y="361" width="7" height="7" fill="var(--mut)" opacity="0.37"><title>LAB X13 Y40: dbg 1</title></rect>
+<rect x="37" y="667" width="7" height="7" fill="var(--mut)" opacity="0.94"><title>LAB X4 Y6: dbg 36</title></rect>
+<rect x="55" y="667" width="7" height="7" fill="var(--mut)" opacity="0.84"><title>LAB X6 Y6: dbg 30</title></rect>
+<rect x="73" y="667" width="7" height="7" fill="var(--mut)" opacity="0.63"><title>LAB X8 Y6: dbg 17</title></rect>
+<rect x="10" y="703" width="7" height="7" fill="var(--mut)" opacity="0.38"><title>LAB X1 Y2: dbg 2</title></rect>
+<rect x="73" y="649" width="7" height="7" fill="var(--mut)" opacity="0.71"><title>LAB X8 Y8: dbg 22</title></rect>
+<rect x="64" y="667" width="7" height="7" fill="var(--mut)" opacity="0.69"><title>LAB X7 Y6: dbg 21</title></rect>
+<rect x="28" y="667" width="7" height="7" fill="var(--mut)" opacity="0.84"><title>LAB X3 Y6: dbg 30</title></rect>
+<rect x="64" y="658" width="7" height="7" fill="var(--mut)" opacity="0.38"><title>LAB X7 Y7: dbg 2</title></rect>
+<rect x="19" y="667" width="7" height="7" fill="var(--mut)" opacity="0.77"><title>LAB X2 Y6: dbg 26</title></rect>
+<rect x="451" y="478" width="7" height="7" fill="var(--mut)" opacity="0.37"><title>LAB X50 Y27: dbg 1</title></rect>
+<rect x="415" y="478" width="7" height="7" fill="var(--mut)" opacity="0.37"><title>LAB X46 Y27: dbg 1</title></rect>
+<rect x="307" y="352" width="7" height="7" fill="var(--c6)" opacity="0.54"><title>LAB X34 Y41: core 12</title></rect>
+<rect x="334" y="334" width="7" height="7" fill="var(--c6)" opacity="0.37"><title>LAB X37 Y43: core 1</title></rect>
+<rect x="307" y="379" width="7" height="7" fill="var(--c6)" opacity="0.37"><title>LAB X34 Y38: core 1</title></rect>
+<rect x="298" y="388" width="7" height="7" fill="var(--c6)" opacity="0.51"><title>LAB X33 Y37: core 10</title></rect>
+<rect x="342.5" y="450.5" width="8" height="8" fill="var(--c7)"><title>M10K X38 Y30: video</title></rect>
+<rect x="234.5" y="693.5" width="8" height="8" fill="var(--c5)"><title>M10K X26 Y3: mat</title></rect>
+<rect x="126.5" y="612.5" width="8" height="8" fill="var(--c4)"><title>M10K X14 Y12: disp</title></rect>
+<rect x="126.5" y="513.5" width="8" height="8" fill="var(--c4)"><title>M10K X14 Y23: disp</title></rect>
+<rect x="126.5" y="630.5" width="8" height="8" fill="var(--c4)"><title>M10K X14 Y10: disp</title></rect>
+<rect x="234.5" y="549.5" width="8" height="8" fill="var(--c4)"><title>M10K X26 Y19: disp</title></rect>
+<rect x="126.5" y="621.5" width="8" height="8" fill="var(--c4)"><title>M10K X14 Y11: disp</title></rect>
+<rect x="126.5" y="558.5" width="8" height="8" fill="var(--c4)"><title>M10K X14 Y18: disp</title></rect>
+<rect x="126.5" y="531.5" width="8" height="8" fill="var(--c4)"><title>M10K X14 Y21: disp</title></rect>
+<rect x="45.5" y="612.5" width="8" height="8" fill="var(--c4)"><title>M10K X5 Y12: disp</title></rect>
+<rect x="126.5" y="549.5" width="8" height="8" fill="var(--c4)"><title>M10K X14 Y19: disp</title></rect>
+<rect x="126.5" y="567.5" width="8" height="8" fill="var(--c4)"><title>M10K X14 Y17: disp</title></rect>
+<rect x="126.5" y="576.5" width="8" height="8" fill="var(--c4)"><title>M10K X14 Y16: disp</title></rect>
+<rect x="126.5" y="585.5" width="8" height="8" fill="var(--c4)"><title>M10K X14 Y15: disp</title></rect>
+<rect x="234.5" y="558.5" width="8" height="8" fill="var(--c4)"><title>M10K X26 Y18: disp</title></rect>
+<rect x="126.5" y="648.5" width="8" height="8" fill="var(--c4)"><title>M10K X14 Y8: disp</title></rect>
+<rect x="126.5" y="594.5" width="8" height="8" fill="var(--c4)"><title>M10K X14 Y14: disp</title></rect>
+<rect x="45.5" y="594.5" width="8" height="8" fill="var(--c4)"><title>M10K X5 Y14: disp</title></rect>
+<rect x="234.5" y="567.5" width="8" height="8" fill="var(--c4)"><title>M10K X26 Y17: disp</title></rect>
+<rect x="126.5" y="540.5" width="8" height="8" fill="var(--c4)"><title>M10K X14 Y20: disp</title></rect>
+<rect x="45.5" y="621.5" width="8" height="8" fill="var(--c4)"><title>M10K X5 Y11: disp</title></rect>
+<rect x="45.5" y="630.5" width="8" height="8" fill="var(--c4)"><title>M10K X5 Y10: disp</title></rect>
+<rect x="126.5" y="603.5" width="8" height="8" fill="var(--c4)"><title>M10K X14 Y13: disp</title></rect>
+<rect x="234.5" y="576.5" width="8" height="8" fill="var(--c4)"><title>M10K X26 Y16: disp</title></rect>
+<rect x="234.5" y="585.5" width="8" height="8" fill="var(--c4)"><title>M10K X26 Y15: disp</title></rect>
+<rect x="45.5" y="603.5" width="8" height="8" fill="var(--c4)"><title>M10K X5 Y13: disp</title></rect>
+<rect x="45.5" y="639.5" width="8" height="8" fill="var(--c4)"><title>M10K X5 Y9: disp</title></rect>
+<rect x="234.5" y="603.5" width="8" height="8" fill="var(--c4)"><title>M10K X26 Y13: disp</title></rect>
+<rect x="126.5" y="504.5" width="8" height="8" fill="var(--c4)"><title>M10K X14 Y24: disp</title></rect>
+<rect x="234.5" y="540.5" width="8" height="8" fill="var(--c4)"><title>M10K X26 Y20: disp</title></rect>
+<rect x="126.5" y="639.5" width="8" height="8" fill="var(--c4)"><title>M10K X14 Y9: disp</title></rect>
+<rect x="234.5" y="612.5" width="8" height="8" fill="var(--c4)"><title>M10K X26 Y12: disp</title></rect>
+<rect x="234.5" y="594.5" width="8" height="8" fill="var(--c4)"><title>M10K X26 Y14: disp</title></rect>
+<rect x="234.5" y="648.5" width="8" height="8" fill="var(--c4)"><title>M10K X26 Y8: disp</title></rect>
+<rect x="342.5" y="648.5" width="8" height="8" fill="var(--c4)"><title>M10K X38 Y8: disp</title></rect>
+<rect x="126.5" y="657.5" width="8" height="8" fill="var(--c4)"><title>M10K X14 Y7: disp</title></rect>
+<rect x="126.5" y="693.5" width="8" height="8" fill="var(--c4)"><title>M10K X14 Y3: disp</title></rect>
+<rect x="234.5" y="675.5" width="8" height="8" fill="var(--c4)"><title>M10K X26 Y5: disp</title></rect>
+<rect x="234.5" y="711.5" width="8" height="8" fill="var(--c4)"><title>M10K X26 Y1: disp</title></rect>
+<rect x="45.5" y="693.5" width="8" height="8" fill="var(--c4)"><title>M10K X5 Y3: disp</title></rect>
+<rect x="45.5" y="657.5" width="8" height="8" fill="var(--c4)"><title>M10K X5 Y7: disp</title></rect>
+<rect x="342.5" y="675.5" width="8" height="8" fill="var(--c4)"><title>M10K X38 Y5: disp</title></rect>
+<rect x="234.5" y="657.5" width="8" height="8" fill="var(--c4)"><title>M10K X26 Y7: disp</title></rect>
+<rect x="234.5" y="702.5" width="8" height="8" fill="var(--c4)"><title>M10K X26 Y2: disp</title></rect>
+<rect x="342.5" y="684.5" width="8" height="8" fill="var(--c4)"><title>M10K X38 Y4: disp</title></rect>
+<rect x="234.5" y="630.5" width="8" height="8" fill="var(--c4)"><title>M10K X26 Y10: disp</title></rect>
+<rect x="45.5" y="666.5" width="8" height="8" fill="var(--c4)"><title>M10K X5 Y6: disp</title></rect>
+<rect x="234.5" y="666.5" width="8" height="8" fill="var(--c4)"><title>M10K X26 Y6: disp</title></rect>
+<rect x="342.5" y="702.5" width="8" height="8" fill="var(--c4)"><title>M10K X38 Y2: disp</title></rect>
+<rect x="126.5" y="666.5" width="8" height="8" fill="var(--c4)"><title>M10K X14 Y6: disp</title></rect>
+<rect x="342.5" y="693.5" width="8" height="8" fill="var(--c4)"><title>M10K X38 Y3: disp</title></rect>
+<rect x="45.5" y="648.5" width="8" height="8" fill="var(--c4)"><title>M10K X5 Y8: disp</title></rect>
+<rect x="234.5" y="621.5" width="8" height="8" fill="var(--c4)"><title>M10K X26 Y11: disp</title></rect>
+<rect x="45.5" y="675.5" width="8" height="8" fill="var(--c4)"><title>M10K X5 Y5: disp</title></rect>
+<rect x="126.5" y="684.5" width="8" height="8" fill="var(--c4)"><title>M10K X14 Y4: disp</title></rect>
+<rect x="369.5" y="702.5" width="8" height="8" fill="var(--c4)"><title>M10K X41 Y2: disp</title></rect>
+<rect x="45.5" y="684.5" width="8" height="8" fill="var(--c4)"><title>M10K X5 Y4: disp</title></rect>
+<rect x="126.5" y="702.5" width="8" height="8" fill="var(--c4)"><title>M10K X14 Y2: disp</title></rect>
+<rect x="369.5" y="684.5" width="8" height="8" fill="var(--c4)"><title>M10K X41 Y4: disp</title></rect>
+<rect x="369.5" y="693.5" width="8" height="8" fill="var(--c4)"><title>M10K X41 Y3: disp</title></rect>
+<rect x="234.5" y="531.5" width="8" height="8" fill="var(--c4)"><title>M10K X26 Y21: disp</title></rect>
+<rect x="234.5" y="684.5" width="8" height="8" fill="var(--c4)"><title>M10K X26 Y4: disp</title></rect>
+<rect x="126.5" y="711.5" width="8" height="8" fill="var(--c4)"><title>M10K X14 Y1: disp</title></rect>
+<rect x="234.5" y="639.5" width="8" height="8" fill="var(--c4)"><title>M10K X26 Y9: disp</title></rect>
+<rect x="342.5" y="711.5" width="8" height="8" fill="var(--c4)"><title>M10K X38 Y1: disp</title></rect>
+<rect x="126.5" y="675.5" width="8" height="8" fill="var(--c4)"><title>M10K X14 Y5: disp</title></rect>
+<rect x="45.5" y="270.5" width="8" height="8" fill="var(--c5)"><title>M10K X5 Y50: mat</title></rect>
+<rect x="126.5" y="288.5" width="8" height="8" fill="var(--c5)"><title>M10K X14 Y48: mat</title></rect>
+<rect x="45.5" y="324.5" width="8" height="8" fill="var(--c5)"><title>M10K X5 Y44: mat</title></rect>
+<rect x="234.5" y="126.5" width="8" height="8" fill="var(--c5)"><title>M10K X26 Y66: mat</title></rect>
+<rect x="126.5" y="261.5" width="8" height="8" fill="var(--c5)"><title>M10K X14 Y51: mat</title></rect>
+<rect x="126.5" y="306.5" width="8" height="8" fill="var(--c5)"><title>M10K X14 Y46: mat</title></rect>
+<rect x="126.5" y="333.5" width="8" height="8" fill="var(--c5)"><title>M10K X14 Y43: mat</title></rect>
+<rect x="126.5" y="252.5" width="8" height="8" fill="var(--c5)"><title>M10K X14 Y52: mat</title></rect>
+<rect x="126.5" y="297.5" width="8" height="8" fill="var(--c5)"><title>M10K X14 Y47: mat</title></rect>
+<rect x="126.5" y="342.5" width="8" height="8" fill="var(--c5)"><title>M10K X14 Y42: mat</title></rect>
+<rect x="45.5" y="315.5" width="8" height="8" fill="var(--c5)"><title>M10K X5 Y45: mat</title></rect>
+<rect x="45.5" y="342.5" width="8" height="8" fill="var(--c5)"><title>M10K X5 Y42: mat</title></rect>
+<rect x="45.5" y="261.5" width="8" height="8" fill="var(--c5)"><title>M10K X5 Y51: mat</title></rect>
+<rect x="126.5" y="180.5" width="8" height="8" fill="var(--c5)"><title>M10K X14 Y60: mat</title></rect>
+<rect x="45.5" y="306.5" width="8" height="8" fill="var(--c5)"><title>M10K X5 Y46: mat</title></rect>
+<rect x="45.5" y="279.5" width="8" height="8" fill="var(--c5)"><title>M10K X5 Y49: mat</title></rect>
+<rect x="126.5" y="99.5" width="8" height="8" fill="var(--c5)"><title>M10K X14 Y69: mat</title></rect>
+<rect x="45.5" y="333.5" width="8" height="8" fill="var(--c5)"><title>M10K X5 Y43: mat</title></rect>
+<rect x="126.5" y="360.5" width="8" height="8" fill="var(--c5)"><title>M10K X14 Y40: mat</title></rect>
+<rect x="126.5" y="108.5" width="8" height="8" fill="var(--c5)"><title>M10K X14 Y68: mat</title></rect>
+<rect x="126.5" y="207.5" width="8" height="8" fill="var(--c5)"><title>M10K X14 Y57: mat</title></rect>
+<rect x="126.5" y="279.5" width="8" height="8" fill="var(--c5)"><title>M10K X14 Y49: mat</title></rect>
+<rect x="126.5" y="324.5" width="8" height="8" fill="var(--c5)"><title>M10K X14 Y44: mat</title></rect>
+<rect x="126.5" y="171.5" width="8" height="8" fill="var(--c5)"><title>M10K X14 Y61: mat</title></rect>
+<rect x="126.5" y="270.5" width="8" height="8" fill="var(--c5)"><title>M10K X14 Y50: mat</title></rect>
+<rect x="45.5" y="288.5" width="8" height="8" fill="var(--c5)"><title>M10K X5 Y48: mat</title></rect>
+<rect x="126.5" y="315.5" width="8" height="8" fill="var(--c5)"><title>M10K X14 Y45: mat</title></rect>
+<rect x="126.5" y="351.5" width="8" height="8" fill="var(--c5)"><title>M10K X14 Y41: mat</title></rect>
+<rect x="45.5" y="243.5" width="8" height="8" fill="var(--c5)"><title>M10K X5 Y53: mat</title></rect>
+<rect x="126.5" y="243.5" width="8" height="8" fill="var(--c5)"><title>M10K X14 Y53: mat</title></rect>
+<rect x="45.5" y="297.5" width="8" height="8" fill="var(--c5)"><title>M10K X5 Y47: mat</title></rect>
+<rect x="45.5" y="234.5" width="8" height="8" fill="var(--c5)"><title>M10K X5 Y54: mat</title></rect>
+<rect x="621.5" y="396.5" width="8" height="8" fill="var(--c2)"><title>M10K X69 Y36: hx</title></rect>
+<rect x="684.5" y="432.5" width="8" height="8" fill="var(--c2)"><title>M10K X76 Y32: hx</title></rect>
+<rect x="621.5" y="405.5" width="8" height="8" fill="var(--c2)"><title>M10K X69 Y35: hx</title></rect>
+<rect x="621.5" y="432.5" width="8" height="8" fill="var(--c2)"><title>M10K X69 Y32: hx</title></rect>
+<rect x="684.5" y="441.5" width="8" height="8" fill="var(--c2)"><title>M10K X76 Y31: hx</title></rect>
+<rect x="522.5" y="423.5" width="8" height="8" fill="var(--c2)"><title>M10K X58 Y33: hx</title></rect>
+<rect x="522.5" y="405.5" width="8" height="8" fill="var(--c2)"><title>M10K X58 Y35: hx</title></rect>
+<rect x="522.5" y="396.5" width="8" height="8" fill="var(--c2)"><title>M10K X58 Y36: hx</title></rect>
+<rect x="621.5" y="423.5" width="8" height="8" fill="var(--c2)"><title>M10K X69 Y33: hx</title></rect>
+<rect x="621.5" y="459.5" width="8" height="8" fill="var(--c2)"><title>M10K X69 Y29: hx</title></rect>
+<rect x="621.5" y="441.5" width="8" height="8" fill="var(--c2)"><title>M10K X69 Y31: hx</title></rect>
+<rect x="621.5" y="414.5" width="8" height="8" fill="var(--c2)"><title>M10K X69 Y34: hx</title></rect>
+<rect x="441.5" y="405.5" width="8" height="8" fill="var(--c2)"><title>M10K X49 Y35: hx</title></rect>
+<rect x="441.5" y="414.5" width="8" height="8" fill="var(--c2)"><title>M10K X49 Y34: hx</title></rect>
+<rect x="441.5" y="423.5" width="8" height="8" fill="var(--c2)"><title>M10K X49 Y33: hx</title></rect>
+<rect x="522.5" y="414.5" width="8" height="8" fill="var(--c2)"><title>M10K X58 Y34: hx</title></rect>
+<rect x="522.5" y="477.5" width="8" height="8" fill="var(--c2)"><title>M10K X58 Y27: hx</title></rect>
+<rect x="441.5" y="486.5" width="8" height="8" fill="var(--c2)"><title>M10K X49 Y26: hx</title></rect>
+<rect x="621.5" y="450.5" width="8" height="8" fill="var(--c2)"><title>M10K X69 Y30: hx</title></rect>
+<rect x="522.5" y="450.5" width="8" height="8" fill="var(--c2)"><title>M10K X58 Y30: hx</title></rect>
+<rect x="441.5" y="432.5" width="8" height="8" fill="var(--c2)"><title>M10K X49 Y32: hx</title></rect>
+<rect x="522.5" y="459.5" width="8" height="8" fill="var(--c2)"><title>M10K X58 Y29: hx</title></rect>
+<rect x="522.5" y="486.5" width="8" height="8" fill="var(--c2)"><title>M10K X58 Y26: hx</title></rect>
+<rect x="522.5" y="441.5" width="8" height="8" fill="var(--c2)"><title>M10K X58 Y31: hx</title></rect>
+<rect x="441.5" y="468.5" width="8" height="8" fill="var(--c2)"><title>M10K X49 Y28: hx</title></rect>
+<rect x="441.5" y="459.5" width="8" height="8" fill="var(--c2)"><title>M10K X49 Y29: hx</title></rect>
+<rect x="441.5" y="477.5" width="8" height="8" fill="var(--c2)"><title>M10K X49 Y27: hx</title></rect>
+<rect x="441.5" y="441.5" width="8" height="8" fill="var(--c2)"><title>M10K X49 Y31: hx</title></rect>
+<rect x="684.5" y="450.5" width="8" height="8" fill="var(--c2)"><title>M10K X76 Y30: hx</title></rect>
+<rect x="441.5" y="450.5" width="8" height="8" fill="var(--c2)"><title>M10K X49 Y30: hx</title></rect>
+<rect x="522.5" y="468.5" width="8" height="8" fill="var(--c2)"><title>M10K X58 Y28: hx</title></rect>
+<rect x="522.5" y="432.5" width="8" height="8" fill="var(--c2)"><title>M10K X58 Y32: hx</title></rect>
+<rect x="621.5" y="693.5" width="8" height="8" fill="var(--c1)"><title>M10K X69 Y3: ez</title></rect>
+<rect x="621.5" y="675.5" width="8" height="8" fill="var(--c1)"><title>M10K X69 Y5: ez</title></rect>
+<rect x="684.5" y="657.5" width="8" height="8" fill="var(--c1)"><title>M10K X76 Y7: ez</title></rect>
+<rect x="684.5" y="675.5" width="8" height="8" fill="var(--c1)"><title>M10K X76 Y5: ez</title></rect>
+<rect x="621.5" y="684.5" width="8" height="8" fill="var(--c1)"><title>M10K X69 Y4: ez</title></rect>
+<rect x="522.5" y="666.5" width="8" height="8" fill="var(--c1)"><title>M10K X58 Y6: ez</title></rect>
+<rect x="684.5" y="666.5" width="8" height="8" fill="var(--c1)"><title>M10K X76 Y6: ez</title></rect>
+<rect x="621.5" y="666.5" width="8" height="8" fill="var(--c1)"><title>M10K X69 Y6: ez</title></rect>
+<rect x="522.5" y="684.5" width="8" height="8" fill="var(--c1)"><title>M10K X58 Y4: ez</title></rect>
+<rect x="522.5" y="657.5" width="8" height="8" fill="var(--c1)"><title>M10K X58 Y7: ez</title></rect>
+<rect x="522.5" y="675.5" width="8" height="8" fill="var(--c1)"><title>M10K X58 Y5: ez</title></rect>
+<rect x="621.5" y="657.5" width="8" height="8" fill="var(--c1)"><title>M10K X69 Y7: ez</title></rect>
+<rect x="522.5" y="648.5" width="8" height="8" fill="var(--c1)"><title>M10K X58 Y8: ez</title></rect>
+<rect x="684.5" y="630.5" width="8" height="8" fill="var(--c1)"><title>M10K X76 Y10: ez</title></rect>
+<rect x="441.5" y="621.5" width="8" height="8" fill="var(--c1)"><title>M10K X49 Y11: ez</title></rect>
+<rect x="522.5" y="630.5" width="8" height="8" fill="var(--c1)"><title>M10K X58 Y10: ez</title></rect>
+<rect x="684.5" y="594.5" width="8" height="8" fill="var(--c1)"><title>M10K X76 Y14: ez</title></rect>
+<rect x="621.5" y="639.5" width="8" height="8" fill="var(--c1)"><title>M10K X69 Y9: ez</title></rect>
+<rect x="684.5" y="585.5" width="8" height="8" fill="var(--c1)"><title>M10K X76 Y15: ez</title></rect>
+<rect x="621.5" y="585.5" width="8" height="8" fill="var(--c1)"><title>M10K X69 Y15: ez</title></rect>
+<rect x="522.5" y="621.5" width="8" height="8" fill="var(--c1)"><title>M10K X58 Y11: ez</title></rect>
+<rect x="522.5" y="603.5" width="8" height="8" fill="var(--c1)"><title>M10K X58 Y13: ez</title></rect>
+<rect x="522.5" y="585.5" width="8" height="8" fill="var(--c1)"><title>M10K X58 Y15: ez</title></rect>
+<rect x="522.5" y="612.5" width="8" height="8" fill="var(--c1)"><title>M10K X58 Y12: ez</title></rect>
+<rect x="522.5" y="522.5" width="8" height="8" fill="var(--c1)"><title>M10K X58 Y22: ez</title></rect>
+<rect x="441.5" y="531.5" width="8" height="8" fill="var(--c1)"><title>M10K X49 Y21: ez</title></rect>
+<rect x="522.5" y="558.5" width="8" height="8" fill="var(--c1)"><title>M10K X58 Y18: ez</title></rect>
+<rect x="522.5" y="531.5" width="8" height="8" fill="var(--c1)"><title>M10K X58 Y21: ez</title></rect>
+<rect x="522.5" y="513.5" width="8" height="8" fill="var(--c1)"><title>M10K X58 Y23: ez</title></rect>
+<rect x="522.5" y="540.5" width="8" height="8" fill="var(--c1)"><title>M10K X58 Y20: ez</title></rect>
+<rect x="522.5" y="504.5" width="8" height="8" fill="var(--c1)"><title>M10K X58 Y24: ez</title></rect>
+<rect x="522.5" y="549.5" width="8" height="8" fill="var(--c1)"><title>M10K X58 Y19: ez</title></rect>
+<rect x="126.5" y="432.5" width="8" height="8" fill="var(--c2)"><title>M10K X14 Y32: hx</title></rect>
+<rect x="45.5" y="432.5" width="8" height="8" fill="var(--c2)"><title>M10K X5 Y32: hx</title></rect>
+<rect x="234.5" y="432.5" width="8" height="8" fill="var(--c2)"><title>M10K X26 Y32: hx</title></rect>
+<rect x="126.5" y="450.5" width="8" height="8" fill="var(--c2)"><title>M10K X14 Y30: hx</title></rect>
+<rect x="45.5" y="396.5" width="8" height="8" fill="var(--c2)"><title>M10K X5 Y36: hx</title></rect>
+<rect x="126.5" y="396.5" width="8" height="8" fill="var(--c2)"><title>M10K X14 Y36: hx</title></rect>
+<rect x="234.5" y="396.5" width="8" height="8" fill="var(--c2)"><title>M10K X26 Y36: hx</title></rect>
+<rect x="126.5" y="378.5" width="8" height="8" fill="var(--c2)"><title>M10K X14 Y38: hx</title></rect>
+<rect x="234.5" y="423.5" width="8" height="8" fill="var(--c2)"><title>M10K X26 Y33: hx</title></rect>
+<rect x="126.5" y="423.5" width="8" height="8" fill="var(--c2)"><title>M10K X14 Y33: hx</title></rect>
+<rect x="126.5" y="459.5" width="8" height="8" fill="var(--c2)"><title>M10K X14 Y29: hx</title></rect>
+<rect x="126.5" y="441.5" width="8" height="8" fill="var(--c2)"><title>M10K X14 Y31: hx</title></rect>
+<rect x="126.5" y="405.5" width="8" height="8" fill="var(--c2)"><title>M10K X14 Y35: hx</title></rect>
+<rect x="126.5" y="387.5" width="8" height="8" fill="var(--c2)"><title>M10K X14 Y37: hx</title></rect>
+<rect x="126.5" y="369.5" width="8" height="8" fill="var(--c2)"><title>M10K X14 Y39: hx</title></rect>
+<rect x="45.5" y="387.5" width="8" height="8" fill="var(--c2)"><title>M10K X5 Y37: hx</title></rect>
+<rect x="234.5" y="477.5" width="8" height="8" fill="var(--c2)"><title>M10K X26 Y27: hx</title></rect>
+<rect x="234.5" y="486.5" width="8" height="8" fill="var(--c2)"><title>M10K X26 Y26: hx</title></rect>
+<rect x="234.5" y="450.5" width="8" height="8" fill="var(--c2)"><title>M10K X26 Y30: hx</title></rect>
+<rect x="234.5" y="504.5" width="8" height="8" fill="var(--c2)"><title>M10K X26 Y24: hx</title></rect>
+<rect x="45.5" y="414.5" width="8" height="8" fill="var(--c2)"><title>M10K X5 Y34: hx</title></rect>
+<rect x="45.5" y="423.5" width="8" height="8" fill="var(--c2)"><title>M10K X5 Y33: hx</title></rect>
+<rect x="45.5" y="405.5" width="8" height="8" fill="var(--c2)"><title>M10K X5 Y35: hx</title></rect>
+<rect x="126.5" y="414.5" width="8" height="8" fill="var(--c2)"><title>M10K X14 Y34: hx</title></rect>
+<rect x="126.5" y="468.5" width="8" height="8" fill="var(--c2)"><title>M10K X14 Y28: hx</title></rect>
+<rect x="126.5" y="486.5" width="8" height="8" fill="var(--c2)"><title>M10K X14 Y26: hx</title></rect>
+<rect x="126.5" y="477.5" width="8" height="8" fill="var(--c2)"><title>M10K X14 Y27: hx</title></rect>
+<rect x="126.5" y="495.5" width="8" height="8" fill="var(--c2)"><title>M10K X14 Y25: hx</title></rect>
+<rect x="234.5" y="468.5" width="8" height="8" fill="var(--c2)"><title>M10K X26 Y28: hx</title></rect>
+<rect x="234.5" y="441.5" width="8" height="8" fill="var(--c2)"><title>M10K X26 Y31: hx</title></rect>
+<rect x="234.5" y="459.5" width="8" height="8" fill="var(--c2)"><title>M10K X26 Y29: hx</title></rect>
+<rect x="342.5" y="432.5" width="8" height="8" fill="var(--c2)"><title>M10K X38 Y32: hx</title></rect>
+<rect x="441.5" y="603.5" width="8" height="8" fill="var(--c1)"><title>M10K X49 Y13: ez</title></rect>
+<rect x="441.5" y="594.5" width="8" height="8" fill="var(--c1)"><title>M10K X49 Y14: ez</title></rect>
+<rect x="441.5" y="585.5" width="8" height="8" fill="var(--c1)"><title>M10K X49 Y15: ez</title></rect>
+<rect x="522.5" y="594.5" width="8" height="8" fill="var(--c1)"><title>M10K X58 Y14: ez</title></rect>
+<rect x="621.5" y="477.5" width="8" height="8" fill="var(--c1)"><title>M10K X69 Y27: ez</title></rect>
+<rect x="621.5" y="486.5" width="8" height="8" fill="var(--c1)"><title>M10K X69 Y26: ez</title></rect>
+<rect x="621.5" y="468.5" width="8" height="8" fill="var(--c1)"><title>M10K X69 Y28: ez</title></rect>
+<rect x="684.5" y="486.5" width="8" height="8" fill="var(--c1)"><title>M10K X76 Y26: ez</title></rect>
+<rect x="621.5" y="522.5" width="8" height="8" fill="var(--c1)"><title>M10K X69 Y22: ez</title></rect>
+<rect x="369.5" y="495.5" width="8" height="8" fill="var(--c1)"><title>M10K X41 Y25: ez</title></rect>
+<rect x="369.5" y="576.5" width="8" height="8" fill="var(--c1)"><title>M10K X41 Y16: ez</title></rect>
+<rect x="522.5" y="495.5" width="8" height="8" fill="var(--c1)"><title>M10K X58 Y25: ez</title></rect>
+<rect x="342.5" y="558.5" width="8" height="8" fill="var(--c1)"><title>M10K X38 Y18: ez</title></rect>
+<rect x="369.5" y="522.5" width="8" height="8" fill="var(--c1)"><title>M10K X41 Y22: ez</title></rect>
+<rect x="369.5" y="504.5" width="8" height="8" fill="var(--c1)"><title>M10K X41 Y24: ez</title></rect>
+<rect x="342.5" y="522.5" width="8" height="8" fill="var(--c1)"><title>M10K X38 Y22: ez</title></rect>
+<rect x="684.5" y="513.5" width="8" height="8" fill="var(--c1)"><title>M10K X76 Y23: ez</title></rect>
+<rect x="684.5" y="504.5" width="8" height="8" fill="var(--c1)"><title>M10K X76 Y24: ez</title></rect>
+<rect x="684.5" y="531.5" width="8" height="8" fill="var(--c1)"><title>M10K X76 Y21: ez</title></rect>
+<rect x="684.5" y="549.5" width="8" height="8" fill="var(--c1)"><title>M10K X76 Y19: ez</title></rect>
+<rect x="684.5" y="540.5" width="8" height="8" fill="var(--c1)"><title>M10K X76 Y20: ez</title></rect>
+<rect x="621.5" y="558.5" width="8" height="8" fill="var(--c1)"><title>M10K X69 Y18: ez</title></rect>
+<rect x="684.5" y="522.5" width="8" height="8" fill="var(--c1)"><title>M10K X76 Y22: ez</title></rect>
+<rect x="621.5" y="540.5" width="8" height="8" fill="var(--c1)"><title>M10K X69 Y20: ez</title></rect>
+<rect x="441.5" y="540.5" width="8" height="8" fill="var(--c1)"><title>M10K X49 Y20: ez</title></rect>
+<rect x="441.5" y="549.5" width="8" height="8" fill="var(--c1)"><title>M10K X49 Y19: ez</title></rect>
+<rect x="441.5" y="558.5" width="8" height="8" fill="var(--c1)"><title>M10K X49 Y18: ez</title></rect>
+<rect x="441.5" y="567.5" width="8" height="8" fill="var(--c1)"><title>M10K X49 Y17: ez</title></rect>
+<rect x="621.5" y="513.5" width="8" height="8" fill="var(--c1)"><title>M10K X69 Y23: ez</title></rect>
+<rect x="621.5" y="504.5" width="8" height="8" fill="var(--c1)"><title>M10K X69 Y24: ez</title></rect>
+<rect x="621.5" y="531.5" width="8" height="8" fill="var(--c1)"><title>M10K X69 Y21: ez</title></rect>
+<rect x="621.5" y="549.5" width="8" height="8" fill="var(--c1)"><title>M10K X69 Y19: ez</title></rect>
+<rect x="234.5" y="333.5" width="8" height="8" fill="var(--c2)"><title>M10K X26 Y43: hx</title></rect>
+<rect x="234.5" y="369.5" width="8" height="8" fill="var(--c2)"><title>M10K X26 Y39: hx</title></rect>
+<rect x="234.5" y="495.5" width="8" height="8" fill="var(--c2)"><title>M10K X26 Y25: hx</title></rect>
+<rect x="234.5" y="387.5" width="8" height="8" fill="var(--c2)"><title>M10K X26 Y37: hx</title></rect>
+<rect x="234.5" y="414.5" width="8" height="8" fill="var(--c2)"><title>M10K X26 Y34: hx</title></rect>
+<rect x="234.5" y="342.5" width="8" height="8" fill="var(--c2)"><title>M10K X26 Y42: hx</title></rect>
+<rect x="234.5" y="378.5" width="8" height="8" fill="var(--c2)"><title>M10K X26 Y38: hx</title></rect>
+<rect x="234.5" y="306.5" width="8" height="8" fill="var(--c2)"><title>M10K X26 Y46: hx</title></rect>
+<rect x="234.5" y="324.5" width="8" height="8" fill="var(--c2)"><title>M10K X26 Y44: hx</title></rect>
+<rect x="234.5" y="360.5" width="8" height="8" fill="var(--c2)"><title>M10K X26 Y40: hx</title></rect>
+<rect x="342.5" y="378.5" width="8" height="8" fill="var(--c2)"><title>M10K X38 Y38: hx</title></rect>
+<rect x="234.5" y="405.5" width="8" height="8" fill="var(--c2)"><title>M10K X26 Y35: hx</title></rect>
+<rect x="342.5" y="342.5" width="8" height="8" fill="var(--c2)"><title>M10K X38 Y42: hx</title></rect>
+<rect x="234.5" y="315.5" width="8" height="8" fill="var(--c2)"><title>M10K X26 Y45: hx</title></rect>
+<rect x="342.5" y="315.5" width="8" height="8" fill="var(--c2)"><title>M10K X38 Y45: hx</title></rect>
+<rect x="234.5" y="351.5" width="8" height="8" fill="var(--c2)"><title>M10K X26 Y41: hx</title></rect>
+<rect x="441.5" y="306.5" width="8" height="8" fill="var(--c2)"><title>M10K X49 Y46: hx</title></rect>
+<rect x="369.5" y="342.5" width="8" height="8" fill="var(--c2)"><title>M10K X41 Y42: hx</title></rect>
+<rect x="441.5" y="324.5" width="8" height="8" fill="var(--c2)"><title>M10K X49 Y44: hx</title></rect>
+<rect x="441.5" y="360.5" width="8" height="8" fill="var(--c2)"><title>M10K X49 Y40: hx</title></rect>
+<rect x="369.5" y="315.5" width="8" height="8" fill="var(--c2)"><title>M10K X41 Y45: hx</title></rect>
+<rect x="369.5" y="324.5" width="8" height="8" fill="var(--c2)"><title>M10K X41 Y44: hx</title></rect>
+<rect x="369.5" y="360.5" width="8" height="8" fill="var(--c2)"><title>M10K X41 Y40: hx</title></rect>
+<rect x="369.5" y="351.5" width="8" height="8" fill="var(--c2)"><title>M10K X41 Y41: hx</title></rect>
+<rect x="441.5" y="315.5" width="8" height="8" fill="var(--c2)"><title>M10K X49 Y45: hx</title></rect>
+<rect x="441.5" y="351.5" width="8" height="8" fill="var(--c2)"><title>M10K X49 Y41: hx</title></rect>
+<rect x="369.5" y="306.5" width="8" height="8" fill="var(--c2)"><title>M10K X41 Y46: hx</title></rect>
+<rect x="441.5" y="333.5" width="8" height="8" fill="var(--c2)"><title>M10K X49 Y43: hx</title></rect>
+<rect x="342.5" y="369.5" width="8" height="8" fill="var(--c2)"><title>M10K X38 Y39: hx</title></rect>
+<rect x="369.5" y="378.5" width="8" height="8" fill="var(--c2)"><title>M10K X41 Y38: hx</title></rect>
+<rect x="369.5" y="369.5" width="8" height="8" fill="var(--c2)"><title>M10K X41 Y39: hx</title></rect>
+<rect x="369.5" y="333.5" width="8" height="8" fill="var(--c2)"><title>M10K X41 Y43: hx</title></rect>
+<rect x="342.5" y="585.5" width="8" height="8" fill="var(--c1)"><title>M10K X38 Y15: ez</title></rect>
+<rect x="369.5" y="585.5" width="8" height="8" fill="var(--c1)"><title>M10K X41 Y15: ez</title></rect>
+<rect x="684.5" y="477.5" width="8" height="8" fill="var(--c1)"><title>M10K X76 Y27: ez</title></rect>
+<rect x="369.5" y="603.5" width="8" height="8" fill="var(--c1)"><title>M10K X41 Y13: ez</title></rect>
+<rect x="342.5" y="639.5" width="8" height="8" fill="var(--c1)"><title>M10K X38 Y9: ez</title></rect>
+<rect x="342.5" y="621.5" width="8" height="8" fill="var(--c1)"><title>M10K X38 Y11: ez</title></rect>
+<rect x="342.5" y="630.5" width="8" height="8" fill="var(--c1)"><title>M10K X38 Y10: ez</title></rect>
+<rect x="342.5" y="612.5" width="8" height="8" fill="var(--c1)"><title>M10K X38 Y12: ez</title></rect>
+<rect x="342.5" y="666.5" width="8" height="8" fill="var(--c1)"><title>M10K X38 Y6: ez</title></rect>
+<rect x="369.5" y="657.5" width="8" height="8" fill="var(--c1)"><title>M10K X41 Y7: ez</title></rect>
+<rect x="342.5" y="657.5" width="8" height="8" fill="var(--c1)"><title>M10K X38 Y7: ez</title></rect>
+<rect x="369.5" y="666.5" width="8" height="8" fill="var(--c1)"><title>M10K X41 Y6: ez</title></rect>
+<rect x="342.5" y="576.5" width="8" height="8" fill="var(--c1)"><title>M10K X38 Y16: ez</title></rect>
+<rect x="369.5" y="594.5" width="8" height="8" fill="var(--c1)"><title>M10K X41 Y14: ez</title></rect>
+<rect x="342.5" y="594.5" width="8" height="8" fill="var(--c1)"><title>M10K X38 Y14: ez</title></rect>
+<rect x="342.5" y="603.5" width="8" height="8" fill="var(--c1)"><title>M10K X38 Y13: ez</title></rect>
+<rect x="621.5" y="648.5" width="8" height="8" fill="var(--c1)"><title>M10K X69 Y8: ez</title></rect>
+<rect x="684.5" y="612.5" width="8" height="8" fill="var(--c1)"><title>M10K X76 Y12: ez</title></rect>
+<rect x="621.5" y="594.5" width="8" height="8" fill="var(--c1)"><title>M10K X69 Y14: ez</title></rect>
+<rect x="621.5" y="612.5" width="8" height="8" fill="var(--c1)"><title>M10K X69 Y12: ez</title></rect>
+<rect x="684.5" y="621.5" width="8" height="8" fill="var(--c1)"><title>M10K X76 Y11: ez</title></rect>
+<rect x="621.5" y="621.5" width="8" height="8" fill="var(--c1)"><title>M10K X69 Y11: ez</title></rect>
+<rect x="621.5" y="603.5" width="8" height="8" fill="var(--c1)"><title>M10K X69 Y13: ez</title></rect>
+<rect x="621.5" y="630.5" width="8" height="8" fill="var(--c1)"><title>M10K X69 Y10: ez</title></rect>
+<rect x="621.5" y="495.5" width="8" height="8" fill="var(--c1)"><title>M10K X69 Y25: ez</title></rect>
+<rect x="522.5" y="567.5" width="8" height="8" fill="var(--c1)"><title>M10K X58 Y17: ez</title></rect>
+<rect x="684.5" y="576.5" width="8" height="8" fill="var(--c1)"><title>M10K X76 Y16: ez</title></rect>
+<rect x="522.5" y="576.5" width="8" height="8" fill="var(--c1)"><title>M10K X58 Y16: ez</title></rect>
+<rect x="684.5" y="567.5" width="8" height="8" fill="var(--c1)"><title>M10K X76 Y17: ez</title></rect>
+<rect x="684.5" y="558.5" width="8" height="8" fill="var(--c1)"><title>M10K X76 Y18: ez</title></rect>
+<rect x="621.5" y="567.5" width="8" height="8" fill="var(--c1)"><title>M10K X69 Y17: ez</title></rect>
+<rect x="621.5" y="576.5" width="8" height="8" fill="var(--c1)"><title>M10K X69 Y16: ez</title></rect>
+<rect x="441.5" y="369.5" width="8" height="8" fill="var(--c2)"><title>M10K X49 Y39: hx</title></rect>
+<rect x="369.5" y="387.5" width="8" height="8" fill="var(--c2)"><title>M10K X41 Y37: hx</title></rect>
+<rect x="342.5" y="396.5" width="8" height="8" fill="var(--c2)"><title>M10K X38 Y36: hx</title></rect>
+<rect x="342.5" y="387.5" width="8" height="8" fill="var(--c2)"><title>M10K X38 Y37: hx</title></rect>
+<rect x="441.5" y="378.5" width="8" height="8" fill="var(--c2)"><title>M10K X49 Y38: hx</title></rect>
+<rect x="441.5" y="396.5" width="8" height="8" fill="var(--c2)"><title>M10K X49 Y36: hx</title></rect>
+<rect x="441.5" y="342.5" width="8" height="8" fill="var(--c2)"><title>M10K X49 Y42: hx</title></rect>
+<rect x="369.5" y="414.5" width="8" height="8" fill="var(--c2)"><title>M10K X41 Y34: hx</title></rect>
+<rect x="369.5" y="405.5" width="8" height="8" fill="var(--c2)"><title>M10K X41 Y35: hx</title></rect>
+<rect x="342.5" y="414.5" width="8" height="8" fill="var(--c2)"><title>M10K X38 Y34: hx</title></rect>
+<rect x="369.5" y="396.5" width="8" height="8" fill="var(--c2)"><title>M10K X41 Y36: hx</title></rect>
+<rect x="342.5" y="405.5" width="8" height="8" fill="var(--c2)"><title>M10K X38 Y35: hx</title></rect>
+<rect x="342.5" y="333.5" width="8" height="8" fill="var(--c2)"><title>M10K X38 Y43: hx</title></rect>
+<rect x="342.5" y="360.5" width="8" height="8" fill="var(--c2)"><title>M10K X38 Y40: hx</title></rect>
+<rect x="342.5" y="324.5" width="8" height="8" fill="var(--c2)"><title>M10K X38 Y44: hx</title></rect>
+<rect x="342.5" y="351.5" width="8" height="8" fill="var(--c2)"><title>M10K X38 Y41: hx</title></rect>
+<rect x="369.5" y="477.5" width="8" height="8" fill="var(--c2)"><title>M10K X41 Y27: hx</title></rect>
+<rect x="369.5" y="486.5" width="8" height="8" fill="var(--c2)"><title>M10K X41 Y26: hx</title></rect>
+<rect x="369.5" y="450.5" width="8" height="8" fill="var(--c2)"><title>M10K X41 Y30: hx</title></rect>
+<rect x="369.5" y="468.5" width="8" height="8" fill="var(--c2)"><title>M10K X41 Y28: hx</title></rect>
+<rect x="342.5" y="486.5" width="8" height="8" fill="var(--c2)"><title>M10K X38 Y26: hx</title></rect>
+<rect x="369.5" y="441.5" width="8" height="8" fill="var(--c2)"><title>M10K X41 Y31: hx</title></rect>
+<rect x="369.5" y="459.5" width="8" height="8" fill="var(--c2)"><title>M10K X41 Y29: hx</title></rect>
+<rect x="342.5" y="441.5" width="8" height="8" fill="var(--c2)"><title>M10K X38 Y31: hx</title></rect>
+<rect x="342.5" y="423.5" width="8" height="8" fill="var(--c2)"><title>M10K X38 Y33: hx</title></rect>
+<rect x="342.5" y="477.5" width="8" height="8" fill="var(--c2)"><title>M10K X38 Y27: hx</title></rect>
+<rect x="342.5" y="459.5" width="8" height="8" fill="var(--c2)"><title>M10K X38 Y29: hx</title></rect>
+<rect x="342.5" y="495.5" width="8" height="8" fill="var(--c2)"><title>M10K X38 Y25: hx</title></rect>
+<rect x="342.5" y="504.5" width="8" height="8" fill="var(--c2)"><title>M10K X38 Y24: hx</title></rect>
+<rect x="369.5" y="432.5" width="8" height="8" fill="var(--c2)"><title>M10K X41 Y32: hx</title></rect>
+<rect x="342.5" y="468.5" width="8" height="8" fill="var(--c2)"><title>M10K X38 Y28: hx</title></rect>
+<rect x="369.5" y="423.5" width="8" height="8" fill="var(--c2)"><title>M10K X41 Y33: hx</title></rect>
+<rect x="369.5" y="675.5" width="8" height="8" fill="var(--c1)"><title>M10K X41 Y5: ez</title></rect>
+<rect x="369.5" y="621.5" width="8" height="8" fill="var(--c1)"><title>M10K X41 Y11: ez</title></rect>
+<rect x="441.5" y="675.5" width="8" height="8" fill="var(--c1)"><title>M10K X49 Y5: ez</title></rect>
+<rect x="441.5" y="630.5" width="8" height="8" fill="var(--c1)"><title>M10K X49 Y10: ez</title></rect>
+<rect x="441.5" y="666.5" width="8" height="8" fill="var(--c1)"><title>M10K X49 Y6: ez</title></rect>
+<rect x="369.5" y="648.5" width="8" height="8" fill="var(--c1)"><title>M10K X41 Y8: ez</title></rect>
+<rect x="369.5" y="639.5" width="8" height="8" fill="var(--c1)"><title>M10K X41 Y9: ez</title></rect>
+<rect x="369.5" y="630.5" width="8" height="8" fill="var(--c1)"><title>M10K X41 Y10: ez</title></rect>
+<rect x="441.5" y="648.5" width="8" height="8" fill="var(--c1)"><title>M10K X49 Y8: ez</title></rect>
+<rect x="441.5" y="639.5" width="8" height="8" fill="var(--c1)"><title>M10K X49 Y9: ez</title></rect>
+<rect x="441.5" y="657.5" width="8" height="8" fill="var(--c1)"><title>M10K X49 Y7: ez</title></rect>
+<rect x="522.5" y="639.5" width="8" height="8" fill="var(--c1)"><title>M10K X58 Y9: ez</title></rect>
+<rect x="441.5" y="693.5" width="8" height="8" fill="var(--c1)"><title>M10K X49 Y3: ez</title></rect>
+<rect x="441.5" y="612.5" width="8" height="8" fill="var(--c1)"><title>M10K X49 Y12: ez</title></rect>
+<rect x="441.5" y="684.5" width="8" height="8" fill="var(--c1)"><title>M10K X49 Y4: ez</title></rect>
+<rect x="369.5" y="612.5" width="8" height="8" fill="var(--c1)"><title>M10K X41 Y12: ez</title></rect>
+<rect x="342.5" y="513.5" width="8" height="8" fill="var(--c1)"><title>M10K X38 Y23: ez</title></rect>
+<rect x="369.5" y="540.5" width="8" height="8" fill="var(--c1)"><title>M10K X41 Y20: ez</title></rect>
+<rect x="441.5" y="576.5" width="8" height="8" fill="var(--c1)"><title>M10K X49 Y16: ez</title></rect>
+<rect x="369.5" y="549.5" width="8" height="8" fill="var(--c1)"><title>M10K X41 Y19: ez</title></rect>
+<rect x="342.5" y="549.5" width="8" height="8" fill="var(--c1)"><title>M10K X38 Y19: ez</title></rect>
+<rect x="342.5" y="567.5" width="8" height="8" fill="var(--c1)"><title>M10K X38 Y17: ez</title></rect>
+<rect x="369.5" y="567.5" width="8" height="8" fill="var(--c1)"><title>M10K X41 Y17: ez</title></rect>
+<rect x="369.5" y="558.5" width="8" height="8" fill="var(--c1)"><title>M10K X41 Y18: ez</title></rect>
+<rect x="369.5" y="513.5" width="8" height="8" fill="var(--c1)"><title>M10K X41 Y23: ez</title></rect>
+<rect x="369.5" y="531.5" width="8" height="8" fill="var(--c1)"><title>M10K X41 Y21: ez</title></rect>
+<rect x="342.5" y="540.5" width="8" height="8" fill="var(--c1)"><title>M10K X38 Y20: ez</title></rect>
+<rect x="342.5" y="531.5" width="8" height="8" fill="var(--c1)"><title>M10K X38 Y21: ez</title></rect>
+<rect x="441.5" y="513.5" width="8" height="8" fill="var(--c1)"><title>M10K X49 Y23: ez</title></rect>
+<rect x="441.5" y="504.5" width="8" height="8" fill="var(--c1)"><title>M10K X49 Y24: ez</title></rect>
+<rect x="441.5" y="495.5" width="8" height="8" fill="var(--c1)"><title>M10K X49 Y25: ez</title></rect>
+<rect x="441.5" y="522.5" width="8" height="8" fill="var(--c1)"><title>M10K X49 Y22: ez</title></rect>
+<rect x="126.5" y="522.5" width="8" height="8" fill="var(--c5)"><title>M10K X14 Y22: mat</title></rect>
+<rect x="234.5" y="522.5" width="8" height="8" fill="var(--c5)"><title>M10K X26 Y22: mat</title></rect>
+<rect x="234.5" y="513.5" width="8" height="8" fill="var(--c5)"><title>M10K X26 Y23: mat</title></rect>
+<rect x="126.5" y="225.5" width="8" height="8" fill="var(--c3)"><title>M10K X14 Y55: hy</title></rect>
+<rect x="126.5" y="234.5" width="8" height="8" fill="var(--c3)"><title>M10K X14 Y54: hy</title></rect>
+<rect x="126.5" y="216.5" width="8" height="8" fill="var(--c3)"><title>M10K X14 Y56: hy</title></rect>
+<rect x="126.5" y="198.5" width="8" height="8" fill="var(--c3)"><title>M10K X14 Y58: hy</title></rect>
+<rect x="342.5" y="297.5" width="8" height="8" fill="var(--c3)"><title>M10K X38 Y47: hy</title></rect>
+<rect x="342.5" y="306.5" width="8" height="8" fill="var(--c3)"><title>M10K X38 Y46: hy</title></rect>
+<rect x="342.5" y="288.5" width="8" height="8" fill="var(--c3)"><title>M10K X38 Y48: hy</title></rect>
+<rect x="234.5" y="297.5" width="8" height="8" fill="var(--c3)"><title>M10K X26 Y47: hy</title></rect>
+<rect x="441.5" y="261.5" width="8" height="8" fill="var(--c3)"><title>M10K X49 Y51: hy</title></rect>
+<rect x="342.5" y="279.5" width="8" height="8" fill="var(--c3)"><title>M10K X38 Y49: hy</title></rect>
+<rect x="369.5" y="297.5" width="8" height="8" fill="var(--c3)"><title>M10K X41 Y47: hy</title></rect>
+<rect x="441.5" y="243.5" width="8" height="8" fill="var(--c3)"><title>M10K X49 Y53: hy</title></rect>
+<rect x="342.5" y="207.5" width="8" height="8" fill="var(--c3)"><title>M10K X38 Y57: hy</title></rect>
+<rect x="441.5" y="297.5" width="8" height="8" fill="var(--c3)"><title>M10K X49 Y47: hy</title></rect>
+<rect x="234.5" y="225.5" width="8" height="8" fill="var(--c3)"><title>M10K X26 Y55: hy</title></rect>
+<rect x="342.5" y="270.5" width="8" height="8" fill="var(--c3)"><title>M10K X38 Y50: hy</title></rect>
+<rect x="234.5" y="270.5" width="8" height="8" fill="var(--c3)"><title>M10K X26 Y50: hy</title></rect>
+<rect x="234.5" y="252.5" width="8" height="8" fill="var(--c3)"><title>M10K X26 Y52: hy</title></rect>
+<rect x="234.5" y="279.5" width="8" height="8" fill="var(--c3)"><title>M10K X26 Y49: hy</title></rect>
+<rect x="234.5" y="288.5" width="8" height="8" fill="var(--c3)"><title>M10K X26 Y48: hy</title></rect>
+<rect x="234.5" y="234.5" width="8" height="8" fill="var(--c3)"><title>M10K X26 Y54: hy</title></rect>
+<rect x="234.5" y="216.5" width="8" height="8" fill="var(--c3)"><title>M10K X26 Y56: hy</title></rect>
+<rect x="234.5" y="243.5" width="8" height="8" fill="var(--c3)"><title>M10K X26 Y53: hy</title></rect>
+<rect x="234.5" y="261.5" width="8" height="8" fill="var(--c3)"><title>M10K X26 Y51: hy</title></rect>
+<rect x="234.5" y="198.5" width="8" height="8" fill="var(--c3)"><title>M10K X26 Y58: hy</title></rect>
+<rect x="234.5" y="207.5" width="8" height="8" fill="var(--c3)"><title>M10K X26 Y57: hy</title></rect>
+<rect x="441.5" y="207.5" width="8" height="8" fill="var(--c3)"><title>M10K X49 Y57: hy</title></rect>
+<rect x="342.5" y="234.5" width="8" height="8" fill="var(--c3)"><title>M10K X38 Y54: hy</title></rect>
+<rect x="369.5" y="252.5" width="8" height="8" fill="var(--c3)"><title>M10K X41 Y52: hy</title></rect>
+<rect x="369.5" y="261.5" width="8" height="8" fill="var(--c3)"><title>M10K X41 Y51: hy</title></rect>
+<rect x="369.5" y="243.5" width="8" height="8" fill="var(--c3)"><title>M10K X41 Y53: hy</title></rect>
+<rect x="441.5" y="279.5" width="8" height="8" fill="var(--c3)"><title>M10K X49 Y49: hy</title></rect>
+<rect x="369.5" y="279.5" width="8" height="8" fill="var(--c3)"><title>M10K X41 Y49: hy</title></rect>
+<rect x="342.5" y="261.5" width="8" height="8" fill="var(--c3)"><title>M10K X38 Y51: hy</title></rect>
+<rect x="441.5" y="234.5" width="8" height="8" fill="var(--c3)"><title>M10K X49 Y54: hy</title></rect>
+<rect x="369.5" y="288.5" width="8" height="8" fill="var(--c3)"><title>M10K X41 Y48: hy</title></rect>
+<rect x="441.5" y="180.5" width="8" height="8" fill="var(--c3)"><title>M10K X49 Y60: hy</title></rect>
+<rect x="369.5" y="162.5" width="8" height="8" fill="var(--c3)"><title>M10K X41 Y62: hy</title></rect>
+<rect x="369.5" y="153.5" width="8" height="8" fill="var(--c3)"><title>M10K X41 Y63: hy</title></rect>
+<rect x="342.5" y="171.5" width="8" height="8" fill="var(--c3)"><title>M10K X38 Y61: hy</title></rect>
+<rect x="441.5" y="189.5" width="8" height="8" fill="var(--c3)"><title>M10K X49 Y59: hy</title></rect>
+<rect x="441.5" y="162.5" width="8" height="8" fill="var(--c3)"><title>M10K X49 Y62: hy</title></rect>
+<rect x="441.5" y="171.5" width="8" height="8" fill="var(--c3)"><title>M10K X49 Y61: hy</title></rect>
+<rect x="369.5" y="171.5" width="8" height="8" fill="var(--c3)"><title>M10K X41 Y61: hy</title></rect>
+<rect x="369.5" y="270.5" width="8" height="8" fill="var(--c3)"><title>M10K X41 Y50: hy</title></rect>
+<rect x="441.5" y="252.5" width="8" height="8" fill="var(--c3)"><title>M10K X49 Y52: hy</title></rect>
+<rect x="441.5" y="270.5" width="8" height="8" fill="var(--c3)"><title>M10K X49 Y50: hy</title></rect>
+<rect x="441.5" y="288.5" width="8" height="8" fill="var(--c3)"><title>M10K X49 Y48: hy</title></rect>
+<rect x="342.5" y="252.5" width="8" height="8" fill="var(--c3)"><title>M10K X38 Y52: hy</title></rect>
+<rect x="342.5" y="216.5" width="8" height="8" fill="var(--c3)"><title>M10K X38 Y56: hy</title></rect>
+<rect x="369.5" y="180.5" width="8" height="8" fill="var(--c3)"><title>M10K X41 Y60: hy</title></rect>
+<rect x="342.5" y="225.5" width="8" height="8" fill="var(--c3)"><title>M10K X38 Y55: hy</title></rect>
+<rect x="369.5" y="189.5" width="8" height="8" fill="var(--c3)"><title>M10K X41 Y59: hy</title></rect>
+<rect x="342.5" y="189.5" width="8" height="8" fill="var(--c3)"><title>M10K X38 Y59: hy</title></rect>
+<rect x="369.5" y="225.5" width="8" height="8" fill="var(--c3)"><title>M10K X41 Y55: hy</title></rect>
+<rect x="369.5" y="234.5" width="8" height="8" fill="var(--c3)"><title>M10K X41 Y54: hy</title></rect>
+<rect x="369.5" y="216.5" width="8" height="8" fill="var(--c3)"><title>M10K X41 Y56: hy</title></rect>
+<rect x="342.5" y="198.5" width="8" height="8" fill="var(--c3)"><title>M10K X38 Y58: hy</title></rect>
+<rect x="369.5" y="207.5" width="8" height="8" fill="var(--c3)"><title>M10K X41 Y57: hy</title></rect>
+<rect x="441.5" y="216.5" width="8" height="8" fill="var(--c3)"><title>M10K X49 Y56: hy</title></rect>
+<rect x="441.5" y="198.5" width="8" height="8" fill="var(--c3)"><title>M10K X49 Y58: hy</title></rect>
+<rect x="342.5" y="243.5" width="8" height="8" fill="var(--c3)"><title>M10K X38 Y53: hy</title></rect>
+<rect x="369.5" y="198.5" width="8" height="8" fill="var(--c3)"><title>M10K X41 Y58: hy</title></rect>
+<rect x="441.5" y="225.5" width="8" height="8" fill="var(--c3)"><title>M10K X49 Y55: hy</title></rect>
+<rect x="369.5" y="36.5" width="8" height="8" fill="var(--c3)"><title>M10K X41 Y76: hy</title></rect>
+<rect x="342.5" y="54.5" width="8" height="8" fill="var(--c3)"><title>M10K X38 Y74: hy</title></rect>
+<rect x="369.5" y="90.5" width="8" height="8" fill="var(--c3)"><title>M10K X41 Y70: hy</title></rect>
+<rect x="342.5" y="36.5" width="8" height="8" fill="var(--c3)"><title>M10K X38 Y76: hy</title></rect>
+<rect x="441.5" y="90.5" width="8" height="8" fill="var(--c3)"><title>M10K X49 Y70: hy</title></rect>
+<rect x="441.5" y="81.5" width="8" height="8" fill="var(--c3)"><title>M10K X49 Y71: hy</title></rect>
+<rect x="342.5" y="81.5" width="8" height="8" fill="var(--c3)"><title>M10K X38 Y71: hy</title></rect>
+<rect x="369.5" y="81.5" width="8" height="8" fill="var(--c3)"><title>M10K X41 Y71: hy</title></rect>
+<rect x="234.5" y="45.5" width="8" height="8" fill="var(--c3)"><title>M10K X26 Y75: hy</title></rect>
+<rect x="234.5" y="54.5" width="8" height="8" fill="var(--c3)"><title>M10K X26 Y74: hy</title></rect>
+<rect x="342.5" y="45.5" width="8" height="8" fill="var(--c3)"><title>M10K X38 Y75: hy</title></rect>
+<rect x="234.5" y="117.5" width="8" height="8" fill="var(--c3)"><title>M10K X26 Y67: hy</title></rect>
+<rect x="234.5" y="108.5" width="8" height="8" fill="var(--c3)"><title>M10K X26 Y68: hy</title></rect>
+<rect x="441.5" y="63.5" width="8" height="8" fill="var(--c3)"><title>M10K X49 Y73: hy</title></rect>
+<rect x="369.5" y="99.5" width="8" height="8" fill="var(--c3)"><title>M10K X41 Y69: hy</title></rect>
+<rect x="342.5" y="99.5" width="8" height="8" fill="var(--c3)"><title>M10K X38 Y69: hy</title></rect>
+<rect x="342.5" y="90.5" width="8" height="8" fill="var(--c3)"><title>M10K X38 Y70: hy</title></rect>
+<rect x="234.5" y="72.5" width="8" height="8" fill="var(--c3)"><title>M10K X26 Y72: hy</title></rect>
+<rect x="369.5" y="63.5" width="8" height="8" fill="var(--c3)"><title>M10K X41 Y73: hy</title></rect>
+<rect x="342.5" y="63.5" width="8" height="8" fill="var(--c3)"><title>M10K X38 Y73: hy</title></rect>
+<rect x="441.5" y="54.5" width="8" height="8" fill="var(--c3)"><title>M10K X49 Y74: hy</title></rect>
+<rect x="234.5" y="90.5" width="8" height="8" fill="var(--c3)"><title>M10K X26 Y70: hy</title></rect>
+<rect x="234.5" y="81.5" width="8" height="8" fill="var(--c3)"><title>M10K X26 Y71: hy</title></rect>
+<rect x="234.5" y="99.5" width="8" height="8" fill="var(--c3)"><title>M10K X26 Y69: hy</title></rect>
+<rect x="342.5" y="72.5" width="8" height="8" fill="var(--c3)"><title>M10K X38 Y72: hy</title></rect>
+<rect x="369.5" y="72.5" width="8" height="8" fill="var(--c3)"><title>M10K X41 Y72: hy</title></rect>
+<rect x="369.5" y="54.5" width="8" height="8" fill="var(--c3)"><title>M10K X41 Y74: hy</title></rect>
+<rect x="441.5" y="72.5" width="8" height="8" fill="var(--c3)"><title>M10K X49 Y72: hy</title></rect>
+<rect x="234.5" y="36.5" width="8" height="8" fill="var(--c3)"><title>M10K X26 Y76: hy</title></rect>
+<rect x="342.5" y="27.5" width="8" height="8" fill="var(--c3)"><title>M10K X38 Y77: hy</title></rect>
+<rect x="369.5" y="45.5" width="8" height="8" fill="var(--c3)"><title>M10K X41 Y75: hy</title></rect>
+<rect x="234.5" y="63.5" width="8" height="8" fill="var(--c3)"><title>M10K X26 Y73: hy</title></rect>
+<rect x="126.5" y="135.5" width="8" height="8" fill="var(--c3)"><title>M10K X14 Y65: hy</title></rect>
+<rect x="342.5" y="162.5" width="8" height="8" fill="var(--c3)"><title>M10K X38 Y62: hy</title></rect>
+<rect x="342.5" y="144.5" width="8" height="8" fill="var(--c3)"><title>M10K X38 Y64: hy</title></rect>
+<rect x="126.5" y="162.5" width="8" height="8" fill="var(--c3)"><title>M10K X14 Y62: hy</title></rect>
+<rect x="369.5" y="144.5" width="8" height="8" fill="var(--c3)"><title>M10K X41 Y64: hy</title></rect>
+<rect x="441.5" y="99.5" width="8" height="8" fill="var(--c3)"><title>M10K X49 Y69: hy</title></rect>
+<rect x="342.5" y="135.5" width="8" height="8" fill="var(--c3)"><title>M10K X38 Y65: hy</title></rect>
+<rect x="234.5" y="162.5" width="8" height="8" fill="var(--c3)"><title>M10K X26 Y62: hy</title></rect>
+<rect x="441.5" y="144.5" width="8" height="8" fill="var(--c3)"><title>M10K X49 Y64: hy</title></rect>
+<rect x="441.5" y="135.5" width="8" height="8" fill="var(--c3)"><title>M10K X49 Y65: hy</title></rect>
+<rect x="441.5" y="117.5" width="8" height="8" fill="var(--c3)"><title>M10K X49 Y67: hy</title></rect>
+<rect x="126.5" y="144.5" width="8" height="8" fill="var(--c3)"><title>M10K X14 Y64: hy</title></rect>
+<rect x="441.5" y="108.5" width="8" height="8" fill="var(--c3)"><title>M10K X49 Y68: hy</title></rect>
+<rect x="342.5" y="180.5" width="8" height="8" fill="var(--c3)"><title>M10K X38 Y60: hy</title></rect>
+<rect x="441.5" y="126.5" width="8" height="8" fill="var(--c3)"><title>M10K X49 Y66: hy</title></rect>
+<rect x="126.5" y="153.5" width="8" height="8" fill="var(--c3)"><title>M10K X14 Y63: hy</title></rect>
+<rect x="234.5" y="153.5" width="8" height="8" fill="var(--c3)"><title>M10K X26 Y63: hy</title></rect>
+<rect x="234.5" y="171.5" width="8" height="8" fill="var(--c3)"><title>M10K X26 Y61: hy</title></rect>
+<rect x="234.5" y="189.5" width="8" height="8" fill="var(--c3)"><title>M10K X26 Y59: hy</title></rect>
+<rect x="126.5" y="189.5" width="8" height="8" fill="var(--c3)"><title>M10K X14 Y59: hy</title></rect>
+<rect x="369.5" y="135.5" width="8" height="8" fill="var(--c3)"><title>M10K X41 Y65: hy</title></rect>
+<rect x="369.5" y="108.5" width="8" height="8" fill="var(--c3)"><title>M10K X41 Y68: hy</title></rect>
+<rect x="369.5" y="126.5" width="8" height="8" fill="var(--c3)"><title>M10K X41 Y66: hy</title></rect>
+<rect x="342.5" y="108.5" width="8" height="8" fill="var(--c3)"><title>M10K X38 Y68: hy</title></rect>
+<rect x="342.5" y="117.5" width="8" height="8" fill="var(--c3)"><title>M10K X38 Y67: hy</title></rect>
+<rect x="234.5" y="180.5" width="8" height="8" fill="var(--c3)"><title>M10K X26 Y60: hy</title></rect>
+<rect x="369.5" y="117.5" width="8" height="8" fill="var(--c3)"><title>M10K X41 Y67: hy</title></rect>
+<rect x="342.5" y="126.5" width="8" height="8" fill="var(--c3)"><title>M10K X38 Y66: hy</title></rect>
+<rect x="234.5" y="135.5" width="8" height="8" fill="var(--c3)"><title>M10K X26 Y65: hy</title></rect>
+<rect x="441.5" y="153.5" width="8" height="8" fill="var(--c3)"><title>M10K X49 Y63: hy</title></rect>
+<rect x="342.5" y="153.5" width="8" height="8" fill="var(--c3)"><title>M10K X38 Y63: hy</title></rect>
+<rect x="234.5" y="144.5" width="8" height="8" fill="var(--c3)"><title>M10K X26 Y64: hy</title></rect>
+<rect x="288.5" y="396.5" width="8" height="17" fill="var(--c6)" stroke="var(--fg)" stroke-width="1"><title>DSP X32 Y35</title></rect>
+<rect x="288.5" y="414.5" width="8" height="17" fill="var(--c6)" stroke="var(--fg)" stroke-width="1"><title>DSP X32 Y33</title></rect>
+<rect x="288.5" y="441.5" width="8" height="17" fill="var(--c6)" stroke="var(--fg)" stroke-width="1"><title>DSP X32 Y30</title></rect>
+<rect x="288.5" y="459.5" width="8" height="17" fill="var(--c6)" stroke="var(--fg)" stroke-width="1"><title>DSP X32 Y28</title></rect>
+<rect x="180.5" y="513.5" width="8" height="17" fill="var(--c6)" stroke="var(--fg)" stroke-width="1"><title>DSP X20 Y22</title></rect>
+<rect x="288.5" y="342.5" width="8" height="17" fill="var(--c6)" stroke="var(--fg)" stroke-width="1"><title>DSP X32 Y41</title></rect>
+<rect x="288.5" y="360.5" width="8" height="17" fill="var(--c6)" stroke="var(--fg)" stroke-width="1"><title>DSP X32 Y39</title></rect>
+<text x="49.5" y="741" class="ax" text-anchor="middle">M</text>
+<text x="130.5" y="741" class="ax" text-anchor="middle">M</text>
+<text x="238.5" y="741" class="ax" text-anchor="middle">M</text>
+<text x="346.5" y="741" class="ax" text-anchor="middle">M</text>
+<text x="373.5" y="741" class="ax" text-anchor="middle">M</text>
+<text x="445.5" y="741" class="ax" text-anchor="middle">M</text>
+<text x="526.5" y="741" class="ax" text-anchor="middle">M</text>
+<text x="625.5" y="741" class="ax" text-anchor="middle">M</text>
+<text x="688.5" y="741" class="ax" text-anchor="middle">M</text>
+<text x="184.5" y="741" class="ax" text-anchor="middle">D</text>
+<text x="292.5" y="741" class="ax" text-anchor="middle">D</text>
+</svg>
+<p>485 M10K blocks, 7 DSP blocks, 461 LABs touched (of ~4,191). M10K per class: disp 64, ez 128, hx 128, hy 128, mat 36, video 1. Grey columns marked M are M10K columns, cyan marked D are DSP columns that hold a used block; columns not marked are LABs (or DSP columns with nothing placed). Faint LAB squares are lightly used. Tile positions are exact from the fitter; the HPS outline is inferred from where nothing could be placed.</p>
+</body></html>

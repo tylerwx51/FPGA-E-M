@@ -1,0 +1,40 @@
+# quartus_stp -t scripts/read_status.tcl
+# Reads the 64-bit status probe twice, one second apart, and decodes it.
+# probe = {reg42[7:0], nack_count[7:0], init_count[7:0], reg3E[7:0], reg9E[7:0], 7'b0, init_ok, step_count[31:0]}
+# Optional argument: turbo 0|1 sets source bit 0 (unlimited steps) before measuring.
+
+set hw ""
+foreach h [get_hardware_names] { if {[string match "*DE-SoC*" $h]} { set hw $h } }
+if {$hw eq ""} { set hw [lindex [get_hardware_names] 0] }
+set dev ""
+foreach d [get_device_names -hardware_name $hw] { if {[string match "*5CSE*" $d]} { set dev $d } }
+
+start_insystem_source_probe -device_name $dev -hardware_name $hw
+if {[llength $quartus(args)] > 0} {
+    write_source_data -instance_index 0 -value [lindex $quartus(args) 0] -value_in_hex
+    after 200
+}
+proc rd {} { return [read_probe_data -instance_index 0 -value_in_hex] }
+set a [rd]
+after 1000
+set b [rd]
+end_insystem_source_probe
+
+proc field {hex hi lo} {
+    set v [expr {"0x$hex" + 0}]
+    return [expr {($v >> $lo) & ((1 << ($hi - $lo + 1)) - 1)}]
+}
+set reg42 [field $b 79 72]
+puts "hardware          : $hw / $dev"
+puts "raw probe         : $a -> $b"
+puts [format "ADV7513 reg 0x42  : 0x%02x  (HPD=%d, monitor sense=%d)" $reg42 [expr {($reg42 >> 6) & 1}] [expr {($reg42 >> 5) & 1}]]
+puts "I2C NACKs         : [field $b 71 64]"
+puts "init passes       : [field $b 63 56]"
+puts "init_ok           : [field $b 32 32]"
+set vic [field $b 55 48]
+set pll [field $b 47 40]
+puts [format "ADV7513 reg 0x3E  : 0x%02x  (detected VIC %d; 4 = 1280x720p60)" $vic [expr {$vic >> 2}]]
+puts [format "ADV7513 reg 0x9E  : 0x%02x  (internal PLL locked=%d)" $pll [expr {($pll >> 4) & 1}]]
+set s0 [field $a 31 0]
+set s1 [field $b 31 0]
+puts "FDTD step_count   : $s0 -> $s1  ([expr {($s1 - $s0) & 0xFFFFFFFF}] steps/s)"

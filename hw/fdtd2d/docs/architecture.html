@@ -1,0 +1,269 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>FDTD 2D Architecture</title>
+<style>
+  :root {
+    --bg: var(--background, #ffffff);
+    --fg: var(--foreground, #1b1b1f);
+    --mut: var(--muted-foreground, #6b6b76);
+    --bd: var(--border, #d8d8de);
+    --cd: var(--card, #f6f6f8);
+    --c1: var(--chart-1, #3b82f6);
+    --c2: var(--chart-2, #10b981);
+    --c3: var(--chart-3, #f59e0b);
+    --c4: var(--chart-4, #a855f7);
+    --c5: var(--chart-5, #ef4444);
+  }
+  body { margin: 0; font-family: var(--font-sans, system-ui, sans-serif); color: var(--fg); }
+  h2 { font-size: 15px; margin: 18px 0 6px; font-weight: 600; }
+  h2:first-child { margin-top: 0; }
+  p.note { font-size: 12.5px; color: var(--mut); margin: 4px 0 10px; line-height: 1.45; }
+  svg { width: 100%; height: auto; display: block; }
+  svg text { font-family: var(--font-sans, system-ui, sans-serif); fill: var(--fg); }
+  .box { fill: var(--cd); stroke: var(--bd); stroke-width: 1.2; }
+  .grp { fill: none; stroke: var(--bd); stroke-width: 1.2; stroke-dasharray: 5 4; }
+  .t  { font-size: 13px; font-weight: 600; }
+  .s  { font-size: 11px; fill: var(--mut); }
+  .gl { font-size: 11.5px; font-weight: 600; fill: var(--mut); letter-spacing: .04em; }
+  .w  { stroke: var(--fg); stroke-width: 1.4; fill: none; marker-end: url(#ah); opacity: .75; }
+  .wl { font-size: 10.5px; fill: var(--mut); }
+  .acc1 { stroke: var(--c1); } .acc2 { stroke: var(--c2); } .acc3 { stroke: var(--c3); }
+  .acc4 { stroke: var(--c4); } .acc5 { stroke: var(--c5); }
+  .bar rect { stroke: var(--bg); stroke-width: 1; }
+  table { border-collapse: collapse; font-size: 12.5px; width: 100%; }
+  th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--bd); vertical-align: top; }
+  th { font-weight: 600; color: var(--mut); font-size: 11.5px; }
+  code { font-family: var(--font-mono, ui-monospace, monospace); font-size: 11.5px; }
+</style>
+</head>
+<body>
+
+<h2>System overview</h2>
+<p class="note">Everything inside the dashed FPGA outline runs on one 74.25 MHz pixel clock except the I²C configurator (50 MHz). No DDR, no HPS: the whole simulation lives in M10K.</p>
+<svg viewBox="0 0 910 560" role="img" aria-label="Block diagram of the FDTD HDMI design">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="var(--fg)" opacity=".75"/>
+    </marker>
+  </defs>
+
+  <!-- FPGA outline -->
+  <rect class="grp" x="170" y="20" width="560" height="525" rx="10"/>
+  <text class="gl" x="182" y="38">CYCLONE V FPGA FABRIC</text>
+
+  <!-- external, left -->
+  <rect class="box" x="20" y="45" width="125" height="56" rx="6"/>
+  <text class="t" x="32" y="68">50 MHz osc</text>
+  <text class="s" x="32" y="86">FPGA_CLK1_50</text>
+  <rect class="box" x="20" y="455" width="125" height="36" rx="6"/>
+  <text class="t" x="32" y="478">LEDs</text>
+  <rect class="box" x="20" y="503" width="125" height="36" rx="6"/>
+  <text class="t" x="32" y="526">JTAG / USB</text>
+
+  <!-- PLL -->
+  <rect class="box" x="190" y="45" width="200" height="56" rx="6"/>
+  <text class="t" x="202" y="68">PLL</text>
+  <text class="s" x="202" y="86">pclk 74.25 MHz + 180° copy</text>
+  <path class="w" d="M145 73 H188"/>
+  <path class="w" d="M390 60 H895 V250 H887"/>
+  <text class="wl" x="560" y="54">HDMI_TX_CLK (180°: ADV7513 samples mid-bit)</text>
+
+  <!-- core group -->
+  <rect class="grp" x="190" y="215" width="360" height="250" rx="8"/>
+  <text class="gl" x="202" y="233">fdtd_core</text>
+
+  <rect class="box" x="205" y="245" width="150" height="55" rx="6"/>
+  <text class="t" x="217" y="266">Controller FSM</text>
+  <text class="s" x="217" y="284">CLEAR → IDLE → H → E</text>
+
+  <rect class="box" x="205" y="315" width="150" height="60" rx="6"/>
+  <text class="t" x="217" y="336">Source f(n)</text>
+  <text class="s" x="217" y="352">phase acc → sine ROM</text>
+  <text class="s" x="217" y="366">× ramp ROM × amplitude</text>
+
+  <rect class="box" x="205" y="390" width="150" height="62" rx="6"/>
+  <text class="t" x="217" y="411">Material map</text>
+  <text class="s" x="217" y="427">4-bit ID per cell (ROM)</text>
+  <text class="s" x="217" y="441">→ LUT: Ca Cb Da Db src</text>
+
+  <rect class="box" x="375" y="245" width="160" height="75" rx="6"/>
+  <text class="t" x="387" y="266">Field RAMs (M10K)</text>
+  <text class="s" x="387" y="284">Ez · Hx · Hy</text>
+  <text class="s" x="387" y="298">64K × 20, 128 blocks each</text>
+  <text class="s" x="387" y="312">2 ports each</text>
+
+  <rect class="box" x="375" y="345" width="160" height="107" rx="6"/>
+  <text class="t" x="387" y="366">Update pipeline</text>
+  <text class="s" x="387" y="384">neighbours / differences</text>
+  <text class="s" x="387" y="398">× coefficients (DSP)</text>
+  <text class="s" x="387" y="412">Σ, round ½-even, saturate</text>
+  <text class="s" x="387" y="426">+ f(n) at source cells</text>
+  <text class="s" x="387" y="442">1 cell / clock, 7 stages</text>
+
+  <path class="w" d="M355 272 H373"/>
+  <text class="wl" x="357" y="266">addr</text>
+  <path class="w acc1" d="M425 320 V343"/>
+  <text class="wl" x="390" y="337">read</text>
+  <path class="w acc5" d="M490 345 V322"/>
+  <text class="wl" x="494" y="337">write-back</text>
+  <path class="w" d="M355 360 H373"/>
+  <path class="w" d="M355 420 H373"/>
+
+  <!-- display buffer, video, control -->
+  <rect class="box" x="570" y="125" width="145" height="70" rx="6"/>
+  <text class="t" x="582" y="146">Step control</text>
+  <text class="s" x="582" y="163">1/2/4/8 steps per frame</text>
+  <text class="s" x="582" y="177">pause, restart (clear)</text>
+
+  <rect class="box" x="570" y="235" width="145" height="90" rx="6"/>
+  <text class="t" x="582" y="256">Video 720p60</text>
+  <text class="s" x="582" y="273">timing generator</text>
+  <text class="s" x="582" y="287">pixel / 2 → cell address</text>
+  <text class="s" x="582" y="301">colormap ROM (256 × RGB)</text>
+  <text class="s" x="582" y="315">PEC grey, absorber dimmed</text>
+
+  <rect class="box" x="570" y="345" width="145" height="70" rx="6"/>
+  <text class="t" x="582" y="366">Display buffer</text>
+  <text class="s" x="582" y="383">64K × {class, 8-bit Ez}</text>
+  <text class="s" x="582" y="397">written during E pass</text>
+
+  <rect class="box" x="570" y="455" width="145" height="60" rx="6"/>
+  <text class="t" x="582" y="476">adv7513_init</text>
+  <text class="s" x="582" y="493">I²C 100 kHz, 50 MHz clk</text>
+  <text class="s" x="582" y="507">re-init on hot-plug</text>
+
+  <rect class="box" x="190" y="480" width="150" height="50" rx="6"/>
+  <text class="t" x="202" y="501">Status</text>
+  <text class="s" x="202" y="518">LEDs + JTAG probe</text>
+  <path class="w" d="M188 492 H147"/>
+  <path class="w" d="M147 521 H188"/>
+
+  <path class="w acc2" d="M535 380 H568"/>
+  <text class="wl" x="538" y="374">Ez</text>
+  <path class="w" d="M642 345 V327"/>
+  <path class="w acc3" d="M642 235 V197"/>
+  <text class="wl" x="648" y="220">frame_start</text>
+  <path class="w acc3" d="M570 160 H280 V243"/>
+  <text class="wl" x="420" y="154">step_req</text>
+
+  <!-- external, right -->
+  <rect class="box" x="760" y="125" width="125" height="70" rx="6"/>
+  <text class="t" x="772" y="148">KEY0, SW[3:0]</text>
+  <text class="s" x="772" y="165">restart, speed,</text>
+  <text class="s" x="772" y="179">pause, gain</text>
+  <path class="w" d="M760 160 H717"/>
+
+  <rect class="box" x="760" y="235" width="125" height="90" rx="6"/>
+  <text class="t" x="772" y="258">ADV7513</text>
+  <text class="s" x="772" y="275">HDMI transmitter</text>
+  <text class="s" x="772" y="291">24-bit RGB in</text>
+  <path class="w" d="M715 280 H758"/>
+  <text class="wl" x="718" y="274">RGB+sync</text>
+  <path class="w acc4" d="M715 485 H740 V310 H758"/>
+  <text class="wl" x="744" y="420">I²C</text>
+
+  <rect class="box" x="760" y="380" width="125" height="56" rx="6"/>
+  <text class="t" x="772" y="403">Monitor</text>
+  <text class="s" x="772" y="420">1280 × 720</text>
+  <path class="w" d="M822 325 V378"/>
+  <text class="wl" x="828" y="356">HDMI</text>
+</svg>
+
+<h2>One time step = two streaming passes</h2>
+<p class="note">A counter walks every cell p = y·256 + x in raster order. Each field RAM has two ports, so each pass reads at most two addresses per field per clock. Neighbours that are one cell back come from a one-cycle delay register, not a third port. Updates are in place: a cell is always read before it is overwritten.</p>
+<svg viewBox="0 0 910 250" role="img" aria-label="H pass and E pass stencils">
+  <defs>
+    <marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="var(--fg)" opacity=".75"/>
+    </marker>
+  </defs>
+  <!-- H pass -->
+  <text class="t" x="20" y="22">H pass (uses old Ez)</text>
+  <g transform="translate(20,40)">
+    <rect class="box" x="0" y="0" width="76" height="56" style="stroke:var(--c5);stroke-width:2.5"/>
+    <rect class="box" x="76" y="0" width="76" height="56" style="stroke:var(--c1);stroke-width:2"/>
+    <rect class="box" x="0" y="56" width="76" height="56" style="stroke:var(--c1);stroke-width:2"/>
+    <text class="s" x="6" y="24">Ez[p]</text><text class="s" x="6" y="40">delay reg</text>
+    <text class="s" x="82" y="24">Ez[p+1]</text><text class="s" x="82" y="40">port B</text>
+    <text class="s" x="6" y="80">Ez[p+256]</text><text class="s" x="6" y="96">port A</text>
+  </g>
+  <g font-size="11.5">
+    <text class="s" x="180" y="58">Ez[p] = last cycle's Ez[p+1] read</text>
+    <text class="s" x="180" y="80">Hx[p] ← Da·Hx − Db·(Ez[p+256] − Ez[p])</text>
+    <text class="s" x="180" y="98">Hy[p] ← Da·Hy + Db·(Ez[p+1] − Ez[p])</text>
+    <text class="s" x="180" y="120">Hx, Hy: read port A at p, write port B at p−7</text>
+    <text class="s" x="180" y="142">4 multiplies / cell</text>
+  </g>
+
+  <!-- E pass -->
+  <text class="t" x="470" y="22">E pass (uses new H)</text>
+  <g transform="translate(470,40)">
+    <rect class="box" x="76" y="0" width="76" height="56" style="stroke:var(--c1);stroke-width:2"/>
+    <rect class="box" x="0" y="56" width="76" height="56" style="stroke:var(--c1);stroke-width:2"/>
+    <rect class="box" x="76" y="56" width="76" height="56" style="stroke:var(--c5);stroke-width:2.5"/>
+    <text class="s" x="80" y="24">Hx[p−256]</text><text class="s" x="82" y="40">port B</text>
+    <text class="s" x="4" y="80">Hy[p−1]</text><text class="s" x="4" y="96">delay reg</text>
+    <text class="s" x="82" y="76">Ez[p]</text><text class="s" x="82" y="90">Hx[p] Hy[p]</text><text class="s" x="82" y="104">port A</text>
+  </g>
+  <g>
+    <text class="s" x="640" y="58">curl = (Hy[p] − Hy[p−1]) − (Hx[p] − Hx[p−256])</text>
+    <text class="s" x="640" y="80">Ez[p] ← Ca·Ez + Cb·curl</text>
+    <text class="s" x="640" y="98">Ez[p] += f(n) where material has src</text>
+    <text class="s" x="640" y="120">Ez: read port A at p, write port B at p−7</text>
+    <text class="s" x="640" y="142">also writes display buffer</text>
+  </g>
+
+  <!-- timeline -->
+  <text class="t" x="20" y="190">Per video frame (16.7 ms), SW1:0 = 10 → 4 steps</text>
+  <g transform="translate(20,202)">
+    <rect x="0" y="0" width="870" height="26" rx="4" fill="none" stroke="var(--bd)"/>
+    <!-- each step = 131,093 clocks = 1.766 ms; frame = 1,237,500 clocks; scale 870/16.67ms -->
+    <rect x="1"   y="1" width="46" height="24" fill="var(--c1)" opacity=".85"/>
+    <rect x="47"  y="1" width="46" height="24" fill="var(--c5)" opacity=".85"/>
+    <rect x="93"  y="1" width="46" height="24" fill="var(--c1)" opacity=".85"/>
+    <rect x="139" y="1" width="46" height="24" fill="var(--c5)" opacity=".85"/>
+    <rect x="185" y="1" width="46" height="24" fill="var(--c1)" opacity=".85"/>
+    <rect x="231" y="1" width="46" height="24" fill="var(--c5)" opacity=".85"/>
+    <rect x="277" y="1" width="46" height="24" fill="var(--c1)" opacity=".85"/>
+    <rect x="323" y="1" width="46" height="24" fill="var(--c5)" opacity=".85"/>
+    <text class="s" x="385" y="17">idle (8 steps/frame max ≈ 14 ms; free-running would be ~566 steps/s)</text>
+  </g>
+  <g transform="translate(20,244)">
+    <rect x="0" y="-8" width="10" height="8" fill="var(--c1)"/><text class="s" x="14" y="0">H pass 0.88 ms</text>
+    <rect x="120" y="-8" width="10" height="8" fill="var(--c5)"/><text class="s" x="134" y="0">E pass 0.88 ms</text>
+  </g>
+</svg>
+
+<h2>M10K budget</h2>
+<p class="note" id="budget-note">Measured from the Quartus fitter report: 485 of 553 blocks. Each field is 64K × 20 bits built from 2K × 5 blocks, 128 blocks with a 32:1 output mux. Logic is only 5% of the ALMs and 7 of 112 DSP blocks; on-chip memory is the limit.</p>
+<svg viewBox="0 0 910 70" role="img" aria-label="M10K block usage">
+  <g class="bar" transform="translate(0,6)"><rect x="20.0" y="0" width="201.4" height="28" fill="var(--c1)" opacity=".85"/>
+    <text x="26.0" y="18" style="font-size:11.5px;font-weight:600;fill:#fff">Ez 128</text>
+    <rect x="221.4" y="0" width="201.4" height="28" fill="var(--c2)" opacity=".85"/>
+    <text x="227.4" y="18" style="font-size:11.5px;font-weight:600;fill:#fff">Hx 128</text>
+    <rect x="422.7" y="0" width="201.4" height="28" fill="var(--c3)" opacity=".85"/>
+    <text x="428.7" y="18" style="font-size:11.5px;font-weight:600;fill:#fff">Hy 128</text>
+    <rect x="624.1" y="0" width="100.7" height="28" fill="var(--c4)" opacity=".85"/>
+    <text x="630.1" y="18" style="font-size:11.5px;font-weight:600;fill:#fff">display 64</text>
+    <rect x="724.8" y="0" width="50.3" height="28" fill="var(--c5)" opacity=".85"/>
+    <text x="730.8" y="18" style="font-size:11.5px;font-weight:600;fill:#fff">mat 32</text>
+    <rect x="775.2" y="0" width="7.9" height="28" fill="var(--mut)" opacity=".85"/>
+    <rect x="783.0" y="0" width="107.0" height="28" fill="none" style="stroke:var(--bd);stroke-dasharray:4 3"/>
+    <text x="789.0" y="18" class="s">free 68</text>
+    <text x="20" y="48" class="s">sine 2 + ramp 1 + colormap 1 + 1 delay line = 5 small blocks (thin grey sliver). Total 485 / 553 = 88%.</text></g>
+</svg>
+
+<h2>Where the numbers come from</h2>
+<table>
+  <tr><th>Item</th><th>Value</th><th>Why</th></tr>
+  <tr><td>Fields</td><td>signed 20-bit, peak ≈ 90k of ±524k</td><td>×20 is a native M10K width, so the extra 2 bits over 18 cost nothing</td></tr>
+  <tr><td>Coefficients</td><td>unsigned 18-bit, 1.0 = 2<sup>17</sup></td><td>Ca, Cb, Da, Db ≤ 1; 16-entry LUT indexed by the 4-bit material ID</td></tr>
+  <tr><td>Rounding</td><td>half-to-even</td><td>with S = 0.5, half-up rounding hits exact halves and makes H drift (measured in the model)</td></tr>
+  <tr><td>Source</td><td>λ = 16 cells, period 32 steps</td><td>phase accumulator + 1024-entry sine ROM, 256-step raised-cosine ramp</td></tr>
+  <tr><td>Absorber</td><td>24 cells, 12 graded IDs (4–15)</td><td>matched electric + magnetic loss (σ*/μ₀ = σ/ε₀), cubic grading</td></tr>
+  <tr><td>Double slit</td><td>4-cell PEC wall at x = 90, slits 6 cells wide, 40 apart</td><td>fringe angle sin θ = λ/d = 0.4 → θ ≈ 24°</td></tr>
+</table>
+</body>
+</html>
