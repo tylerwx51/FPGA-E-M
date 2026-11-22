@@ -9,12 +9,14 @@
       pkgs = import nixpkgs {
         inherit system;
         config.allowUnfree = true; # Quartus is unfree
+        overlays = import ./nix/overlays.nix;
       };
 
       # Only pull in Cyclone V device support (the DE10-Nano's family).
       # This cuts several GB off the download vs. the default device list.
       # Questa (simulator) is left out; it needs a separate free license
       # from Intel. Flip withQuesta to true if you want it.
+      # Its quartus_sh is the fit-skipping wrapper from nix/quartus-fitskip.nix.
       quartus = pkgs.quartus-prime-lite.override {
         supportedDevices = [ "Cyclone V" ];
         withQuesta = false;

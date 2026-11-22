@@ -1,0 +1,3 @@
+.direnv/
+__pycache__/
+tools/fdtd2d-server/.run/
