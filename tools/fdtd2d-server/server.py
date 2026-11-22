@@ -2,6 +2,7 @@
 the source, and push it to the board over JTAG while the simulation runs.
 
 usage: python3 server.py [--port 8000] [--host 127.0.0.1] [--dry-run] [--no-program]
+                        [--live-fps 30]
   (inside the dev shell; or `make serve` from hw/fdtd2d)
 
 The server waits for the board and keeps watching it: when the USB-Blaster
@@ -20,14 +21,20 @@ Scene uploads go into the slot that is not running and then swap, so the
 switch happens between two time steps. Only words that differ from what the
 server last wrote to that slot are sent; if the board was reprogrammed (the
 link's frame counter does not match) the next upload is a full one.
+
+While a page is open, the live view reads the field back at --live-fps
+(hw/fdtd2d/rtl/snap.sv: each snapshot is one whole time step, ~17 ms of JTAG
+per frame) and streams it to the page from /api/live.
 """
 import argparse
 import base64
+import collections
 import json
 import os
 import queue
 import shutil
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
@@ -78,6 +85,7 @@ class JtagLink:
         self.proc = None
         self.info = ""
         self.cable = ""
+        self.has_snap = False
         self.jobs = queue.Queue()
         threading.Thread(target=self._worker, name="jtag-link", daemon=True).start()
         # Not /tmp: the Quartus sandbox has a private one.
@@ -126,8 +134,9 @@ class JtagLink:
             self._stop()
             cable = msg.split("|")[0].split(":")[0] if kind != "nocable" else ""
             raise LinkError(msg, kind, cable)
-        # "@@OK ready <instance> <cable>|<device>"
-        self.info = line[5:].split(" ", 2)[-1]
+        # "@@OK ready <instance> <snap instance> <cable>|<device>"
+        _, _, snap_idx, self.info = line[5:].split(" ", 3)
+        self.has_snap = snap_idx != "-1"
         self.cable = self.info.split("|")[0]
         return self.info
 
@@ -220,6 +229,12 @@ class JtagLink:
             chunk = frames[i:i + CHUNK]
             self.cmd(f"shift {H.scan_bits(len(chunk))} {H.stream_hex(chunk)}")
 
+    def frame(self, mode):
+        """Take a snapshot ("field" or "class") and read it: (header, payload)."""
+        ir = H.SNAP_IR_CLASS if mode == "class" else H.SNAP_IR_FIELD
+        raw = int(self.cmd(f"frame {ir}"), 16).to_bytes(H.SNAP_READ_BITS // 8, "little")
+        return H.split_snapshot(raw)
+
     def close(self):
         try:
             self.disconnect()
@@ -228,16 +243,21 @@ class JtagLink:
 
 
 class DryLink:
-    """Stands in for the board: applies frames to a tiny state, counts steps."""
+    """Stands in for the board: applies frames to a tiny state, counts steps,
+    and serves a made-up travelling wave to the live view."""
 
     info = "dry run (no board)"
     cable = "dry run"
+    has_snap = True
 
     def __init__(self):
         self.frames = 0
         self.scene = 0
         self.ctrl = 0
         self.t0 = time.time()
+        self.seq = 0
+        self.map_writes = 0
+        self.wave = None
 
     def connect(self):
         return self.info
@@ -269,7 +289,44 @@ class DryLink:
                 self.t0 = time.time()
             elif op == H.OP_REG and addr == H.REG_CTRL:
                 self.ctrl = data & 0x1F
+            elif op == H.OP_MAP:
+                self.map_writes += 1
         self.frames += len(frames)
+
+    def frame(self, mode):
+        time.sleep(0.018)
+        if self.wave is None:
+            self.wave = self._make_wave()
+        steps = int((time.time() - self.t0) * 1920)
+        self.seq = (self.seq + 1) & 0xFF
+        hdr = dict(magic=H.SNAP_MAGIC, seq=self.seq, busy=False, mode=mode, step_count=steps,
+                   scene=self.scene, map_writes=self.map_writes & 0xFF, version=1)
+        if mode == "class":
+            return hdr, self.wave[1]
+        return hdr, self.wave[0][(steps // 2) % len(self.wave[0])]
+
+    @staticmethod
+    def _make_wave():
+        """16 phases of a plane wave moving right, packed like the board's
+        snapshots, plus the built-in double slit's classes."""
+        import math
+        mat = scenes.SCENES[0].build()
+        cls_of = [e["cls"] for e in P.material_table()]
+        cls = [cls_of[mat[y][x]] for y in range(P.N) for x in range(P.N)]
+        cb = bytearray(P.N * P.N // 4)
+        for i, c in enumerate(cls):
+            cb[i >> 2] |= c << (2 * (i & 3))
+        phases = []
+        for ph in range(16):
+            row = [P.snap_code(round(110 * math.sin(2 * math.pi * (x / P.WAVELENGTH - ph / 16))) & 0xFF)
+                   for x in range(P.N)]
+            codes = [0 if c == P.CLASS_PEC else row[i % P.N] for i, c in enumerate(cls)]
+            fb = bytearray(P.N * P.N * 6 // 8)
+            for i in range(0, len(codes), 4):
+                v = codes[i] | codes[i + 1] << 6 | codes[i + 2] << 12 | codes[i + 3] << 18
+                fb[i // 4 * 3:i // 4 * 3 + 3] = v.to_bytes(3, "little")
+            phases.append(bytes(fb))
+        return phases, bytes(cb)
 
     def close(self):
         pass
@@ -493,6 +550,11 @@ class Board:
         st["conn"] = self.conn()
         return st
 
+    def snapshot(self, mode):
+        if not self.link.has_snap:
+            raise LinkError("the bitstream on the board has no snapshot node")
+        return self._guarded(lambda: self.link.frame(mode))
+
     def apply_scene(self, sid, prm, amp, mode):
         mod = scenes.by_id(sid)
         words = H.pack_words(mod.build(**prm))
@@ -537,6 +599,137 @@ class Board:
         return self._guarded(run)
 
 
+# ----------------------------------------------------------------------------
+# Live view: snapshots read while somebody watches, streamed to the page
+# ----------------------------------------------------------------------------
+class Live:
+    """Reads field snapshots at a steady rate while /api/live has viewers.
+
+    The page draws {class, code} cells through the palette from /api/scenes.
+    Classes (PEC, absorber, glass) only change on the board when the map or
+    the running slot does, or around a clear, so they are read separately and
+    only then: when the slot or the map write counter in the snapshot header
+    moves, or the step counter goes backwards (a clear), a class snapshot is
+    taken once a later step has run (until then the display buffer still holds
+    the old classes, which is also what the HDMI output shows).
+
+    Stream: messages of <u32 length><payload>, payload = <u8 kind><u32 step>
+    <u8 slot><data>; kind 1 is a field (49152 bytes: 6-bit codes, LSB first),
+    kind 2 classes (16384 bytes: 2 bits per cell). Length 0 is a keepalive."""
+
+    FIELD, CLASS = 1, 2
+
+    def __init__(self, board, fps):
+        self.board = board
+        self.period = 1.0 / fps
+        self.cond = threading.Condition()
+        self.viewers = 0
+        self.msgs = {self.FIELD: (0, None), self.CLASS: (0, None)}   # kind -> (seq, message)
+        self.fps = 0.0
+        self.drops = 0
+        self.error = ""
+        self.cls_tag = None             # (slot, map writes) of the classes we hold
+        self.cls_step = None
+        self.cls_time = 0.0
+        self.want_cls = None            # step at which the classes went stale
+        self.last_step = None
+        self.last_seq = None
+        threading.Thread(target=self._run, name="live", daemon=True).start()
+
+    # -- reader thread ----------------------------------------------------------
+    def _mode(self):
+        if self.cls_tag is None:
+            return "class"
+        if self.want_cls is not None and self.last_step != self.want_cls:
+            return "class"
+        return "field"
+
+    def _run(self):
+        times = collections.deque(maxlen=31)
+        nxt = time.monotonic()
+        while True:
+            with self.cond:
+                while self.viewers == 0:
+                    self.fps = 0.0
+                    times.clear()
+                    self.cond.wait()
+            if self.board.state != "connected" or not self.board.link.has_snap:
+                self.error = "" if self.board.state != "connected" else \
+                    "the bitstream on the board has no snapshot node"
+                self.cls_tag = self.last_seq = None
+                time.sleep(0.5)
+                continue
+            mode = self._mode()
+            try:
+                hdr, body = self.board.snapshot(mode)
+            except Exception as e:      # link trouble: the supervisor reconnects
+                self.error = str(e)
+                self.cls_tag = self.last_seq = None
+                time.sleep(0.5)
+                continue
+            self.error = ""
+            if (hdr["magic"] != H.SNAP_MAGIC or hdr["busy"] or hdr["mode"] != mode
+                    or hdr["seq"] == self.last_seq):
+                self.drops += 1         # the copy had not finished: try again
+                self.last_seq = None
+                continue
+            self.last_seq = hdr["seq"]
+            self._take(mode, hdr, body)
+            now = time.monotonic()
+            times.append(now)
+            if len(times) > 1:
+                self.fps = (len(times) - 1) / (times[-1] - times[0])
+            nxt = max(nxt + self.period, now - self.period)
+            if nxt > now:
+                time.sleep(nxt - now)
+
+    def _take(self, mode, hdr, body):
+        step, tag = hdr["step_count"], (hdr["scene"], hdr["map_writes"])
+        now = time.monotonic()
+        if mode == "field":
+            if self.want_cls is None and (
+                    tag != self.cls_tag
+                    or (self.last_step is not None and step < self.last_step)   # cleared
+                    or (self.cls_step == 0 and step > 0)    # classes were read mid-clear
+                    or now - self.cls_time > 10):           # and now and then anyway
+                self.want_cls = step
+            self.last_step = step
+            kind = self.FIELD
+        else:
+            if self.want_cls is not None and step != self.want_cls:
+                self.want_cls = None
+            self.cls_tag, self.cls_step, self.cls_time = tag, step, now
+            kind = self.CLASS
+        msg = struct.pack("<BIB", kind, step, hdr["scene"]) + body
+        with self.cond:
+            self.msgs[kind] = (self.msgs[kind][0] + 1, msg)
+            self.cond.notify_all()
+
+    # -- viewers ------------------------------------------------------------------
+    def stream(self, write):
+        """Feed one viewer until its connection drops."""
+        with self.cond:
+            self.viewers += 1
+            self.cond.notify_all()
+        seen = {k: 0 for k in self.msgs}
+        try:
+            while True:
+                with self.cond:
+                    fresh = lambda: [k for k, (s, m) in self.msgs.items() if s != seen[k] and m]
+                    self.cond.wait_for(lambda: fresh(), timeout=5)
+                    out = []
+                    for k in sorted(fresh(), reverse=True):     # classes before the field
+                        seen[k], m = self.msgs[k]
+                        out.append(m)
+                write(b"".join(struct.pack("<I", len(m)) + m for m in out) or struct.pack("<I", 0))
+        finally:
+            with self.cond:
+                self.viewers -= 1
+
+    def stats(self):
+        return dict(viewers=self.viewers, fps=round(self.fps, 1), drops=self.drops, error=self.error)
+
+
 def clamp_amp(v):
     return max(0, min((1 << 19) - 1, int(v)))
 
@@ -554,7 +747,7 @@ def scene_list():
 # ----------------------------------------------------------------------------
 # HTTP
 # ----------------------------------------------------------------------------
-def make_handler(board):
+def make_handler(board, live):
     page = open(os.path.join(HERE, "web", "index.html"), "rb").read()
 
     class Handler(BaseHTTPRequestHandler):
@@ -591,9 +784,23 @@ def make_handler(board):
                 self.wfile.write(page)
             elif self.path == "/api/scenes":
                 self._json(dict(scenes=scene_list(), n_slots=N_SLOTS,
-                                default_wavelength=P.WAVELENGTH, grid=P.N))
+                                default_wavelength=P.WAVELENGTH, grid=P.N,
+                                palette=P.snap_palette()))
             elif self.path == "/api/status":
-                self._guard(board.status)
+                self._guard(lambda: {**board.status(), "live": live.stats()})
+            elif self.path == "/api/live":
+                self.send_response(200)
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+
+                def write(data):
+                    self.wfile.write(data)
+                    self.wfile.flush()
+                try:
+                    live.stream(write)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
             else:
                 self.send_error(404)
 
@@ -631,11 +838,14 @@ def main():
     ap.add_argument("--dry-run", action="store_true", help="no board: simulate the link")
     ap.add_argument("--no-program", action="store_true",
                     help="never load the .sof on its own (the page still offers a button)")
+    ap.add_argument("--live-fps", type=float, default=30.0,
+                    help="live view frame rate while a page is open (JTAG allows up to ~45)")
     a = ap.parse_args()
     link = DryLink() if a.dry_run else JtagLink()
     board = Board(link, auto_program=not a.no_program)
     threading.Thread(target=board.supervise, name="supervisor", daemon=True).start()
-    srv = ThreadingHTTPServer((a.host, a.port), make_handler(board))
+    live = Live(board, a.live_fps)
+    srv = ThreadingHTTPServer((a.host, a.port), make_handler(board, live))
     print(f"fdtd2d control: http://{a.host}:{a.port}/  ({link.info if a.dry_run else 'JTAG'})",
           flush=True)
     def on_term(*_):

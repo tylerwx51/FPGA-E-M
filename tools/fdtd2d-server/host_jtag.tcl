@@ -4,12 +4,15 @@
 # named pipes: the Nix sandbox around quartus_stp holds its stdout back until
 # exit, so stdin/stdout (the default without arguments) only suits batch use.
 #
-# Startup prints "@@OK ready <instance> <cable>|<device>" or
-# "@@ERR nocable|nodevice|nonode <message>". Then:
+# Startup prints "@@OK ready <instance> <snap instance> <cable>|<device>" or
+# "@@ERR nocable|nodevice|nonode <message>". <snap instance> is the live-view
+# node (hw/fdtd2d/rtl/snap.sv), -1 if the bitstream has none. Then:
 # Commands (one per line), each answered by one "@@OK <value>" or "@@ERR <msg>":
 #   status                 136-bit status word, hex
 #   shift <bits> <hex>     shift <bits> bits (frames, see hostproto.py) into the
 #                          data register; returns the status captured at its start
+#   frame <ir>             take a snapshot (ir 2 field, 3 classes) and read it
+#                          back: header word + 1024 words, hex (hostproto.py)
 #   quit
 # The device is locked only for the duration of each command, so other tools
 # (make status, make turbo) can still use the cable between commands.
@@ -52,19 +55,40 @@ proc locked {script} {
     return $res
 }
 
-# Find our node: the virtual JTAG instance whose status starts with the magic.
+# Find our nodes: the virtual JTAG instances whose captured word ends in the
+# host-link magic (fd2d) or the snapshot header magic (f1d5).
 set zeros [string repeat 0 [expr {$status_bits / 4}]]
 set vj -1
-for {set i 0} {$i < 8 && $vj < 0} {incr i} {
+set sj -1
+for {set i 0} {$i < 8 && ($vj < 0 || $sj < 0)} {incr i} {
     if {![catch {locked { shift_at $i $status_bits $zeros }} v]} {
         if {[string match -nocase "*fd2d" $v]} { set vj $i }
+        if {[string match -nocase "*f1d5" $v]} { set sj $i }
     }
+}
+
+# Snapshot: a SNAP scan whose capture requests the copy, long enough
+# (4096 TCKs, ~170 us) to cover the wait for a step boundary plus the copy even
+# if the driver queues both scans back to back; then the READ scan.
+set snap_req_bits 4096
+set snap_read_bits [expr {384 * 1025}]
+set snap_req_zeros [string repeat 0 [expr {$snap_req_bits / 4}]]
+set snap_read_zeros [string repeat 0 [expr {$snap_read_bits / 4}]]
+proc snapshot {ir} {
+    global sj snap_req_bits snap_read_bits snap_req_zeros snap_read_zeros
+    if {$sj < 0} { error "bitstream has no snapshot node" }
+    device_virtual_ir_shift -instance_index $sj -ir_value $ir -no_captured_ir_value
+    device_virtual_dr_shift -instance_index $sj -length $snap_req_bits -dr_value $snap_req_zeros \
+        -value_in_hex -no_captured_dr_value
+    device_virtual_ir_shift -instance_index $sj -ir_value 1 -no_captured_ir_value
+    return [device_virtual_dr_shift -instance_index $sj -length $snap_read_bits \
+        -dr_value $snap_read_zeros -value_in_hex]
 }
 if {$vj < 0} {
     reply "@@ERR nonode $hw|$dev: no host-link node (fdtd2d bitstream not loaded)"
     exit 1
 }
-reply "@@OK ready $vj $hw|$dev"
+reply "@@OK ready $vj $sj $hw|$dev"
 
 while {[gets $cmd_ch line] >= 0} {
     set cmd [lindex $line 0]
@@ -77,6 +101,11 @@ while {[gets $cmd_ch line] >= 0} {
                 set hex  [lindex $line 2]
                 set r [locked { shift_at $vj $bits $hex }]
                 set r [string range $r end-[expr {$status_bits / 4 - 1}] end]
+            }
+            frame   {
+                set ir [lindex $line 1]
+                if {$ir ne "2" && $ir ne "3"} { error "frame: ir must be 2 or 3" }
+                set r [locked { snapshot $ir }]
             }
             default { error "unknown command: $cmd" }
         }

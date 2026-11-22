@@ -27,7 +27,7 @@ DELAY = re.compile(r"^(cz|cm|ez_d|hxh|hyh1)\b")
 def classify(name):
     if "ram_tdp:u_ez" in name: return "ez"
     if "ram_tdp:u_hx" in name or "ram_tdp:u_hy" in name: return "ez"
-    if "ram_sdp:u_disp" in name: return "disp"
+    if "ram_tdp:u_disp" in name: return "disp"
     if "rom:" in name: return "mat"
     if name.startswith("fdtd_core"):
         leaf = name.split("|")[1] if "|" in name else ""

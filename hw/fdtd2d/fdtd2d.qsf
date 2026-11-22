@@ -7,8 +7,8 @@ set_global_assignment -name LAST_QUARTUS_VERSION "25.1std.0 Lite Edition"
 # Generated package first (scripts/gen_tables.py -> gen/)
 set_global_assignment -name SYSTEMVERILOG_FILE gen/fdtd_pkg.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/host_if.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/snap.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/ram_tdp.sv
-set_global_assignment -name SYSTEMVERILOG_FILE rtl/ram_sdp.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/rom.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/fdtd_core.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/video.sv

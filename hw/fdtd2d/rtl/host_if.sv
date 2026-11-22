@@ -40,7 +40,7 @@ package host_pkg;
     localparam logic [3:0] OP_MAP = 4'd1, OP_REG = 4'd2;
     localparam int REG_SCENE = 0, REG_CLEAR = 1, REG_PHASE_INC = 2, REG_CTRL = 3, REG_AMP = 16;
     localparam logic [15:0] MAGIC   = 16'hFD2D;
-    localparam logic [7:0]  VERSION = 8'd3;
+    localparam logic [7:0]  VERSION = 8'd4;     // 4: rtl/snap.sv present
 endpackage
 
 // TCK-domain shift register and the handoff of whole frames to clk.

@@ -63,6 +63,13 @@ button:disabled { opacity: .5; cursor: default; }
 #conn.busy > div { border-left-color: var(--accent); }
 #conn p { margin: 0; } #conn .sub { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
 main.offline section { opacity: .55; pointer-events: none; }
+.col { display: grid; gap: 16px; align-content: start; min-width: 0; }
+.live-head { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; justify-content: space-between; }
+.live-head h2 { margin: 0; }
+.live-wrap { position: relative; max-width: 768px; margin-top: 10px; }
+#live { max-width: none; }
+#live-off { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+            color: #9aa4b1; font-size: 13px; pointer-events: none; }
 </style>
 </head>
 <body>
@@ -79,6 +86,18 @@ main.offline section { opacity: .55; pointer-events: none; }
   <button id="b-program" title="Load output_files/fdtd2d.sof over JTAG (restarts the simulation)">Load bitstream</button>
 </div></div>
 <main id="main" class="offline">
+  <div class="col">
+  <section>
+    <div class="live-head">
+      <h2>Live</h2>
+      <span class="stat" id="live-stat">–</span>
+    </div>
+    <div class="live-wrap">
+      <canvas id="live" width="256" height="256"></canvas>
+      <div id="live-off">waiting for frames…</div>
+    </div>
+    <p class="hint">Ez read back from the board over JTAG, one whole time step per frame, drawn like the HDMI output.</p>
+  </section>
   <section>
     <h2>Scene</h2>
     <div class="scene-grid">
@@ -108,7 +127,8 @@ main.offline section { opacity: .55; pointer-events: none; }
       </div>
     </div>
   </section>
-  <div style="display:grid;gap:16px;align-content:start">
+  </div>
+  <div class="col">
     <section>
       <h2>Source</h2>
       <div class="row"><label for="wl">wavelength</label>
@@ -266,15 +286,90 @@ function renderStatus(st) {
 }
 
 async function poll() {
-  try { renderStatus(await api("/api/status")); }
+  try { const st = await api("/api/status"); renderStatus(st); liveStat(st); }
   catch (e) {
+    liveStat(null);
     renderConn({ state: "error", detail: "server unreachable: " + e.message, hint: "" }, false);
   }
+}
+
+// ---------------- live view (/api/live, see server.py Live) ----------------
+const LIVE = { lut: new Uint32Array(256), codes: new Uint8Array(65536), cls: new Uint8Array(65536),
+               frames: [], step: null, dirty: false, last: 0 };
+
+function liveDraw() {
+  LIVE.dirty = false;
+  const ctx = $("live").getContext("2d"), img = ctx.createImageData(256, 256);
+  const px = new Uint32Array(img.data.buffer), { lut, codes, cls } = LIVE;
+  for (let i = 0; i < 65536; i++) px[i] = lut[(cls[i] << 6) | codes[i]];
+  ctx.putImageData(img, 0, 0);
+}
+
+function liveMessage(m) {
+  const dv = new DataView(m.buffer, m.byteOffset, m.byteLength), kind = m[0], d = m.subarray(6);
+  LIVE.step = dv.getUint32(1, true);
+  if (kind === 1) {                        // 6-bit codes, 4 per 3 bytes
+    const c = LIVE.codes;
+    for (let i = 0, j = 0; i < 65536; i += 4, j += 3) {
+      const b0 = d[j], b1 = d[j + 1], b2 = d[j + 2];
+      c[i] = b0 & 63; c[i + 1] = (b0 >> 6) | ((b1 & 15) << 2);
+      c[i + 2] = (b1 >> 4) | ((b2 & 3) << 4); c[i + 3] = b2 >> 2;
+    }
+    const now = performance.now();
+    LIVE.frames.push(now); while (LIVE.frames.length && now - LIVE.frames[0] > 2000) LIVE.frames.shift();
+    LIVE.last = now;
+  } else if (kind === 2) {                 // 2-bit classes, 4 per byte
+    const c = LIVE.cls;
+    for (let i = 0; i < 65536; i++) c[i] = (d[i >> 2] >> ((i & 3) * 2)) & 3;
+  }
+  $("live-off").style.display = "none";
+  if (!LIVE.dirty) { LIVE.dirty = true; requestAnimationFrame(liveDraw); }
+}
+
+async function liveLoop() {
+  for (;;) {
+    try {
+      const r = await fetch("/api/live", { cache: "no-store" });
+      const rd = r.body.getReader();
+      let buf = new Uint8Array(1 << 17), len = 0;
+      for (;;) {
+        const { value, done } = await rd.read();
+        if (done) break;
+        if (len + value.length > buf.length) {
+          const nb = new Uint8Array(Math.max(buf.length * 2, len + value.length)); nb.set(buf.subarray(0, len)); buf = nb;
+        }
+        buf.set(value, len); len += value.length;
+        let off = 0;
+        while (len - off >= 4) {
+          const n = buf[off] | (buf[off + 1] << 8) | (buf[off + 2] << 16) | (buf[off + 3] << 24);
+          if (len - off - 4 < n) break;
+          if (n) liveMessage(buf.subarray(off + 4, off + 4 + n));
+          off += 4 + n;
+        }
+        buf.copyWithin(0, off, len); len -= off;
+      }
+    } catch (e) { /* server restarting: retry */ }
+    await new Promise((res) => setTimeout(res, 1000));
+  }
+}
+
+function liveStat(st) {
+  const now = performance.now(), f = LIVE.frames;
+  const fps = f.length > 1 ? (f.length - 1) * 1000 / (f[f.length - 1] - f[0]) : 0;
+  const stale = now - LIVE.last > 1500;
+  let s = stale ? "no frames" : `${fps.toFixed(1)} fps · step ${LIVE.step.toLocaleString()}`;
+  const lv = st && st.live;
+  if (lv && lv.error) s += ` · ${lv.error}`;
+  $("live-stat").textContent = s;
+  if (stale) { $("live-off").style.display = "flex";
+               $("live-off").textContent = st && st.connected ? "waiting for frames…" : "board not connected"; }
 }
 
 async function init() {
   const info = await api("/api/scenes");
   SCENES = info.scenes;
+  info.palette.forEach(([r, g, b], i) => LIVE.lut[i] = (0xFF000000 | (b << 16) | (g << 8) | r) >>> 0);
+  liveLoop();
   const sel = $("scene");
   for (const s of SCENES) {
     const o = document.createElement("option"); o.value = s.id;

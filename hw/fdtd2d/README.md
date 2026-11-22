@@ -30,7 +30,8 @@ Architecture diagram: [docs/architecture.html](docs/architecture.html)
 | LED3 | pixel PLL locked |
 
 The host can take over SW3:0, upload scenes and change the source while the
-simulation runs; see [Live control](#live-control-over-jtag).
+simulation runs, and read the field back for a live view in the browser; see
+[Live control](#live-control-over-jtag) and [Live view](#live-view).
 
 ## Build and run
 
@@ -76,11 +77,12 @@ way, such as from the Quartus GUI, the next `make build` notices and does a full
 - `rtl/adv7513_init.sv`: HDMI transmitter setup and status polling over I²C
 - `rtl/fdtd2d_top.sv`: board top (PLL, controls, LEDs, JTAG status probe)
 - `rtl/host_if.sv`: host link (Virtual JTAG frame receiver, register file, map writes)
+- `rtl/snap.sv`: live view (second Virtual JTAG node: field snapshots read back by the host)
 - `scripts/hostproto.py`: host-link frame encoder, shared by the Verilator test and the web UI
 - `../../tools/fdtd2d-server/`: the web UI (`server.py`, `web/`, `host_jtag.tcl`)
 - `scripts/build_id.py`: bitstream fingerprint (gen/build_id.mif), used by the server to decide whether to reload the .sof
 - `scripts/live_scenario.py`: the mid-run host-link test played by `make test-live`
-- `sim/`: Verilator testbench (fields plus a captured video frame) and the I²C testbench
+- `sim/`: Verilator testbench (fields, a captured video frame and snapshots read through the JTAG node) and the I²C testbench
 
 Each scene is a module in `scripts/scenes/` with a `NAME`, a default source
 amplitude (`SRC_AMP`), integer layout knobs (`PARAMS`) and a `build(**params)`
@@ -133,3 +135,35 @@ needs a rebuild. Frame and register formats: `rtl/host_if.sv` and
 (clear, full upload + live swap, amplitude, wavelength, partial in-place edit,
 upload to the idle slot, swap) through the real JTAG shift register in
 Verilator and checks the fields bit for bit against the model.
+
+## Live view
+
+`make serve`'s page shows Ez as it runs, at 30 frames/s (`SERVE_ARGS=--live-fps N`;
+the cable tops out around 45). Each frame is one whole time step.
+A second Virtual JTAG node (`rtl/snap.sv`) does the readback:
+
+1. The server shifts a short scan with IR 2. Its Capture-DR asks the clk side
+   for a snapshot. The snapshot block holds the core at the next step boundary
+   (`step_req` and `clear_req` are gated) and copies the display buffer's 1024
+   words into a 1024 × 384 snapshot RAM. It reads them through the buffer's
+   core-side port, which is free while the core idles. That costs ~14 µs per
+   frame, about 0.04% of the steps at full speed. Each 8-bit display value is
+   stored as a 6-bit code, companded in the colormap's sqrt space
+   (`params.snap_code`), so even |v| = 1 keeps its own level.
+2. A READ scan (IR 1) shifts out a header word (magic, sequence number, busy,
+   step counter, running slot, map-write counter) and then the 393,216 data
+   bits, ~17 ms at the USB-Blaster II's 24 MHz TCK.
+
+The cell classes (PEC, absorber, glass) come from the same buffer. An IR 3
+request copies them instead, and the server asks for one only when the header
+shows the slot or the map changed, or the step counter went backwards (a
+clear). The page draws `{class, code}` through the palette from
+`params.snap_palette`, which uses the same colour rules as `rtl/video.sv`.
+
+The snapshot RAM uses 39 M10K, which brings the design to 544 of 553. To free
+that space, the display buffer became a true dual-port RAM (`ram_tdp`): the
+snapshot shares the core's write port instead of needing a buffer copy of its
+own. The host-link version went to 4, so the server reloads an older
+bitstream. `make test` also reads snapshots back through the node in
+Verilator, one of them taken while the core runs back to back. It checks each
+one against the model's display values.

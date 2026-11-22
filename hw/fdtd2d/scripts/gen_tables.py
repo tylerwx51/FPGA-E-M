@@ -57,6 +57,8 @@ def main(out):
         w |= (e["kh"] << 18) | e["ke"]
         cases.append(f"      4'd{i:<2}: return 41'h{w:011x};")
 
+    snap = [f"      8'h{v:02x}: return 6'h{P.snap_code(v):02x};" for v in range(256)]
+
     amps = [f"      {max(1, (len(scenes.SCENES) - 1).bit_length())}'d{i}: return 20'd{a};" for i, a in enumerate(s.SRC_AMP for s in scenes.SCENES)]
 
     with open(f"{out}/fdtd_pkg.sv", "w") as f:
@@ -95,6 +97,14 @@ package fdtd_pkg;
   function automatic logic [40:0] mat_lut(input logic [3:0] id);
     case (id)
 {chr(10).join(cases)}
+      default: return '0;
+    endcase
+  endfunction
+
+  // Display value -> 6-bit snapshot code (params.snap_code, rtl/snap.sv)
+  function automatic logic [5:0] snap_code(input logic [7:0] v);
+    case (v)
+{chr(10).join(snap)}
       default: return '0;
     endcase
   endfunction

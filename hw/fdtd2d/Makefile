@@ -22,7 +22,7 @@ SCENE  ?= 0
 CABLE  ?= DE-SoC [1-10.3]
 PORT   ?= 8000
 
-RTL  := gen/fdtd_pkg.sv rtl/host_if.sv rtl/ram_tdp.sv rtl/ram_sdp.sv rtl/rom.sv rtl/fdtd_core.sv rtl/video.sv
+RTL  := gen/fdtd_pkg.sv rtl/host_if.sv rtl/snap.sv rtl/ram_tdp.sv rtl/rom.sv rtl/fdtd_core.sv rtl/video.sv
 GEN  := gen/fdtd_pkg.sv $(foreach r,mat_map sine ramp cmap,gen/$(r).hex gen/$(r).mif)
 BID  := gen/build_id.hex
 

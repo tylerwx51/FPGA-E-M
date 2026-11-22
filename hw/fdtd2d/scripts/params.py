@@ -114,27 +114,68 @@ def ramp_table():
             for i in range(RAMP_LEN)]
 
 
+def _ramp3(t, c1, c2, c3):
+    # piecewise-linear black -> c1 -> c2 -> c3 over t in [0, 1]
+    pts = [(0, (0, 0, 0)), (0.45, c1), (0.8, c2), (1.0, c3)]
+    for (t0, a), (t1, b) in zip(pts, pts[1:]):
+        if t <= t1:
+            u = (t - t0) / (t1 - t0)
+            return tuple(round(a[i] + (b[i] - a[i]) * u) for i in range(3))
+    return c3
+
+
+def field_colour(t, negative):
+    """Colour at brightness t in [0, 1] (t = sqrt(|v| / 127)), either sign."""
+    if negative:
+        return _ramp3(t, (10, 40, 210), (0, 200, 255), (230, 255, 255))
+    return _ramp3(t, (200, 20, 10), (255, 190, 0), (255, 255, 230))
+
+
 def colormap():
     """256 RGB entries indexed by the 8-bit two's-complement display value.
 
     Zero is black; positive goes black -> red -> yellow -> white, negative goes
     black -> blue -> cyan -> white. A sqrt curve lifts the weak diffracted waves.
     """
-    def ramp3(t, c1, c2, c3):
-        # piecewise-linear black -> c1 -> c2 -> c3 over t in [0, 1]
-        pts = [(0, (0, 0, 0)), (0.45, c1), (0.8, c2), (1.0, c3)]
-        for (t0, a), (t1, b) in zip(pts, pts[1:]):
-            if t <= t1:
-                u = (t - t0) / (t1 - t0)
-                return tuple(round(a[i] + (b[i] - a[i]) * u) for i in range(3))
-        return c3
-
     out = []
     for i in range(256):
         v = i - 256 if i >= 128 else i
-        t = math.sqrt(min(abs(v), 127) / 127)
-        if v >= 0:
-            out.append(ramp3(t, (200, 20, 10), (255, 190, 0), (255, 255, 230)))
-        else:
-            out.append(ramp3(t, (10, 40, 210), (0, 200, 255), (230, 255, 255)))
+        out.append(field_colour(math.sqrt(min(abs(v), 127) / 127), v < 0))
+    return out
+
+
+def class_colour(rgb, cls):
+    """The video block's per-class rule (rtl/video.sv) applied to a field colour."""
+    if cls == CLASS_PEC:
+        return (176, 176, 176)
+    if cls == CLASS_ABSORBER:
+        return tuple(c >> 1 for c in rgb)
+    if cls == CLASS_GLASS:
+        return tuple(max(c, f) for c, f in zip(rgb, GLASS_FLOOR))
+    return rgb
+
+
+# --- Live snapshots (rtl/snap.sv) ---------------------------------------------
+# The host reads the field back as 6-bit codes, companded in the colormap's own
+# sqrt space: code = sign * round(31 * sqrt(|v| / 127)), so the weak waves the
+# colormap lifts keep their levels (|v| = 1, 2, 3 all get distinct codes).
+SNAP_CODE_BITS = 6
+SNAP_CODE_MAX = 31
+
+
+def snap_code(v):
+    """8-bit two's-complement display value -> 6-bit two's-complement code."""
+    v = v - 256 if v >= 128 else v
+    c = round(SNAP_CODE_MAX * math.sqrt(min(abs(v), 127) / 127))
+    return (-c if v < 0 else c) & ((1 << SNAP_CODE_BITS) - 1)
+
+
+def snap_palette():
+    """256 RGB entries indexed by {class[1:0], code[5:0]}: how the host draws a snapshot."""
+    out = []
+    for cls in range(4):
+        for code in range(64):
+            c = code - 64 if code >= 32 else code
+            t = min(abs(c), SNAP_CODE_MAX) / SNAP_CODE_MAX
+            out.append(class_colour(field_colour(t, c < 0), cls))
     return out

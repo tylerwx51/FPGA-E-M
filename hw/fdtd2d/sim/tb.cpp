@@ -2,6 +2,10 @@
 //
 // usage: Vsim_top <steps> [bright] [scene] [events]
 //   writes build/sim_{ez,hx,hy}.hex and build/sim_frame.ppm (1280x720)
+//   and build/sim_snap_{field,class}.bin: field and class snapshots read back
+//   through the snapshot node (rtl/snap.sv) after the last step. Without
+//   events it also takes one while the core is running flat out, halfway
+//   (build/sim_snap_run.bin), to check the hold/copy interlock.
 //
 // events (optional): lines "<step> <frame hex>" (scripts/hostproto.py). After
 // <step> time steps (counted from the start, across clears) the core is held
@@ -85,6 +89,43 @@ static bool jtag_burst(const std::vector<std::string> &frames) {
     return ok;
 }
 
+// Snapshot node (rtl/snap.sv): one DR scan with the given IR, TDO bits
+// collected LSB first, as device_virtual_dr_shift returns them.
+static const int SNAP_WORD_W = 384, SNAP_REQ_BITS = 4096;
+static std::vector<uint8_t> snap_scan(int ir, size_t nbits) {
+    std::vector<uint8_t> out((nbits + 7) / 8, 0);
+    top->snap_ir = ir;
+    top->snap_cdr = 1;
+    tck_cycle();
+    top->snap_cdr = 0;
+    top->snap_sdr = 1;
+    for (size_t n = 0; n < nbits; n++) {
+        if (top->snap_tdo) out[n / 8] |= uint8_t(1u << (n % 8));
+        tck_cycle();
+    }
+    top->snap_sdr = 0;
+    top->snap_ir = 0;
+    return out;
+}
+
+// What the server does per frame: a SNAP scan (its length covers the copy),
+// then a READ. Checks the header and writes the READ result to path.
+static uint32_t snaps_taken = 0;
+static bool snapshot(int ir, const char *path) {
+    snap_scan(ir, SNAP_REQ_BITS);
+    std::vector<uint8_t> r = snap_scan(1, size_t(SNAP_WORD_W) * 1025);
+    snaps_taken++;   // exactly one new snapshot is expected (IR 1: requested by the caller)
+    uint32_t magic = r[0] | r[1] << 8, seq = r[2], busy = r[3] & 1, mode = (r[3] >> 1) & 1;
+    bool ok = magic == 0xF1D5 && seq == (snaps_taken & 0xFF) && !busy && mode == uint32_t(ir == 3);
+    if (!ok)
+        printf("snapshot header mismatch: magic=%04x seq=%u busy=%u mode=%u (expect f1d5, %u, 0, %d)\n",
+               magic, seq, busy, mode, snaps_taken & 0xFF, ir == 3);
+    FILE *f = fopen(path, "wb");
+    fwrite(r.data(), 1, r.size(), f);
+    fclose(f);
+    return ok;
+}
+
 static uint32_t total = 0;   // steps run since the start, across clears
 static void run_to(uint32_t target) {
     if (target <= total) return;
@@ -129,6 +170,8 @@ int main(int argc, char **argv) {
     top->dump = 0;
     top->disp_bright = bright;
     top->tck = top->tdi = top->cdr = top->sdr = 0;
+    top->snap_ir = top->snap_cdr = top->snap_sdr = 0;
+    std::remove("build/sim_snap_run.bin");
     for (int i = 0; i < 4; i++) tick();
     top->rst = 0;
 
@@ -142,10 +185,34 @@ int main(int argc, char **argv) {
         link_ok &= jtag_burst(frames);
         while (!top->idle) tick();         // a clear request runs here
     }
+    bool snap_ok = true;
+    if (events.empty() && steps >= 8) {
+        // Snapshot requested while steps run back to back: the copy must wait
+        // for a step boundary and hold the core, so it is one whole step.
+        run_to(steps / 2);
+        uint64_t c0 = cycles;
+        top->run = 1;
+        while (cycles - c0 < 3000) tick();
+        uint32_t before = top->step_count;
+        snap_scan(2, SNAP_REQ_BITS);                 // the request, mid-run
+        uint32_t after = top->step_count;
+        top->run = 0;
+        while (!top->idle) tick();
+        total = top->step_count;
+        // snapshot() with IR 1 makes its "request" scan a plain READ, so the
+        // one taken above is what it reads back (header step says which).
+        snap_ok &= snapshot(1, "build/sim_snap_run.bin");
+        if (after == before) { printf("snapshot: core did not run during the request\n"); snap_ok = false; }
+    }
     run_to(steps);
     printf("steps=%u cycles/step=%.1f%s\n", total, double(cycles - t0) / (total ? total : 1),
            events.empty() ? "" : link_ok ? ", host frames ok" : ", HOST LINK ERROR");
     if (!link_ok) return 1;
+
+    snap_ok &= snapshot(2, "build/sim_snap_field.bin");
+    snap_ok &= snapshot(3, "build/sim_snap_class.bin");
+    printf("snapshots: %s\n", snap_ok ? "headers ok" : "HEADER ERROR");
+    if (!snap_ok) return 1;
 
     top->dump = 1;
     tick();

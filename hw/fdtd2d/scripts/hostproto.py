@@ -12,7 +12,7 @@ import params as P
 FRAME_W = 272
 STATUS_W = 136
 MAGIC = 0xFD2D
-VERSION = 3            # host-link protocol (rtl/host_if.sv host_pkg::VERSION)
+VERSION = 4            # host-link protocol (rtl/host_if.sv host_pkg::VERSION); 4 adds rtl/snap.sv
 SYNC = 0xB5E7          # starts the frames in every scan (rtl/host_if.sv)
 SYNC_W = 16
 PAD_W = 32             # trailing zeros: push the last frame through the hub's TDI delay
@@ -114,3 +114,33 @@ def decode_status(v):
                 override=bool(c & 1), steps=STEPS_MODES[(c >> 1) & 3],
                 pause=bool(c & 8), bright=bool(c & 16),
                 build_id=(v >> 104) & 0xFFFFFFFF)
+
+
+# --- Live snapshots: the second Virtual JTAG node (rtl/snap.sv) ---------------
+SNAP_MAGIC = 0xF1D5
+SNAP_IR_READ, SNAP_IR_FIELD, SNAP_IR_CLASS = 1, 2, 3
+SNAP_WORD_W = 384              # one snapshot word: 64 cells x 6-bit code, or 64 x 2-bit class
+SNAP_WORDS = P.WORDS
+SNAP_READ_BITS = SNAP_WORD_W * (1 + SNAP_WORDS)    # header word, then the snapshot
+SNAP_WORD_BYTES = SNAP_WORD_W // 8
+
+
+def decode_snap_header(v):
+    """The 384-bit header word that a READ scan captures (int, bit 0 first)."""
+    return dict(magic=v & 0xFFFF, seq=(v >> 16) & 0xFF, busy=bool(v >> 24 & 1),
+                mode="class" if v >> 25 & 1 else "field", step_count=(v >> 32) & 0xFFFFFFFF,
+                scene=(v >> 64) & 0xFF, map_writes=(v >> 72) & 0xFF, version=(v >> 80) & 0xFF)
+
+
+def split_snapshot(raw):
+    """READ scan result as little-endian bytes -> (header dict, payload bytes).
+
+    Field payload: 64 cells x 6 bits per word, LSB first (49152 bytes, the
+    words back to back). Class payload: the low 128 bits of each word, 64 cells
+    x 2 bits (16384 bytes). Cell p = word * 64 + lane is grid row p // 256,
+    column p % 256."""
+    hdr = decode_snap_header(int.from_bytes(raw[:SNAP_WORD_BYTES], "little"))
+    body = raw[SNAP_WORD_BYTES:SNAP_WORD_BYTES * (1 + SNAP_WORDS)]
+    if hdr["mode"] == "class":
+        body = b"".join(body[i:i + 16] for i in range(0, len(body), SNAP_WORD_BYTES))
+    return hdr, body

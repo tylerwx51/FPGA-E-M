@@ -1,4 +1,5 @@
-// Simulation top: FDTD core + display buffer + video + host link, on one clock.
+// Simulation top: FDTD core + display buffer + video + host link + snapshot
+// node, on one clock.
 // Same wiring as the board top minus the PLL, I2C and pins. The testbench
 // plays the Virtual JTAG hub: it drives tck/tdi/cdr/sdr directly, so frames
 // go through the real shift register and clock-domain handoff.
@@ -14,6 +15,11 @@ module sim_top (
     input  logic        cdr,
     input  logic        sdr,
     output logic        tdo,
+    // snapshot node (rtl/snap.sv), same tck/tdi
+    input  logic [1:0]  snap_ir,
+    input  logic        snap_cdr,
+    input  logic        snap_sdr,
+    output logic        snap_tdo,
     output logic        idle,
     output logic [31:0] step_count,
     output logic        frame_start,
@@ -36,6 +42,10 @@ module sim_top (
     logic [fdtd_pkg::SCENE_W+9:0] map_waddr;
     logic [fdtd_pkg::LANES*4-1:0] map_wd;
     logic [4:0]                   ctrl;
+    logic                         snap_hold, snap_copying;
+    logic [9:0]                   snap_raddr;
+    logic [fdtd_pkg::LANES*10-1:0] snap_q;
+    logic [7:0]                   map_writes;
 
     always_ff @(posedge clk) step_gray <= step_count ^ (step_count >> 1);
 
@@ -47,20 +57,32 @@ module sim_top (
     host_regs u_host (
         .clk, .rst,
         .frame_valid(hf_valid), .frame(hf_frame),
-        .next_scene(1'b0), .core_idle(idle),
+        .next_scene(1'b0), .core_idle(idle && !snap_hold),
         .scene, .amp, .phase_inc, .clr_owed,
         .map_we, .map_waddr, .map_wd, .ctrl);
 
     fdtd_core u_core (
         .clk, .rst,
-        .clear_req(clr_owed), .step_req(run), .disp_bright,
+        .clear_req(clr_owed && !snap_hold), .step_req(run && !snap_hold), .disp_bright,
         .scene, .amp, .phase_inc, .map_we, .map_waddr, .map_wd,
         .step_ack, .idle, .step_count,
         .disp_we, .disp_addr(disp_waddr), .disp_data(disp_wd));
 
-    ram_sdp #(.W(fdtd_pkg::LANES*10), .AW(10)) u_disp (
-        .clk, .we(disp_we), .waddr(disp_waddr), .wd(disp_wd),
-        .raddr(disp_raddr), .q(disp_q));
+    ram_tdp #(.W(fdtd_pkg::LANES*10), .AW(10)) u_disp (
+        .clk,
+        .addr_a(snap_copying ? snap_raddr : disp_waddr), .we_a(disp_we), .wd_a(disp_wd), .q_a(snap_q),
+        .addr_b(disp_raddr), .we_b(1'b0), .wd_b('0), .q_b(disp_q));
+
+    always_ff @(posedge clk)
+        if (rst)         map_writes <= '0;
+        else if (map_we) map_writes <= map_writes + 8'd1;
+
+    snap u_snap (
+        .clk, .rst,
+        .core_idle(idle), .hold(snap_hold), .copying(snap_copying),
+        .rd_addr(snap_raddr), .rd_q(snap_q),
+        .step_count, .scene(8'(scene)), .map_writes,
+        .tck, .tdi, .tdo(snap_tdo), .ir(snap_ir), .cdr(snap_cdr), .sdr(snap_sdr));
 
     video u_video (
         .clk, .rst,

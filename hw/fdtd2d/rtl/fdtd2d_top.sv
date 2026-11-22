@@ -12,7 +12,8 @@
 //   LED3     pixel PLL locked
 //
 // The host can upload scenes and set parameters over JTAG while the
-// simulation runs (rtl/host_if.sv, tools/fdtd2d-server).
+// simulation runs (rtl/host_if.sv, tools/fdtd2d-server), and read the field
+// back for a live view (rtl/snap.sv).
 module fdtd2d_top (
     input  logic        FPGA_CLK1_50,
     input  logic [1:0]  KEY,
@@ -122,6 +123,7 @@ module fdtd2d_top (
     logic [fdtd_pkg::SCENE_W+9:0] map_waddr;
     logic [fdtd_pkg::LANES*4-1:0] map_wd;
     logic [4:0]                   ctrl;
+    logic                         snap_hold;    // rtl/snap.sv: no new step or clear
 
     always_ff @(posedge pclk) step_gray <= step_count ^ (step_count >> 1);
     wire [63:0] host_status = {8'h0, 8'(fdtd_pkg::N_SCENES), 3'b0, ctrl, 8'(scene), step_gray};
@@ -151,13 +153,13 @@ module fdtd2d_top (
     host_regs u_host (
         .clk(pclk), .rst(prst),
         .frame_valid(hf_valid), .frame(hf_frame),
-        .next_scene, .core_idle,
+        .next_scene, .core_idle(core_idle && !snap_hold),
         .scene, .amp, .phase_inc, .clr_owed,
         .map_we, .map_waddr, .map_wd, .ctrl);
 
     // CTRL[0] hands SW3:0 over to the host
     wire [3:0] sw_eff = ctrl[0] ? {ctrl[4], ctrl[3], ctrl[2:1]} : sw_s1;
-    wire clear_req = !key_s1[0] || clr_owed;
+    wire clear_req = (!key_s1[0] || clr_owed) && !snap_hold;
     wire unlimited = turbo_s1 || (sw_eff[1:0] == 2'b11);
     wire paused    = sw_eff[2];
     wire bright    = sw_eff[3];
@@ -178,7 +180,7 @@ module fdtd2d_top (
                                                      (sw_eff[1:0] == 2'b01) ? 6'd4 : 6'd32;
         else if (step_ack && !unlimited) budget <= budget - 6'd1;
     end
-    wire step_req = !paused && (unlimited || budget != 0);
+    wire step_req = !paused && (unlimited || budget != 0) && !snap_hold;
 
     fdtd_core u_core (
         .clk(pclk), .rst(prst),
@@ -187,9 +189,46 @@ module fdtd2d_top (
         .step_ack, .idle(core_idle), .step_count,
         .disp_we, .disp_addr(disp_waddr), .disp_data(disp_wd));
 
-    ram_sdp #(.W(fdtd_pkg::LANES*10), .AW(10)) u_disp (
-        .clk(pclk), .we(disp_we), .waddr(disp_waddr), .wd(disp_wd),
-        .raddr(disp_raddr), .q(disp_q));
+    // Port A: core writes; while the core is held idle, snapshot copies
+    // read through it. Port B: video.
+    logic                          snap_copying;
+    logic [9:0]                    snap_raddr;
+    logic [fdtd_pkg::LANES*10-1:0] snap_q;
+    ram_tdp #(.W(fdtd_pkg::LANES*10), .AW(10)) u_disp (
+        .clk(pclk),
+        .addr_a(snap_copying ? snap_raddr : disp_waddr), .we_a(disp_we), .wd_a(disp_wd), .q_a(snap_q),
+        .addr_b(disp_raddr), .we_b(1'b0), .wd_b('0), .q_b(disp_q));
+
+    // ------------------------------------------------------------------
+    // Live view: field snapshots read back over JTAG (rtl/snap.sv)
+    // ------------------------------------------------------------------
+    logic [7:0] map_writes;
+    always_ff @(posedge pclk)
+        if (prst)        map_writes <= '0;
+        else if (map_we) map_writes <= map_writes + 8'd1;
+
+    logic       sj_tck, sj_tdi, sj_tdo, sj_cdr, sj_sdr;
+    logic [1:0] sj_ir;
+`ifndef VERILATOR
+    sld_virtual_jtag #(
+        .sld_auto_instance_index("YES"),
+        .sld_instance_index(0),
+        .sld_ir_width(2)
+    ) u_snap_vjtag (
+        .tck(sj_tck), .tdi(sj_tdi), .tdo(sj_tdo),
+        .ir_in(sj_ir), .ir_out(2'b0),
+        .virtual_state_cdr(sj_cdr), .virtual_state_sdr(sj_sdr)
+    );
+`else
+    assign {sj_tck, sj_tdi, sj_cdr, sj_sdr, sj_ir} = '0;
+`endif
+
+    snap u_snap (
+        .clk(pclk), .rst(prst),
+        .core_idle, .hold(snap_hold), .copying(snap_copying),
+        .rd_addr(snap_raddr), .rd_q(snap_q),
+        .step_count, .scene(8'(scene)), .map_writes,
+        .tck(sj_tck), .tdi(sj_tdi), .tdo(sj_tdo), .ir(sj_ir), .cdr(sj_cdr), .sdr(sj_sdr));
 
     logic        v_de, v_hs, v_vs;
     logic [23:0] v_rgb;

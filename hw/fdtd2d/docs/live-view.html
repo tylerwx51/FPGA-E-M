@@ -1,0 +1,455 @@
+<title>fdtd2d Live View Hardware</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column (~70ch); diagrams break out to a wider track and scroll sideways on phones.
+   Colour encodes clock domain: warm = pixel clock (74.25 MHz), blue = JTAG TCK. Yellow fill = added by this change. */
+:root {
+  --bg: #f7f7f4; --panel: #ffffff; --fg: #1a1d21; --muted: #5b6370; --line: #d6d9dd;
+  --clk: #c2410c; --clk-soft: #fdeee6; --tck: #1d5fd1; --tck-soft: #e8effc;
+  --new: #fff3c4; --new-ink: #7a5300; --code-bg: #eef0f2;
+  --display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #121418; --panel: #191c21; --fg: #e6e8eb; --muted: #9aa2ad; --line: #2c3139;
+  --clk: #fb8a4c; --clk-soft: #2a1d16; --tck: #6ea2ff; --tck-soft: #17213a;
+  --new: #3a2f10; --new-ink: #f3cd63; --code-bg: #20242a; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #121418; --panel: #191c21; --fg: #e6e8eb; --muted: #9aa2ad; --line: #2c3139;
+  --clk: #fb8a4c; --clk-soft: #2a1d16; --tck: #6ea2ff; --tck-soft: #17213a;
+  --new: #3a2f10; --new-ink: #f3cd63; --code-bg: #20242a; color-scheme: dark; }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font: 16px/1.6 var(--body);
+       padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 40px 72px; }
+.wrap { max-width: 1040px; margin: 0 auto; display: grid; gap: 28px; }
+.prose { max-width: 68ch; min-width: 0; }
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; line-height: 1.15; margin: 0; }
+h1 { font-size: clamp(30px, 5vw, 44px); font-weight: 700; letter-spacing: -0.01em; }
+h2 { font-size: 24px; font-weight: 700; margin-top: 18px; }
+h3 { font-size: 17px; font-weight: 700; }
+p { margin: 0; } .prose p + p { margin-top: 12px; }
+.lede { font-size: 18px; color: var(--muted); max-width: 64ch; margin-top: 12px; }
+.eyebrow { font: 500 12px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+code { font: 14px var(--mono); background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+.key { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 13px; color: var(--muted); }
+.key span { display: inline-flex; align-items: center; gap: 7px; }
+.sw { width: 18px; height: 12px; border-radius: 2px; border: 2px solid; display: inline-block; }
+.sw.clk { border-color: var(--clk); background: var(--clk-soft); }
+.sw.tck { border-color: var(--tck); background: var(--tck-soft); }
+.sw.new { border-color: var(--line); background: var(--new); }
+
+figure { margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 18px 14px; min-width: 0; }
+.scroll { overflow-x: auto; }
+figure svg { display: block; width: 100%; height: auto; min-width: 760px; color: var(--fg); }
+figcaption { margin-top: 10px; font-size: 14px; color: var(--muted); max-width: 80ch; }
+
+/* SVG classes (styled from the page, so they follow the theme) */
+.b { fill: var(--panel); stroke: var(--fg); stroke-width: 1.4; }
+.b.clk { stroke: var(--clk); stroke-width: 2; }
+.b.tck { stroke: var(--tck); stroke-width: 2; }
+.b.new { fill: var(--new); }
+.frame { fill: none; stroke: var(--line); stroke-width: 1.5; }
+.band-clk { fill: var(--clk-soft); } .band-tck { fill: var(--tck-soft); }
+.t { fill: var(--fg); font: 600 13px var(--body); }
+.s { fill: var(--muted); font: 11.5px var(--body); }
+.m { fill: var(--muted); font: 11px var(--mono); }
+.lab { fill: var(--fg); font: 500 11.5px var(--mono); }
+.lab.clk { fill: var(--clk); } .lab.tck { fill: var(--tck); }
+.tag { fill: var(--new-ink); font: 700 10px var(--mono); letter-spacing: .08em; }
+.ar { stroke: currentColor; stroke-width: 1.5; fill: none; }
+.ar.clk { stroke: var(--clk); } .ar.tck { stroke: var(--tck); }
+.dash { stroke-dasharray: 5 4; }
+.bad { fill: var(--clk); font: 600 12px var(--body); }
+.good { fill: var(--tck); font: 600 12px var(--body); }
+.axis { stroke: var(--muted); stroke-width: 1; }
+.bar-tck { fill: var(--tck); } .bar-clk { fill: var(--clk); } .bar-mute { fill: var(--line); }
+
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; min-width: 0; display: grid; gap: 8px; align-content: start; }
+.card p { font-size: 15px; color: var(--muted); }
+.num { font: 700 28px/1 var(--display); font-variant-numeric: tabular-nums; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font: 500 12px var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+td.n { text-align: right; font-family: var(--mono); }
+tr.pick td { background: var(--new); }
+.tablewrap { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+ol.steps { margin: 0; padding-left: 22px; display: grid; gap: 8px; }
+ul.files { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 15px; }
+ul.files li { display: grid; grid-template-columns: minmax(170px, 230px) minmax(0, 1fr); gap: 12px; }
+@media (max-width: 560px) { ul.files li { grid-template-columns: minmax(0, 1fr); gap: 0; } }
+</style>
+
+<div class="wrap">
+  <header class="prose">
+    <div class="eyebrow">hw/fdtd2d · rtl/snap.sv</div>
+    <h1 style="margin-top:10px">How the live view reads the field off the FPGA</h1>
+    <p class="lede">The browser shows Ez at 30 frames per second, one complete time step per frame, while the simulation keeps running at about 71,000 steps/s. This page explains why that took new hardware and how the new block works.</p>
+  </header>
+
+  <section class="prose">
+    <h2>Why software alone could not do it</h2>
+    <p style="margin-top:10px">The field never leaves the chip. Ez, Hx and Hy live in 384 M10K blocks inside the Cyclone V, and the only wire to the PC is the USB-Blaster's JTAG link. Before this change that link only went one way: the host-link node (<code>host_if.sv</code>) accepted frames shifted <em>in</em> (map words, registers) and returned a 136-bit status word. Nothing on the chip could hand the field <em>out</em>.</p>
+    <p>Three constraints shaped the new block:</p>
+  </section>
+
+  <div class="grid2">
+    <div class="card"><div class="eyebrow">Coherence</div><div class="num">~1,200</div><p>steps would run during one 17 ms readout at full speed. Reading the live buffer directly would show the top rows from one step and the bottom rows from another, so each frame has to be a frozen copy of a single step.</p></div>
+    <div class="card"><div class="eyebrow">Memory</div><div class="num">505 / 553</div><p>M10K blocks were already used. Only 48 were free, so a full 10-bit copy of the display buffer (64 blocks) could not fit.</p></div>
+    <div class="card"><div class="eyebrow">Bandwidth</div><div class="num">~23 Mbit/s</div><p>was the measured JTAG throughput. 30 fps gives 33 ms per frame, which leaves room for about 760 kbit per frame. The frame has to be packed tightly.</p></div>
+  </div>
+
+  <section class="prose">
+    <h2>Architecture</h2>
+    <p style="margin-top:10px">A second Virtual JTAG node and one new module, <code>snap</code>, sit beside the existing design. Everything else on the chip stays the same, apart from how the display buffer's ports are shared (next section).</p>
+  </section>
+
+  <div class="key"><span><i class="sw clk"></i>pixel clock domain (74.25 MHz)</span><span><i class="sw tck"></i>JTAG TCK domain (24 MHz)</span><span><i class="sw new"></i>added for the live view</span></div>
+
+  <figure>
+    <div class="scroll">
+    <svg viewBox="0 0 1000 560" role="img" aria-label="Architecture: the FDTD core writes the display buffer, which feeds both the HDMI video block and the new snap module. Snap holds the core, copies the buffer, and is read over a second JTAG node, through the USB-Blaster, quartus_stp and server.py, to a browser canvas.">
+      <defs>
+        <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker>
+      </defs>
+      <!-- FPGA frame -->
+      <rect class="frame" x="20" y="60" width="640" height="470" rx="10"/>
+      <text class="m" x="36" y="84">Cyclone V 5CSEBA6 · DE10-Nano</text>
+
+      <!-- row 1 -->
+      <rect class="b clk" x="40" y="100" width="170" height="72" rx="6"/>
+      <text class="t" x="125" y="128" text-anchor="middle">fdtd_core</text>
+      <text class="s" x="125" y="146" text-anchor="middle">Ez · Hx · Hy in M10K</text>
+      <text class="s" x="125" y="161" text-anchor="middle">64 cells / clock</text>
+
+      <rect class="b clk" x="260" y="100" width="170" height="72" rx="6"/>
+      <text class="t" x="345" y="128" text-anchor="middle">display buffer</text>
+      <text class="s" x="345" y="146" text-anchor="middle">1024 × 640 bit, ram_tdp</text>
+      <text class="s" x="345" y="161" text-anchor="middle">{class, 8-bit value} per cell</text>
+
+      <rect class="b clk" x="480" y="100" width="160" height="72" rx="6"/>
+      <text class="t" x="560" y="128" text-anchor="middle">video</text>
+      <text class="s" x="560" y="146" text-anchor="middle">720p timing</text>
+      <text class="s" x="560" y="161" text-anchor="middle">colormap ROM</text>
+
+      <line class="ar clk" x1="210" y1="136" x2="258" y2="136" marker-end="url(#a1)"/>
+      <text class="lab clk" x="234" y="128" text-anchor="middle">A</text>
+      <line class="ar clk" x1="430" y1="136" x2="478" y2="136" marker-end="url(#a1)"/>
+      <text class="lab clk" x="454" y="128" text-anchor="middle">B</text>
+      <line class="ar" x1="560" y1="100" x2="560" y2="22" marker-end="url(#a1)"/>
+      <text class="lab" x="572" y="40">HDMI → monitor</text>
+
+      <!-- row 2 -->
+      <rect class="b clk" x="40" y="250" width="170" height="90" rx="6"/>
+      <text class="t" x="125" y="280" text-anchor="middle">host_if</text>
+      <text class="s" x="125" y="298" text-anchor="middle">map RAM writes,</text>
+      <text class="s" x="125" y="313" text-anchor="middle">scene · source · run regs</text>
+      <line class="ar clk" x1="90" y1="250" x2="90" y2="174" marker-end="url(#a1)"/>
+      <text class="lab clk" x="98" y="226">map, params</text>
+
+      <rect class="b clk new" x="260" y="250" width="210" height="90" rx="6"/>
+      <text class="tag" x="272" y="268">NEW</text>
+      <text class="t" x="365" y="282" text-anchor="middle">snap</text>
+      <text class="s" x="365" y="300" text-anchor="middle">hold · copy · 8→6 bit LUT</text>
+      <text class="s" x="365" y="315" text-anchor="middle">1024 × 384 snapshot RAM</text>
+      <text class="s" x="365" y="330" text-anchor="middle">(39 M10K, clk write / TCK read)</text>
+
+      <line class="ar clk" x1="380" y1="174" x2="380" y2="248" marker-start="url(#a1)"/>
+      <text class="lab clk" x="390" y="206">port A read</text>
+      <text class="lab clk" x="390" y="220">(core idle)</text>
+      <polyline class="ar clk dash" points="300,250 300,212 175,212 175,174" marker-end="url(#a1)"/>
+      <text class="lab clk" x="190" y="205">hold</text>
+
+      <!-- row 3: hub -->
+      <rect class="b tck" x="40" y="420" width="600" height="86" rx="6"/>
+      <text class="t" x="56" y="442">SLD virtual JTAG hub</text>
+      <rect class="b tck" x="56" y="454" width="160" height="40" rx="4"/>
+      <text class="lab" x="136" y="471" text-anchor="middle">node A · IR 1 bit</text>
+      <text class="m" x="136" y="486" text-anchor="middle">host link (frames in)</text>
+      <rect class="b tck new" x="276" y="454" width="200" height="40" rx="4"/>
+      <text class="lab" x="376" y="471" text-anchor="middle">node B · IR 2 bit</text>
+      <text class="m" x="376" y="486" text-anchor="middle">snapshot (data out)</text>
+      <line class="ar tck" x1="136" y1="454" x2="136" y2="342" marker-end="url(#a1)"/>
+      <text class="lab tck" x="144" y="400">frames</text>
+      <line class="ar tck" x1="340" y1="454" x2="340" y2="342" marker-end="url(#a1)"/>
+      <text class="lab tck" x="262" y="390" text-anchor="start">IR 2/3:</text>
+      <text class="lab tck" x="262" y="404" text-anchor="start">request</text>
+      <line class="ar tck" x1="410" y1="342" x2="410" y2="452" marker-end="url(#a1)"/>
+      <text class="lab tck" x="418" y="390">IR 1: header +</text>
+      <text class="lab tck" x="418" y="404">393,216 bits out</text>
+
+      <!-- host side -->
+      <rect class="b tck" x="700" y="433" width="150" height="60" rx="6"/>
+      <text class="t" x="775" y="458" text-anchor="middle">USB-Blaster II</text>
+      <text class="s" x="775" y="476" text-anchor="middle">on the board, 24 MHz TCK</text>
+      <line class="ar tck" x1="642" y1="463" x2="698" y2="463" marker-start="url(#a1)" marker-end="url(#a1)"/>
+      <text class="lab tck" x="670" y="455" text-anchor="middle">JTAG</text>
+
+      <text class="m" x="700" y="296">host PC</text>
+      <rect class="b" x="700" y="306" width="280" height="62" rx="6"/>
+      <text class="t" x="840" y="330" text-anchor="middle">quartus_stp · host_jtag.tcl</text>
+      <text class="s" x="840" y="348" text-anchor="middle">new command: frame 2|3</text>
+      <line class="ar" x1="775" y1="433" x2="775" y2="370" marker-end="url(#a1)"/>
+      <text class="lab" x="783" y="406">USB</text>
+
+      <rect class="b new" x="700" y="186" width="280" height="72" rx="6"/>
+      <text class="t" x="840" y="210" text-anchor="middle">server.py · Live thread</text>
+      <text class="s" x="840" y="228" text-anchor="middle">30 fps pacing, class refresh,</text>
+      <text class="s" x="840" y="243" text-anchor="middle">/api/live stream</text>
+      <line class="ar" x1="840" y1="306" x2="840" y2="260" marker-end="url(#a1)"/>
+      <text class="lab" x="848" y="288">hex over named pipe</text>
+
+      <rect class="b new" x="700" y="70" width="280" height="68" rx="6"/>
+      <text class="t" x="840" y="96" text-anchor="middle">browser canvas</text>
+      <text class="s" x="840" y="114" text-anchor="middle">256 × 256, palette lookup</text>
+      <text class="s" x="840" y="129" text-anchor="middle">{class, code} → RGB</text>
+      <line class="ar" x1="840" y1="186" x2="840" y2="140" marker-end="url(#a1)"/>
+      <text class="lab" x="848" y="168">49 KB/frame over HTTP</text>
+    </svg>
+    </div>
+    <figcaption>The new path runs from the display buffer through <code>snap</code> and JTAG node B to the browser. <code>snap</code> reaches back into the design in only two places: it reads the display buffer through port A, and it holds the core between steps.</figcaption>
+  </figure>
+
+  <section class="prose">
+    <h2>Change 1: share a RAM port instead of copying the buffer</h2>
+    <p style="margin-top:10px">The display buffer was a simple dual-port RAM: the core owned the write port and the video block owned the read port. An M10K block has two ports, so both were in use and nothing else could read it.</p>
+    <p>The core only writes the buffer while it is running a step. Between steps its port sits unused. Turning the buffer into a true dual-port RAM (<code>ram_tdp</code>, the same module the field memories already use) lets port A be shared: the core writes through it, and while the core is held idle, <code>snap</code> reads through it. That costs one address mux and no extra memory.</p>
+  </section>
+
+  <figure>
+    <div class="scroll">
+    <svg viewBox="0 0 960 270" role="img" aria-label="Before: a simple dual-port display buffer with the core on the write port and video on the read port, leaving no way to read it. After: a true dual-port buffer where port A is muxed between the core's write address and snap's read address, at the same 64 M10K.">
+      <defs>
+        <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker>
+      </defs>
+      <text class="t" x="20" y="24">Before · ram_sdp</text>
+      <rect class="b clk" x="20" y="44" width="120" height="50" rx="6"/>
+      <text class="t" x="80" y="74" text-anchor="middle">fdtd_core</text>
+      <rect class="b clk" x="180" y="40" width="160" height="150" rx="6"/>
+      <text class="t" x="260" y="70" text-anchor="middle">display buffer</text>
+      <text class="s" x="260" y="88" text-anchor="middle">64 M10K</text>
+      <text class="lab" x="192" y="122">write port</text>
+      <text class="lab" x="328" y="122" text-anchor="end">read port</text>
+      <rect class="b clk" x="380" y="44" width="100" height="50" rx="6"/>
+      <text class="t" x="430" y="74" text-anchor="middle">video</text>
+      <polyline class="ar clk" points="80,94 80,118 178,118" marker-end="url(#a2)"/>
+      <polyline class="ar clk" points="342,118 430,118 430,96" marker-end="url(#a2)"/>
+      <text class="bad" x="20" y="222">No free port. A separate copy would cost 64 more M10K:</text>
+      <text class="bad" x="20" y="240">505 + 64 = 569 blocks, more than the chip's 553.</text>
+
+      <line class="axis" x1="500" y1="20" x2="500" y2="250"/>
+
+      <text class="t" x="530" y="24">After · ram_tdp</text>
+      <rect class="b clk" x="530" y="40" width="110" height="44" rx="6"/>
+      <text class="t" x="585" y="67" text-anchor="middle">fdtd_core</text>
+      <rect class="b clk new" x="530" y="140" width="110" height="44" rx="6"/>
+      <text class="t" x="585" y="167" text-anchor="middle">snap</text>
+      <path class="b clk new" d="M670,82 L700,96 L700,148 L670,162 Z"/>
+      <text class="m" x="685" y="126" text-anchor="middle">mux</text>
+      <polyline class="ar clk" points="640,62 655,62 655,98 668,98" marker-end="url(#a2)"/>
+      <polyline class="ar clk" points="640,162 655,162 655,146 668,146" marker-end="url(#a2)"/>
+      <text class="m" x="606" y="112" text-anchor="middle">write addr</text>
+      <text class="m" x="606" y="126" text-anchor="middle">or read addr</text>
+      <rect class="b clk" x="730" y="40" width="130" height="150" rx="6"/>
+      <text class="t" x="795" y="70" text-anchor="middle">display buffer</text>
+      <text class="s" x="795" y="88" text-anchor="middle">still 64 M10K</text>
+      <text class="lab" x="740" y="126">port A</text>
+      <text class="lab" x="850" y="126" text-anchor="end">port B</text>
+      <line class="ar clk" x1="700" y1="122" x2="728" y2="122" marker-end="url(#a2)"/>
+      <polyline class="ar clk dash" points="760,192 760,206 585,206 585,186" marker-end="url(#a2)"/>
+      <text class="lab clk" x="672" y="222" text-anchor="middle">q_a: words for the copy</text>
+      <rect class="b clk" x="880" y="44" width="70" height="50" rx="6"/>
+      <text class="t" x="915" y="74" text-anchor="middle">video</text>
+      <polyline class="ar clk" points="862,118 915,118 915,96" marker-end="url(#a2)"/>
+      <text class="good" x="530" y="250">snap selects port A only while the core is held idle.</text>
+    </svg>
+    </div>
+    <figcaption>The core never writes while it is held, so port A is never asked to read and write in the same cycle. Video keeps port B to itself, and the HDMI timing is unchanged.</figcaption>
+  </figure>
+
+  <section class="prose">
+    <h2>Change 2: the snap module</h2>
+    <p style="margin-top:10px"><code>snap.sv</code> spans two clocks. The copy runs on the 74.25 MHz pixel clock, and the readout runs on TCK, which only ticks while the PC is shifting bits. The snapshot RAM sits on the boundary: one M10K port writes on the pixel clock and the other reads on TCK, so the RAM itself moves the data between clocks.</p>
+  </section>
+
+  <figure>
+    <div class="scroll">
+    <svg viewBox="0 0 1000 340" role="img" aria-label="Inside snap.sv: on the pixel clock side, a toggle synchroniser receives the request, a copy state machine holds the core and walks the display buffer, and a lookup table compresses each value to 6 bits before writing the snapshot RAM. On the TCK side, Capture-DR loads a header word, then a 384-bit shift register streams the RAM out on TDO.">
+      <defs>
+        <marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker>
+      </defs>
+      <rect class="band-clk" x="0" y="0" width="560" height="340"/>
+      <rect class="band-tck" x="560" y="0" width="440" height="340"/>
+      <line class="axis dash" x1="560" y1="0" x2="560" y2="340"/>
+      <text class="lab clk" x="16" y="326">pixel clock · 74.25 MHz</text>
+      <text class="lab tck" x="984" y="326" text-anchor="end">TCK · 24 MHz, only while shifting</text>
+
+      <!-- request path across the top -->
+      <polyline class="ar tck" points="895,72 895,34 105,34 105,70" marker-end="url(#a3)"/>
+      <text class="lab tck" x="500" y="26" text-anchor="middle">req_tog flips on Capture-DR with IR 2 (field) or 3 (classes)</text>
+
+      <rect class="b clk" x="30" y="72" width="150" height="62" rx="6"/>
+      <text class="t" x="105" y="98" text-anchor="middle">request sync</text>
+      <text class="s" x="105" y="116" text-anchor="middle">3-flop toggle detect</text>
+      <line class="ar clk" x1="180" y1="103" x2="218" y2="103" marker-end="url(#a3)"/>
+
+      <rect class="b clk new" x="220" y="66" width="210" height="76" rx="6"/>
+      <text class="t" x="325" y="88" text-anchor="middle">copy FSM</text>
+      <text class="m" x="325" y="106" text-anchor="middle">IDLE → WAIT → COPY</text>
+      <text class="s" x="325" y="122" text-anchor="middle">raise hold, wait 16 idle clocks,</text>
+      <text class="s" x="325" y="136" text-anchor="middle">read words 0..1023, drop hold</text>
+
+      <polyline class="ar clk" points="325,142 325,170 105,170 105,198" marker-end="url(#a3)"/>
+      <text class="lab clk" x="215" y="164" text-anchor="middle">rd_addr</text>
+
+      <rect class="b clk" x="30" y="200" width="150" height="70" rx="6"/>
+      <text class="t" x="105" y="224" text-anchor="middle">buffer port A</text>
+      <text class="s" x="105" y="242" text-anchor="middle">64 × {class, value}</text>
+      <text class="s" x="105" y="257" text-anchor="middle">2-cycle latency</text>
+      <line class="ar clk" x1="180" y1="235" x2="218" y2="235" marker-end="url(#a3)"/>
+
+      <rect class="b clk new" x="220" y="200" width="210" height="70" rx="6"/>
+      <text class="t" x="325" y="224" text-anchor="middle">snap_code × 64</text>
+      <text class="s" x="325" y="242" text-anchor="middle">8-bit value → 6-bit code</text>
+      <text class="s" x="325" y="257" text-anchor="middle">or 2-bit class (IR 3)</text>
+      <line class="ar clk" x1="430" y1="235" x2="468" y2="235" marker-end="url(#a3)"/>
+      <text class="lab clk" x="449" y="226" text-anchor="middle">wr</text>
+
+      <rect class="b new" x="470" y="194" width="180" height="82" rx="6"/>
+      <text class="t" x="560" y="218" text-anchor="middle">snapshot RAM</text>
+      <text class="s" x="560" y="236" text-anchor="middle">1024 × 384 bit · 39 M10K</text>
+      <text class="m" x="515" y="262" text-anchor="middle">wr clk</text>
+      <text class="m" x="605" y="262" text-anchor="middle">rd TCK</text>
+
+      <!-- FSM status to header -->
+      <polyline class="ar" points="430,90 600,90" marker-end="url(#a3)"/>
+      <text class="lab" x="515" y="82" text-anchor="middle">seq, busy, step</text>
+      <text class="m" x="515" y="106" text-anchor="middle">2-flop sync</text>
+
+      <rect class="b tck new" x="602" y="62" width="170" height="64" rx="6"/>
+      <text class="t" x="687" y="86" text-anchor="middle">header word</text>
+      <text class="s" x="687" y="104" text-anchor="middle">magic F1D5, seq, busy,</text>
+      <text class="s" x="687" y="118" text-anchor="middle">step, slot, map writes</text>
+
+      <rect class="b tck new" x="810" y="72" width="170" height="54" rx="6"/>
+      <text class="t" x="895" y="95" text-anchor="middle">JTAG node B</text>
+      <text class="m" x="895" y="113" text-anchor="middle">IR 1 · 2 · 3</text>
+
+      <polyline class="ar tck" points="687,126 687,160 780,160 780,198" marker-end="url(#a3)"/>
+      <text class="lab tck" x="736" y="152" text-anchor="middle">Capture-DR</text>
+
+      <line class="ar tck" x1="650" y1="235" x2="708" y2="235" marker-end="url(#a3)"/>
+      <text class="lab tck" x="679" y="226" text-anchor="middle">word</text>
+      <rect class="b tck new" x="710" y="200" width="170" height="70" rx="6"/>
+      <text class="t" x="795" y="224" text-anchor="middle">shift register</text>
+      <text class="s" x="795" y="242" text-anchor="middle">384 bit; loads the next word</text>
+      <text class="s" x="795" y="257" text-anchor="middle">every 384 TCKs</text>
+      <line class="ar tck" x1="880" y1="235" x2="972" y2="235" marker-end="url(#a3)"/>
+      <text class="lab tck" x="926" y="226" text-anchor="middle">TDO</text>
+    </svg>
+    </div>
+    <figcaption>The two clocks hand over only two things besides the RAM: a toggle that carries the request in, and a slow-moving header that carries the status out. Both are stable for far longer than their synchronisers need.</figcaption>
+  </figure>
+
+  <div class="grid2">
+    <div class="card">
+      <h3>Hold, so every frame is one step</h3>
+      <p>When a request arrives, the FSM raises <code>hold</code>. The board top ANDs it into <code>step_req</code> and <code>clear_req</code>, so the core finishes the step it is on and does not start another. After 16 idle clocks (its last display write lands a couple of cycles after it reports idle), the FSM copies all 1024 words, about 1,050 clocks or 14 µs, then drops <code>hold</code>. Once per 33 ms frame that costs about 0.04% of the steps.</p>
+    </div>
+    <div class="card">
+      <h3>6-bit codes, chosen to fit</h3>
+      <p>A full copy of the 10-bit cells would need 64 M10K, and only 48 were free. Six bits per cell fits in 39 blocks (64 × 6 = 384 bits per word). The code is <code>round(31·√(|v|/127))</code> with the sign kept, which is the colormap's own square-root curve. The faint diffracted waves the colormap brightens keep distinct levels, and |v| = 1 still maps to code 3.</p>
+    </div>
+    <div class="card">
+      <h3>Classes come from the chip too</h3>
+      <p>PEC, absorber and glass tint come from the 2 class bits in the same buffer. An IR 3 request copies those instead of the field. The server only asks again when the header shows the slot or the map write counter changed, or the step count went backwards after a clear. So the picture stays right even after a server restart, when the server no longer knows what it uploaded.</p>
+    </div>
+    <div class="card">
+      <h3>Version 4</h3>
+      <p>The host-link version in <code>host_if.sv</code> went from 3 to 4. A server that finds an older bitstream on the board reloads <code>fdtd2d.sof</code> by itself, which is what happened when this build came up.</p>
+    </div>
+  </div>
+
+  <section class="prose">
+    <h2>One frame on the wire</h2>
+    <p style="margin-top:10px">The <code>frame</code> command in <code>host_jtag.tcl</code> runs two scans under one cable lock. The first is a 4,096-bit scan with IR 2. Its Capture-DR starts the copy, and its length (about 170 µs) covers the wait for a step boundary plus the copy, even if the driver queues both scans back to back. The second is the READ scan with IR 1: 384 header bits, then 1024 words of 384 bits.</p>
+  </section>
+
+  <figure>
+    <div class="scroll">
+    <svg viewBox="0 0 1000 230" role="img" aria-label="Timeline of one 33.3 ms frame: a short snapshot request scan at time zero, during which the core is held for about 14 microseconds, then a 17 ms read scan, then the server sends the frame to the browser, leaving about 15 ms idle.">
+      <text class="lab" x="20" y="58">JTAG cable</text>
+      <text class="lab" x="20" y="108">FPGA core</text>
+      <text class="lab" x="20" y="158">server → browser</text>
+      <!-- scale: x = 140 + t_ms * 24 ; 33.3 ms -> 939 -->
+      <rect class="bar-tck" x="140" y="42" width="6" height="24" rx="2"/>
+      <text class="m" x="150" y="36">SNAP scan, IR 2 (~0.2 ms)</text>
+      <rect class="bar-tck" x="164" y="42" width="410" height="24" rx="2"/>
+      <text class="m" x="369" y="84" text-anchor="middle">READ scan, IR 1: 393,600 bits ≈ 17 ms</text>
+      <rect class="bar-clk" x="140" y="96" width="799" height="24" rx="2" opacity=".35"/>
+      <rect class="bar-clk" x="141" y="92" width="3" height="32"/>
+      <text class="m" x="150" y="136">held ~14 µs while the buffer is copied; steps run the rest of the time</text>
+      <rect class="bar-clk" x="576" y="146" width="20" height="24" rx="2"/>
+      <text class="m" x="602" y="162">49 KB of codes</text>
+      <rect class="bar-mute" x="596" y="42" width="343" height="24" rx="2"/>
+      <text class="m" x="767" y="58" text-anchor="middle">idle until the next frame</text>
+      <line class="axis" x1="140" y1="190" x2="939" y2="190"/>
+      <g class="m">
+        <line class="axis" x1="140" y1="186" x2="140" y2="194"/><text x="140" y="210" text-anchor="middle">0</text>
+        <line class="axis" x1="260" y1="186" x2="260" y2="194"/><text x="260" y="210" text-anchor="middle">5</text>
+        <line class="axis" x1="380" y1="186" x2="380" y2="194"/><text x="380" y="210" text-anchor="middle">10</text>
+        <line class="axis" x1="500" y1="186" x2="500" y2="194"/><text x="500" y="210" text-anchor="middle">15</text>
+        <line class="axis" x1="620" y1="186" x2="620" y2="194"/><text x="620" y="210" text-anchor="middle">20</text>
+        <line class="axis" x1="740" y1="186" x2="740" y2="194"/><text x="740" y="210" text-anchor="middle">25</text>
+        <line class="axis" x1="860" y1="186" x2="860" y2="194"/><text x="860" y="210" text-anchor="middle">30</text>
+        <line class="axis" x1="939" y1="186" x2="939" y2="194"/><text x="939" y="210" text-anchor="middle">33.3 ms</text>
+      </g>
+    </svg>
+    </div>
+    <figcaption>At 30 fps the cable is busy about 55% of the time. Status polls and scene uploads use the gaps. The fastest the cable could manage is about 45 fps.</figcaption>
+  </figure>
+
+  <section class="prose">
+    <h2>Options that did not fit</h2>
+    <p style="margin-top:10px">Block RAM decided the design. With 48 blocks free:</p>
+  </section>
+
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>Approach</th><th style="text-align:right">Extra M10K</th><th>Problem</th></tr></thead>
+      <tbody>
+        <tr><td>Read the live buffer while it runs</td><td class="n">0</td><td>Tears: about 1,200 steps pass during one readout at full speed. Holding the core for the whole 17 ms readout would cost half the step rate.</td></tr>
+        <tr><td>Full 10-bit copy</td><td class="n">64</td><td>Does not fit (569 / 553).</td></tr>
+        <tr><td>8-bit copy plus class bits</td><td class="n">52</td><td>Does not fit.</td></tr>
+        <tr><td>Two copies (double-buffered), 6-bit</td><td class="n">78</td><td>Does not fit.</td></tr>
+        <tr class="pick"><td>One 6-bit copy, port A shared, classes on request</td><td class="n">39</td><td>Chosen: 544 / 553, and timing still passes on every clock.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <section class="prose">
+    <h2>How it was checked</h2>
+    <ol class="steps" style="margin-top:10px">
+      <li><strong>Verilator.</strong> <code>make test</code> drives node B like the JTAG hub would. It takes field and class snapshots, plus one requested while the core runs steps back to back, and compares every cell with the NumPy model's display values. All match, including under <code>make test-live</code> and with the grating scene at ×4 gain.</li>
+      <li><strong>Quartus.</strong> The full fit closed with positive slack: pixel clock +3.1 ns, TCK +8.4 ns. RAM rose from 505 to 544 blocks and logic from 62% to 65% of ALMs.</li>
+      <li><strong>On the board.</strong> 30.2 fps at 1 step per frame and 30.1 fps at unlimited (71,021 steps/s), with no dropped frames. A scene swap brought in the new geometry on its own.</li>
+    </ol>
+  </section>
+
+  <section class="prose">
+    <h2>Files</h2>
+    <ul class="files" style="margin-top:10px">
+      <li><code>rtl/snap.sv</code><span>New. Request sync, copy FSM, code LUT, snapshot RAM, TCK readout.</span></li>
+      <li><code>rtl/fdtd2d_top.sv</code><span>Node B, snap instance, <code>hold</code> gating, display buffer moved to <code>ram_tdp</code>, map write counter.</span></li>
+      <li><code>rtl/host_if.sv</code><span>Version 3 → 4.</span></li>
+      <li><code>rtl/ram_sdp.sv</code><span>Removed (no longer used).</span></li>
+      <li><code>scripts/params.py</code>, <code>gen_tables.py</code><span><code>snap_code</code>, the palette, and the generated LUT in <code>fdtd_pkg.sv</code>.</span></li>
+      <li><code>sim/</code>, <code>scripts/compare.py</code><span>Snapshot reads in the testbench, checked against the model.</span></li>
+      <li><code>tools/fdtd2d-server/</code><span><code>frame</code> command, Live reader thread, <code>/api/live</code>, the live canvas.</span></li>
+    </ul>
+  </section>
+</div>
