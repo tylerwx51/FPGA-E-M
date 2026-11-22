@@ -31,7 +31,7 @@ SINE_ONE = 1 << 16         # table full scale (signed 18-bit)
 RAMP_LEN = 256             # raised-cosine ramp-up length in time steps
 RAMP_ONE = 1 << 16
 PHASE_INC = round(2**32 / PERIOD)   # phase accumulator step per time step
-SRC_AMP = 32768            # f(t) peak per step, in field LSBs (peak |Ez| ~80k of 524k full scale)
+# The source amplitude is per scene: SRC_AMP in each scenes/*.py module.
 
 # --- Display ----------------------------------------------------------------
 DISP_SHIFT = (8, 6)        # round(Ez / 2^shift) -> 8-bit display value; (SW3=0, SW3=1)
@@ -40,21 +40,24 @@ DISP_SHIFT = (8, 6)        # round(Ez / 2^shift) -> 8-bit display value; (SW3=0,
 ID_VACUUM = 0
 ID_PEC = 1
 ID_SOURCE = 2              # vacuum + soft-source flag
-ID_GLASS = 3               # eps_r = 2.25 (unused by the double slit; kept for experiments)
+ID_GLASS = 3               # fiber core, eps_r = GLASS_EPS
 ID_ABS0 = 4                # 4..15: 12 graded absorber levels
 ABS_LEVELS = 12
 ABS_CELLS = 24             # absorber thickness in cells (2 cells per level)
 ABS_GMAX = 0.25            # max sigma*dt/(2*eps0) at the outer edge
 ABS_ORDER = 3              # polynomial grading
 
-# Display classes stored next to the 8-bit field value
-CLASS_FIELD, CLASS_PEC, CLASS_ABSORBER, CLASS_SOURCE = 0, 1, 2, 3
+# Fiber core permittivity: n = 1.5 glass in vacuum (10.7 cells per wavelength in
+# the core). Real fiber has an index step under 1% to its cladding; the bigger
+# step here keeps the guided mode a few cells wide so it fits a 256-cell grid.
+GLASS_EPS = 2.25
 
-# --- Double slit geometry ---------------------------------------------------
-SRC_X = 40                 # vertical line source at this column
-WALL_X0, WALL_X1 = 90, 94  # PEC wall columns [x0, x1)
-SLIT_W = 6                 # slit opening in cells
-SLIT_CENTERS = (108, 148)  # slit centre rows (separation 40 cells = 2.5 wavelengths)
+# Display classes stored next to the 8-bit field value
+CLASS_FIELD, CLASS_PEC, CLASS_ABSORBER, CLASS_GLASS = 0, 1, 2, 3
+GLASS_FLOOR = (0x10, 0x30, 0x2C)   # glass cells draw at least this bright (per channel)
+
+# --- Scenes ------------------------------------------------------------------
+# Scene layouts live in scenes/ (one module each); scenes.SCENES sets the order.
 
 
 def qk(x):
@@ -80,8 +83,8 @@ def material_table():
     t = [None] * 16
     t[ID_VACUUM] = dict(kh=0, ke=0, lossy=1, pec=0, src=0, cls=CLASS_FIELD)
     t[ID_PEC] = dict(kh=0, ke=0, lossy=1, pec=1, src=0, cls=CLASS_PEC)
-    t[ID_SOURCE] = dict(kh=0, ke=0, lossy=1, pec=0, src=1, cls=CLASS_SOURCE)
-    t[ID_GLASS] = dict(kh=0, ke=qk((1 - 1 / 2.25) / 2), lossy=0, pec=0, src=0, cls=CLASS_FIELD)
+    t[ID_SOURCE] = dict(kh=0, ke=0, lossy=1, pec=0, src=1, cls=CLASS_FIELD)
+    t[ID_GLASS] = dict(kh=0, ke=qk((1 - 1 / GLASS_EPS) / 2), lossy=0, pec=0, src=0, cls=CLASS_GLASS)
     for lvl in range(1, ABS_LEVELS + 1):
         g = ABS_GMAX * (lvl / ABS_LEVELS) ** ABS_ORDER
         k = qk(2 * g / (1 + g))
@@ -89,8 +92,8 @@ def material_table():
     return t
 
 
-def material_map():
-    """N x N list-of-lists of 4-bit IDs for the double slit."""
+def absorber_box():
+    """N x N map of vacuum inside the graded absorber frame; scenes draw on it."""
     m = [[ID_VACUUM] * N for _ in range(N)]
     for y in range(N):
         for x in range(N):
@@ -98,14 +101,6 @@ def material_map():
             if d < ABS_CELLS:
                 lvl = math.ceil((ABS_CELLS - d) / (ABS_CELLS / ABS_LEVELS))
                 m[y][x] = ID_ABS0 + min(lvl, ABS_LEVELS) - 1
-    # Wall spans the full height (through the absorber) so nothing leaks round its ends.
-    for y in range(N):
-        open_ = any(c - SLIT_W // 2 <= y < c + SLIT_W // 2 for c in SLIT_CENTERS)
-        if not open_:
-            for x in range(WALL_X0, WALL_X1):
-                m[y][x] = ID_PEC
-    for y in range(ABS_CELLS, N - ABS_CELLS):
-        m[y][SRC_X] = ID_SOURCE
     return m
 
 

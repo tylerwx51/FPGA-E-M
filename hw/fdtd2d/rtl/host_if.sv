@@ -1,0 +1,196 @@
+// Host link: scene uploads and run-time parameters over JTAG (USB-Blaster).
+//
+// The host shifts a stream of fixed-size frames into a Virtual JTAG data
+// register (scripts/hostproto.py builds them, tools/fdtd2d-server/host_jtag.tcl shifts
+// them). Each scan is: the 16-bit SYNC word, the frames back to back, then at
+// least 16 zero bits of padding. TDI reaches this logic several TCK edges
+// late through the SLD hub (7 on this build), so the receiver ignores
+// everything before SYNC and counts frames from there; the padding pushes the
+// last frame's tail through. A partial frame at the end is dropped. Frame
+// layout, LSB (first bit shifted) first:
+//
+//   [3:0]    op     0 nop, 1 map write, 2 register write
+//   [15:4]   addr   map write: {slot, word}; register write: register index
+//   [271:16] data   map write: 64 cells x 4-bit material ID (lane 0 = LSBs)
+//                   register write: value in the low bits
+//
+// Registers (host_regs):
+//   0  SCENE      [7:0] slot, [8] clear the fields as well
+//   1  CLEAR      any write: zero the fields and restart the source
+//   2  PHASE_INC  [31:0] source phase step per time step (sets the wavelength)
+//   3  CTRL       [0] host overrides SW3:0, [2:1] steps/frame 1,4,32,unlimited,
+//                 [3] pause, [4] display gain x4
+//   16+s AMP[s]   [19:0] source amplitude used while slot s runs
+//
+// SCENE, PHASE_INC and AMP are double buffered: the core picks them up only
+// between time steps, so a swap to a freshly written idle slot is tear free.
+//
+// Capturing the data register (start of every DR shift) loads a 136-bit status
+// word that shifts out first:
+//   [15:0] 0xFD2D magic, [31:16] frames received, [63:32] step counter (Gray),
+//   [71:64] running slot, [79:72] CTRL, [87:80] number of slots, [95:88] version,
+//   [103:96] frames applied on the clk side (low 8 bits),
+//   [135:104] build ID (gen/build_id.mif, see scripts/build_id.py)
+
+/* verilator lint_off DECLFILENAME */
+package host_pkg;
+    localparam int FRAME_W  = 272;
+    localparam int STATUS_W = 136;
+    localparam logic [15:0] SYNC = 16'hB5E7;
+    localparam logic [3:0] OP_MAP = 4'd1, OP_REG = 4'd2;
+    localparam int REG_SCENE = 0, REG_CLEAR = 1, REG_PHASE_INC = 2, REG_CTRL = 3, REG_AMP = 16;
+    localparam logic [15:0] MAGIC   = 16'hFD2D;
+    localparam logic [7:0]  VERSION = 8'd3;
+endpackage
+
+// TCK-domain shift register and the handoff of whole frames to clk.
+module jtag_frame_rx
+    import host_pkg::*;
+(
+    // JTAG side (sld_virtual_jtag)
+    input  logic                tck,
+    input  logic                tdi,
+    output logic                tdo,
+    input  logic                active,       // our IR value is selected
+    input  logic                cdr,          // virtual Capture-DR
+    input  logic                sdr,          // virtual Shift-DR
+    input  logic [63:0]         status,       // clk domain, quasi-static; [63:56] unused
+    // clk side
+    input  logic                clk,
+    output logic                frame_valid,  // 1-cycle pulse
+    output logic [FRAME_W-1:0]  frame
+);
+    localparam int CW = $clog2(FRAME_W);
+
+    /* verilator lint_off PROCASSINIT */
+    logic               tog = 1'b0;           // flips once per completed frame
+    logic [15:0]        nframes = '0;
+    logic [7:0]         applied = '0;         // clk side
+    /* verilator lint_on PROCASSINIT */
+    logic [FRAME_W-1:0] sr, hold;
+    logic [CW-1:0]      bitcnt;
+    logic               synced;               // SYNC seen in this scan
+    logic [15:0]        win;                  // last 16 bits while hunting for SYNC
+    logic [63:0]        st0, st1;             // status synchronised to TCK
+    logic [31:0]        bid, bid0, bid1;      // build ID (clk ROM), and in TCK
+
+    always_ff @(posedge tck) begin
+        st0 <= {applied, status[55:0]};
+        st1 <= st0;
+        bid0 <= bid;
+        bid1 <= bid0;
+        if (active && cdr) begin
+            sr     <= FRAME_W'({bid1, st1[63:56], VERSION, st1[55:0], nframes, MAGIC});
+            bitcnt <= '0;
+            synced <= 1'b0;
+            win    <= '0;
+        end else if (active && sdr) begin
+            sr <= {tdi, sr[FRAME_W-1:1]};
+            if (!synced) begin
+                win <= {tdi, win[15:1]};
+                if ({tdi, win[15:1]} == SYNC) synced <= 1'b1;
+            end else if (bitcnt == CW'(FRAME_W - 1)) begin
+                bitcnt  <= '0;
+                hold    <= {tdi, sr[FRAME_W-1:1]};
+                tog     <= ~tog;
+                nframes <= nframes + 16'd1;
+            end else begin
+                bitcnt <= bitcnt + 1'b1;
+            end
+        end
+    end
+    assign tdo = sr[0];
+
+    // Build ID: a ROM rather than a parameter so a scene-only rebuild (which
+    // only patches ROM init files, no fitter) still updates it. The address
+    // just has to be non-constant to keep the ROM from being folded away;
+    // both words hold the ID.
+    rom #(.W(32), .AW(1), .INIT("gen/build_id")) u_build_id (
+        .clk, .addr(applied[0]), .q(bid));
+
+    // hold is stable for FRAME_W TCK cycles after tog flips, far longer than
+    // the 3-flop synchroniser takes, so it is sampled directly.
+    /* verilator lint_off PROCASSINIT */
+    logic [2:0] tog_s = '0;
+    /* verilator lint_on PROCASSINIT */
+    always_ff @(posedge clk) begin
+        tog_s       <= {tog_s[1:0], tog};
+        frame_valid <= tog_s[2] ^ tog_s[1];
+        if (tog_s[2] ^ tog_s[1]) begin
+            frame   <= hold;
+            applied <= applied + 8'd1;
+        end
+    end
+endmodule
+
+// clk-domain frame decoder: map writes, registers, scene changes and clears.
+module host_regs
+    import fdtd_pkg::*, host_pkg::*;
+(
+    input  logic                clk,
+    input  logic                rst,
+    input  logic                frame_valid,
+    input  logic [FRAME_W-1:0]  frame,
+    input  logic                next_scene,   // KEY1 press: next slot + clear
+    input  logic                core_idle,
+    // to the core
+    output logic [SCENE_W-1:0]  scene,
+    output logic [19:0]         amp,
+    output logic [31:0]         phase_inc,
+    output logic                clr_owed,     // clear request (held until the core is idle)
+    output logic                map_we,
+    output logic [SCENE_W+9:0]  map_waddr,
+    output logic [LANES*4-1:0]  map_wd,
+    // to the board top
+    output logic [4:0]          ctrl
+);
+    wire [3:0]   op   = frame[3:0];
+    wire [11:0]  addr = frame[15:4];
+    wire [255:0] data = frame[271:16];
+    wire         wr   = frame_valid && op == OP_REG;
+
+    logic [SCENE_W-1:0] s_scene;
+    logic [19:0]        s_amp [N_SCENES];
+    logic [31:0]        s_inc;
+
+    always_ff @(posedge clk) begin
+        map_we    <= frame_valid && op == OP_MAP && int'(addr[SCENE_W+9:10]) < N_SCENES;
+        map_waddr <= addr[SCENE_W+9:0];
+        map_wd    <= data[LANES*4-1:0];
+
+        if (rst) begin
+            s_scene  <= '0;
+            s_inc    <= PHASE_INC;
+            for (int s = 0; s < N_SCENES; s++) s_amp[s] <= src_amp(SCENE_W'(s));
+            ctrl     <= '0;
+            clr_owed <= 1'b0;
+            scene     <= '0;
+            amp       <= src_amp('0);
+            phase_inc <= PHASE_INC;
+        end else begin
+            // The core takes clear_req on the first idle cycle, so the debt is
+            // paid there (a request arriving in that same cycle wins).
+            if (core_idle) clr_owed <= 1'b0;
+            if (next_scene) begin
+                s_scene  <= (int'(s_scene) == N_SCENES - 1) ? '0 : s_scene + 1'b1;
+                clr_owed <= 1'b1;
+            end else if (wr) begin
+                if (addr == 12'(REG_SCENE) && int'(data[7:0]) < N_SCENES) begin
+                    s_scene <= data[SCENE_W-1:0];
+                    if (data[8]) clr_owed <= 1'b1;
+                end
+                if (addr == 12'(REG_CLEAR))     clr_owed <= 1'b1;
+                if (addr == 12'(REG_PHASE_INC)) s_inc <= data[31:0];
+                if (addr == 12'(REG_CTRL))      ctrl  <= data[4:0];
+                for (int s = 0; s < N_SCENES; s++)
+                    if (addr == 12'(REG_AMP + s)) s_amp[s] <= data[19:0];
+            end
+            // Live values only move between time steps.
+            if (core_idle) begin
+                scene     <= s_scene;
+                amp       <= s_amp[s_scene];
+                phase_inc <= s_inc;
+            end
+        end
+    end
+endmodule

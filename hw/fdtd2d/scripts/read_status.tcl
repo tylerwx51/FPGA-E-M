@@ -1,6 +1,6 @@
 # quartus_stp -t scripts/read_status.tcl
 # Reads the 64-bit status probe twice, one second apart, and decodes it.
-# probe = {reg42[7:0], nack_count[7:0], init_count[7:0], reg3E[7:0], reg9E[7:0], 7'b0, init_ok, step_count[31:0]}
+# probe = {reg42[7:0], nack_count[7:0], init_count[7:0], reg3E[7:0], reg9E[7:0], scene[6:0], init_ok, step_count[31:0]}
 # Optional argument: turbo 0|1 sets source bit 0 (unlimited steps) before measuring.
 
 set hw ""
@@ -31,6 +31,7 @@ puts [format "ADV7513 reg 0x42  : 0x%02x  (HPD=%d, monitor sense=%d)" $reg42 [ex
 puts "I2C NACKs         : [field $b 71 64]"
 puts "init passes       : [field $b 63 56]"
 puts "init_ok           : [field $b 32 32]"
+puts "scene             : [field $b 39 33]  (0 double slit, 1 grating)"
 set vic [field $b 55 48]
 set pll [field $b 47 40]
 puts [format "ADV7513 reg 0x3E  : 0x%02x  (detected VIC %d; 4 = 1280x720p60)" $vic [expr {$vic >> 2}]]

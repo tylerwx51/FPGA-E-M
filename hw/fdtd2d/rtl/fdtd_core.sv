@@ -27,6 +27,13 @@ module fdtd_core
     input  logic                  clear_req,    // zero all fields (taken when idle)
     input  logic                  step_req,     // run one time step (taken when idle)
     input  logic                  disp_bright,  // display shift: 0 -> DISP_SHIFT_LO, 1 -> DISP_SHIFT_HI
+    input  logic [SCENE_W-1:0]    scene,        // material map slot (change only while idle)
+    input  logic [19:0]           amp,          // source amplitude (change only while idle)
+    input  logic [31:0]           phase_inc,    // source phase step per time step (wavelength)
+    // material map write port (host uploads; address {slot, word})
+    input  logic                  map_we,
+    input  logic [SCENE_W+$clog2(WORDS)-1:0] map_waddr,
+    input  logic [LANES*4-1:0]    map_wd,
     output logic                  step_ack,     // 1-cycle pulse when a step is accepted
     output logic                  idle,
     output logic [31:0]           step_count,
@@ -57,7 +64,7 @@ module fdtd_core
     state_t      state;
     logic [AW:0] k;           // issue counter
     logic [4:0]  drain;
-    logic [31:0] phase;       // source phase accumulator = step_count * PHASE_INC
+    logic [31:0] phase;       // source phase accumulator = sum of phase_inc
 
     wire running = (state == S_RUN);
     wire issuing = running && (k < (AW+1)'(KMAX));
@@ -105,7 +112,7 @@ module fdtd_core
                         drain      <= '0;
                         state      <= S_IDLE;
                         step_count <= step_count + 32'd1;
-                        phase      <= phase + PHASE_INC;
+                        phase      <= phase + phase_inc;
                     end
                 end
             endcase
@@ -113,26 +120,28 @@ module fdtd_core
     end
 
     // ------------------------------------------------------------------
-    // Source waveform f(n) = round(round(sine[phase] * ramp[n]) * SRC_AMP)
+    // Source waveform f(n) = round(round(sine[phase] * ramp[n]) * amp)
     // Recomputed continuously; stable long before the E stage uses it.
     // ------------------------------------------------------------------
     logic [17:0] sine_q;
     logic [16:0] ramp_q;
     wire  [7:0]  ramp_idx = (step_count >= 32'(RAMP_LEN - 1)) ? 8'(RAMP_LEN - 1) : step_count[7:0];
 
-    rom #(.W(18), .AW(SINE_BITS), .INIT("gen/sine.hex")) u_sine (
+    rom #(.W(18), .AW(SINE_BITS), .INIT("gen/sine")) u_sine (
         .clk(clk), .addr(phase[31 -: SINE_BITS]), .q(sine_q));
-    rom #(.W(17), .AW(8), .INIT("gen/ramp.hex")) u_ramp (
+    rom #(.W(17), .AW(8), .INIT("gen/ramp")) u_ramp (
         .clk(clk), .addr(ramp_idx), .q(ramp_q));
 
     logic signed [35:0] src_p1;
     logic signed [19:0] src_t1;
     logic signed [40:0] src_p2;
     field_t             src_f;
+    logic [19:0]        amp_q;
     always_ff @(posedge clk) begin
+        amp_q  <= amp;
         src_p1 <= $signed(sine_q) * $signed({1'b0, ramp_q});
         src_t1 <= 20'((src_p1 + 36'sd32768) >>> 16);
-        src_p2 <= src_t1 * $signed({1'b0, SRC_AMP});
+        src_p2 <= src_t1 * $signed({1'b0, amp_q});
         src_f  <= field_t'((src_p2 + 41'sd32768) >>> 16);
     end
 
@@ -162,8 +171,13 @@ module fdtd_core
         .addr_a(w), .we_a(1'b0), .wd_a('0), .q_a(hy_qa),
         .addr_b(clearing ? k[AW-1:0] : h_wa), .we_b(clearing || h_we),
         .wd_b(clearing ? '0 : hy_wd), .q_b(hy_qb_unused));
-    rom #(.W(LANES*4), .AW(AW), .INIT("gen/mat_map.hex")) u_mat (
-        .clk(clk), .addr(w), .q(mat_q));
+    // Every scene slot's map back to back in one RAM: address {scene, word}.
+    // Initialised with the built-in scenes; the host can rewrite any slot at
+    // any time (writing the running slot mid-step mixes old and new words for
+    // that one step, so the host normally fills the idle slot and swaps).
+    ram_sdp_init #(.W(LANES*4), .AW(SCENE_W + AW), .INIT("gen/mat_map")) u_mat (
+        .clk(clk), .we(map_we), .waddr(map_waddr), .wd(map_wd),
+        .raddr({scene, w}), .q(mat_q));
 
     // ------------------------------------------------------------------
     // Pipeline metadata (index = cycles since issue)

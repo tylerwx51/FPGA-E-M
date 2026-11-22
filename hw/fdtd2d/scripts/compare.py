@@ -1,7 +1,8 @@
 """Compare the Verilator run against the reference model, bit for bit.
 
-usage: python3 compare.py <steps> [bright]
-Reads build/sim_{ez,hx,hy}.hex and build/sim_frame.ppm, writes
+usage: python3 compare.py <steps> [bright] [scene] [events]
+With an events file (see sim/tb.cpp) the model applies the same host frames
+at the same steps. Reads build/sim_{ez,hx,hy}.hex and build/sim_frame.ppm, writes
 build/model_frame.png and build/sim_frame.png. Exit status 1 on mismatch.
 """
 import sys
@@ -11,6 +12,7 @@ from PIL import Image
 
 import model
 import params as P
+import scenes
 
 BUILD = "../build"
 
@@ -33,9 +35,21 @@ def load_field(name):
 def main():
     steps = int(sys.argv[1])
     bright = len(sys.argv) > 2 and sys.argv[2] != "0"
-    m = model.Model()
-    for _ in range(steps):
-        m.step()
+    scene = int(sys.argv[3]) if len(sys.argv) > 3 else 0
+    print(f"scene {scene}: {scenes.SCENES[scene].NAME}")
+    events = {}
+    if len(sys.argv) > 4:
+        for line in open(sys.argv[4]):
+            parts = line.split()
+            if len(parts) == 2 and not line.startswith("#"):
+                events.setdefault(int(parts[0]), []).append(int(parts[1], 16))
+        print(f"events: {sum(map(len, events.values()))} host frames at steps {sorted(events)}")
+    m = model.Model(scene)
+    for n in range(steps + 1):
+        for f in events.get(n, []):
+            m.apply(f)
+        if n < steps:
+            m.step()
 
     ok = True
     for name in ("ez", "hx", "hy"):

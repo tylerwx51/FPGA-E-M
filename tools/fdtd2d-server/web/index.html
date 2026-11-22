@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FDTD Control</title>
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --ink: #1b1f24; --muted: #5e6875; --line: #d9dee5;
+  --accent: #1f6feb; --accent-ink: #ffffff; --warn: #b42318; --ok: #1a7f37; --chip: #eef1f5;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #0f1216; --panel: #171b21; --ink: #e6e9ee; --muted: #9aa4b1; --line: #2a313b;
+          --accent: #4c8dff; --accent-ink: #0b0d10; --warn: #ff6b5e; --ok: #46c46a; --chip: #222831; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+       font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: baseline;
+         padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+header h1 { font-size: 17px; margin: 0 8px 0 0; }
+.stat { color: var(--muted); font-variant-numeric: tabular-nums; }
+.stat b { color: var(--ink); font-weight: 600; }
+#link.bad b { color: var(--warn); } #link.good b { color: var(--ok); }
+main { display: grid; gap: 16px; padding: 16px; max-width: 1180px; margin: 0 auto;
+       grid-template-columns: minmax(0, 1fr) 340px; }
+@media (max-width: 860px) { main { grid-template-columns: minmax(0, 1fr); } }
+section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; }
+.scene-grid { display: grid; gap: 16px; grid-template-columns: 300px minmax(0, 1fr); }
+@media (max-width: 640px) { .scene-grid { grid-template-columns: minmax(0, 1fr); } }
+canvas { width: 100%; max-width: 512px; aspect-ratio: 1; image-rendering: pixelated;
+         border-radius: 6px; border: 1px solid var(--line); background: #000; display: block; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; color: var(--muted); font-size: 12px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+select, button { font: inherit; color: inherit; }
+select { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+.doc { color: var(--muted); font-size: 12.5px; white-space: pre-line; margin: 8px 0 4px; max-height: 7.5em; overflow: auto; }
+.row { display: grid; grid-template-columns: 110px minmax(0, 1fr) 52px; gap: 8px; align-items: center; margin: 8px 0; }
+.row label { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row output { text-align: right; font-variant-numeric: tabular-nums; }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+button { padding: 7px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--chip); cursor: pointer; }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; background: transparent; padding: 5px 11px; }
+.seg button.on { background: var(--accent); color: var(--accent-ink); }
+.check { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+.slots { margin: 4px 0 0; padding: 0; list-style: none; }
+.slots li { display: flex; justify-content: space-between; gap: 8px; align-items: center; padding: 5px 0;
+            border-top: 1px solid var(--line); }
+.slots li:first-child { border-top: 0; }
+.slots .run { color: var(--ok); font-size: 12px; }
+#log { margin-top: 10px; font-size: 12.5px; color: var(--muted); min-height: 1.4em; }
+#log.err { color: var(--warn); }
+.hint { color: var(--muted); font-size: 12px; margin: 4px 0 0; }
+#conn { display: none; max-width: 1180px; margin: 16px auto 0; padding: 0 16px; }
+#conn > div { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between;
+              border: 1px solid var(--line); border-left: 4px solid var(--warn); border-radius: 10px;
+              background: var(--panel); padding: 12px 14px; }
+#conn.busy > div { border-left-color: var(--accent); }
+#conn p { margin: 0; } #conn .sub { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+main.offline section { opacity: .55; pointer-events: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>FDTD control</h1>
+  <span class="stat" id="link">link <b>…</b></span>
+  <span class="stat">slot <b id="s-scene">–</b></span>
+  <span class="stat">step <b id="s-step">–</b></span>
+  <span class="stat"><b id="s-rate">–</b> steps/s</span>
+  <span class="stat" id="s-build" title="Build ID the board reports"></span>
+</header>
+<div id="conn"><div>
+  <div><p id="conn-msg"></p><p class="sub" id="conn-sub"></p></div>
+  <button id="b-program" title="Load output_files/fdtd2d.sof over JTAG (restarts the simulation)">Load bitstream</button>
+</div></div>
+<main id="main" class="offline">
+  <section>
+    <h2>Scene</h2>
+    <div class="scene-grid">
+      <div>
+        <canvas id="map" width="256" height="256"></canvas>
+        <div class="legend">
+          <span><i style="background:#000;border:1px solid #555"></i>vacuum</span>
+          <span><i style="background:#b0b0b0"></i>PEC</span>
+          <span><i style="background:#ffc800"></i>source</span>
+          <span><i style="background:#1fa89a"></i>glass</span>
+          <span><i style="background:#34405a"></i>absorber</span>
+        </div>
+      </div>
+      <div>
+        <select id="scene"></select>
+        <div class="doc" id="doc"></div>
+        <div id="params"></div>
+        <div class="row"><label for="amp">amplitude</label>
+          <input type="range" id="amp" min="0" max="65536" step="512"><output id="amp-v"></output></div>
+        <div class="buttons">
+          <button class="primary" id="b-swap" title="Write the idle slot, then swap between two time steps; the fields carry on">Swap in live</button>
+          <button id="b-restart" title="Write the idle slot, swap and clear the fields">Swap in + restart</button>
+          <button id="b-edit" title="Rewrite the running slot in place (one step may mix old and new)">Edit running slot</button>
+          <button id="b-reset" title="Reset the knobs to this scene's defaults">Defaults</button>
+        </div>
+        <div id="log"></div>
+      </div>
+    </div>
+  </section>
+  <div style="display:grid;gap:16px;align-content:start">
+    <section>
+      <h2>Source</h2>
+      <div class="row"><label for="wl">wavelength</label>
+        <input type="range" id="wl" min="8" max="40" step="0.5"><output id="wl-v"></output></div>
+      <div class="row"><label for="ramp">amplitude now</label>
+        <input type="range" id="ramp" min="0" max="65536" step="512"><output id="ramp-v"></output></div>
+      <p class="hint">Both apply to the running simulation at once. The absorber is tuned for 16 cells; much shorter waves disperse on the grid.</p>
+    </section>
+    <section>
+      <h2>Run</h2>
+      <label class="check"><input type="checkbox" id="ovr"> Host controls (ignore SW3:0)</label>
+      <div class="row" style="grid-template-columns:110px auto"><label>steps / frame</label>
+        <div class="seg" id="steps"><button data-v="1">1</button><button data-v="4">4</button><button data-v="32">32</button><button data-v="0">max</button></div></div>
+      <label class="check"><input type="checkbox" id="pause"> Pause</label>
+      <label class="check"><input type="checkbox" id="bright"> Display gain ×4</label>
+      <div class="buttons"><button id="b-clear">Restart fields</button></div>
+    </section>
+    <section>
+      <h2>Slots</h2>
+      <ul class="slots" id="slots"></ul>
+    </section>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let SCENES = [], cur = null, status = null, previewTimer = 0, busy = false;
+
+const COLORS = (() => {
+  const c = [[0,0,0],[176,176,176],[255,200,0],[31,168,154]];
+  for (let l = 1; l <= 12; l++) { const t = l / 12; c.push([18 + 50*t, 22 + 60*t, 34 + 90*t].map(Math.round)); }
+  return c;
+})();
+
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} :
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+
+function log(msg, err) { const el = $("log"); el.textContent = msg; el.className = err ? "err" : ""; }
+
+function knobs() {
+  const p = {};
+  for (const prm of cur.params) p[prm.name] = +$("p-" + prm.name).value;
+  return p;
+}
+
+function buildParams(useDefaults) {
+  const box = $("params"); box.innerHTML = "";
+  for (const prm of cur.params) {
+    const row = document.createElement("div"); row.className = "row";
+    row.innerHTML = `<label for="p-${prm.name}" title="${prm.doc}">${prm.name.replace("_", " ")}</label>
+      <input type="range" id="p-${prm.name}" min="${prm.min}" max="${prm.max}" step="1" value="${prm.default}">
+      <output id="o-${prm.name}">${prm.default}</output>`;
+    box.appendChild(row);
+    const inp = row.querySelector("input");
+    inp.title = prm.doc;
+    inp.addEventListener("input", () => { $("o-" + prm.name).textContent = inp.value; schedulePreview(); });
+  }
+  if (useDefaults) { $("amp").value = cur.amp; $("amp-v").textContent = cur.amp; }
+}
+
+function selectScene(id) {
+  cur = SCENES.find((s) => s.id === id);
+  $("doc").textContent = cur.doc;
+  buildParams(true);
+  preview();
+}
+
+function schedulePreview() { clearTimeout(previewTimer); previewTimer = setTimeout(preview, 80); }
+
+async function preview() {
+  try {
+    const { ids } = await api("/api/preview", { scene: cur.id, params: knobs() });
+    const raw = atob(ids), ctx = $("map").getContext("2d"), img = ctx.createImageData(256, 256);
+    for (let i = 0; i < raw.length; i++) {
+      const c = COLORS[raw.charCodeAt(i)] || [255, 0, 255];
+      img.data.set([c[0], c[1], c[2], 255], i * 4);
+    }
+    ctx.putImageData(img, 0, 0);
+  } catch (e) { log(e.message, true); }
+}
+
+async function apply(mode) {
+  if (busy) return; busy = true;
+  document.querySelectorAll("#b-swap,#b-restart,#b-edit").forEach((b) => b.disabled = true);
+  log("sending…");
+  try {
+    const r = await api("/api/apply", { scene: cur.id, params: knobs(), amp: +$("amp").value, mode });
+    log(`${cur.name} → slot ${r.slot}: ${r.map_words} changed words, ${r.frames} frames in ${r.ms} ms` +
+        (mode === "edit" ? " (in place)" : mode === "restart" ? ", fields cleared" : ", swapped live"));
+    $("ramp").value = $("amp").value; $("ramp-v").textContent = $("amp").value;
+    poll();
+  } catch (e) { log(e.message, true); }
+  busy = false;
+  document.querySelectorAll("#b-swap,#b-restart,#b-edit").forEach((b) => b.disabled = false);
+}
+
+async function settings(body, what) {
+  try { await api("/api/settings", body); if (what) log(what); poll(); }
+  catch (e) { log(e.message, true); }
+}
+
+function ctrlFromUi(extra) {
+  return { ctrl: Object.assign({ override: $("ovr").checked, pause: $("pause").checked,
+                                 bright: $("bright").checked }, extra || {}) };
+}
+
+const STATE_LABEL = { "searching": "searching", "no-cable": "no cable", "no-device": "no FPGA",
+  "programming": "programming", "needs-program": "wrong bitstream", "no-sof": "no .sof",
+  "error": "error", "connected": "ok" };
+
+function renderConn(c, connected) {
+  const hex = (v) => v == null ? "?" : v.toString(16).padStart(8, "0");
+  $("link").className = "stat " + (connected ? "good" : "bad");
+  $("link").querySelector("b").textContent = STATE_LABEL[c.state] || c.state;
+  $("link").title = c.detail;
+  $("main").classList.toggle("offline", !connected);
+  $("s-build").textContent = connected && c.board_build != null ? `build ${hex(c.board_build)}` : "";
+  let msg = c.hint || c.detail, sub = c.hint ? c.detail : "";
+  if (connected && c.sof_stale) {
+    msg = "The sources changed since output_files/fdtd2d.sof was built.";
+    sub = "Run `make build`; the server loads the new bitstream when it is done.";
+  }
+  const show = !connected || c.sof_stale;
+  $("conn").style.display = show ? "block" : "none";
+  $("conn").classList.toggle("busy", c.state === "programming" || c.state === "searching");
+  $("conn-msg").textContent = msg;
+  $("conn-sub").textContent = sub;
+  $("b-program").style.display = ["needs-program", "error"].includes(c.state) && c.cable ? "" : "none";
+  $("b-program").disabled = c.state === "programming";
+}
+
+function renderStatus(st) {
+  status = st;
+  renderConn(st.conn, st.connected);
+  if (!st.connected) return;
+  $("s-scene").textContent = `${st.scene} · ${st.slots[st.scene]}`;
+  $("s-step").textContent = st.step_count.toLocaleString();
+  $("s-rate").textContent = st.steps_per_s.toLocaleString();
+  if (document.activeElement !== $("wl")) { $("wl").value = st.wavelength; $("wl-v").textContent = st.wavelength; }
+  $("ovr").checked = st.override; $("pause").checked = st.pause; $("bright").checked = st.bright;
+  document.querySelectorAll("#steps button").forEach((b) => b.classList.toggle("on", +b.dataset.v === st.steps));
+  const ul = $("slots"); ul.innerHTML = "";
+  st.slots.forEach((name, i) => {
+    const li = document.createElement("li");
+    li.innerHTML = `<span>${i}: ${name}</span>` + (i === st.scene ? `<span class="run">running</span>`
+                   : `<button data-slot="${i}">Run</button>`);
+    ul.appendChild(li);
+  });
+  ul.querySelectorAll("button").forEach((b) => b.onclick = () =>
+    settings({ slot: +b.dataset.slot }, `swapped to slot ${b.dataset.slot}`));
+}
+
+async function poll() {
+  try { renderStatus(await api("/api/status")); }
+  catch (e) {
+    renderConn({ state: "error", detail: "server unreachable: " + e.message, hint: "" }, false);
+  }
+}
+
+async function init() {
+  const info = await api("/api/scenes");
+  SCENES = info.scenes;
+  const sel = $("scene");
+  for (const s of SCENES) {
+    const o = document.createElement("option"); o.value = s.id;
+    o.textContent = s.name + (s.builtin ? "" : " (upload only)"); sel.appendChild(o);
+  }
+  sel.onchange = () => selectScene(sel.value);
+  selectScene(SCENES[0].id);
+  $("amp").oninput = () => $("amp-v").textContent = $("amp").value;
+  $("ramp").value = SCENES[0].amp; $("ramp-v").textContent = SCENES[0].amp;
+  $("ramp").oninput = () => $("ramp-v").textContent = $("ramp").value;
+  $("ramp").onchange = () => settings({ amp: +$("ramp").value }, `amplitude ${$("ramp").value}`);
+  $("wl").oninput = () => $("wl-v").textContent = $("wl").value;
+  $("wl").onchange = () => settings({ wavelength: +$("wl").value }, `wavelength ${$("wl").value} cells`);
+  $("b-swap").onclick = () => apply("swap");
+  $("b-restart").onclick = () => apply("restart");
+  $("b-edit").onclick = () => apply("edit");
+  $("b-reset").onclick = () => { buildParams(true); preview(); };
+  $("b-clear").onclick = () => settings({ restart: true }, "fields cleared");
+  $("b-program").onclick = async () => {
+    $("b-program").disabled = true;
+    try { await api("/api/program", {}); poll(); } catch (e) { $("conn-sub").textContent = e.message; }
+  };
+  $("ovr").onchange = () => settings(ctrlFromUi());
+  $("pause").onchange = () => settings(ctrlFromUi({ override: true }));
+  $("bright").onchange = () => settings(ctrlFromUi({ override: true }));
+  document.querySelectorAll("#steps button").forEach((b) =>
+    b.onclick = () => settings(ctrlFromUi({ override: true, steps: +b.dataset.v })));
+  poll();
+  setInterval(poll, 1000);
+}
+init().catch((e) => log(e.message, true));
+</script>
+</body>
+</html>

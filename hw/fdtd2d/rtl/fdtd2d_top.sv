@@ -1,6 +1,7 @@
-// DE10-Nano top: 256x256 2D FDTD (double slit) shown live over HDMI at 720p.
+// DE10-Nano top: 256x256 2D FDTD shown live over HDMI at 720p.
 //
 //   KEY0     restart the simulation (clear all fields)
+//   KEY1     next scene (double slit / 8-slit grating), restarts
 //   SW1:0    steps per video frame: 1, 4, 32, unlimited (~71k steps/s)
 //            (JTAG source bit 0 = 1 also forces unlimited: make turbo)
 //   SW2      pause
@@ -9,6 +10,9 @@
 //   LED1     ADV7513 configured (every I2C byte ACKed)
 //   LED2     monitor connected (ADV7513 hot-plug detect)
 //   LED3     pixel PLL locked
+//
+// The host can upload scenes and set parameters over JTAG while the
+// simulation runs (rtl/host_if.sv, tools/fdtd2d-server).
 module fdtd2d_top (
     input  logic        FPGA_CLK1_50,
     input  logic [1:0]  KEY,
@@ -88,16 +92,80 @@ module fdtd2d_top (
         turbo_s0 <= turbo_src;
         turbo_s1 <= turbo_s0;
     end
-    wire clear_req = !key_s1[0];
-    wire unlimited = turbo_s1 || (sw_s1[1:0] == 2'b11);
-    wire paused    = sw_s1[2];
-    wire bright    = sw_s1[3];
+    // KEY1: next scene. Act on the press, then ignore the key for ~28 ms (bounce).
+    logic        key1_prev, next_scene;
+    logic [20:0] key1_lock;
+    logic        core_idle;
+    always_ff @(posedge pclk) begin
+        key1_prev  <= key_s1[1];
+        next_scene <= 1'b0;
+        if (prst) begin
+            key1_lock <= '0;
+        end else begin
+            if (key1_lock != 0) key1_lock <= key1_lock - 21'd1;
+            if (key1_prev && !key_s1[1] && key1_lock == 0) begin
+                next_scene <= 1'b1;
+                key1_lock  <= '1;
+            end
+        end
+    end
+
+    // ------------------------------------------------------------------
+    // Host link over JTAG: scene uploads and parameters (rtl/host_if.sv)
+    // ------------------------------------------------------------------
+    logic                         hf_valid;
+    logic [host_pkg::FRAME_W-1:0] hf_frame;
+    logic [fdtd_pkg::SCENE_W-1:0] scene;
+    logic [19:0]                  amp;
+    logic [31:0]                  phase_inc, step_count, step_gray;
+    logic                         clr_owed, map_we;
+    logic [fdtd_pkg::SCENE_W+9:0] map_waddr;
+    logic [fdtd_pkg::LANES*4-1:0] map_wd;
+    logic [4:0]                   ctrl;
+
+    always_ff @(posedge pclk) step_gray <= step_count ^ (step_count >> 1);
+    wire [63:0] host_status = {8'h0, 8'(fdtd_pkg::N_SCENES), 3'b0, ctrl, 8'(scene), step_gray};
+
+`ifndef VERILATOR
+    logic       vj_tck, vj_tdi, vj_tdo, vj_cdr, vj_sdr;
+    logic [0:0] vj_ir;
+    sld_virtual_jtag #(
+        .sld_auto_instance_index("YES"),
+        .sld_instance_index(0),
+        .sld_ir_width(1)
+    ) u_vjtag (
+        .tck(vj_tck), .tdi(vj_tdi), .tdo(vj_tdo),
+        .ir_in(vj_ir), .ir_out(1'b0),
+        .virtual_state_cdr(vj_cdr), .virtual_state_sdr(vj_sdr)
+    );
+    jtag_frame_rx u_host_rx (
+        .tck(vj_tck), .tdi(vj_tdi), .tdo(vj_tdo),
+        .active(vj_ir[0]), .cdr(vj_cdr), .sdr(vj_sdr),
+        .status(host_status),
+        .clk(pclk), .frame_valid(hf_valid), .frame(hf_frame));
+`else
+    assign hf_valid = 1'b0;
+    assign hf_frame = '0;
+`endif
+
+    host_regs u_host (
+        .clk(pclk), .rst(prst),
+        .frame_valid(hf_valid), .frame(hf_frame),
+        .next_scene, .core_idle,
+        .scene, .amp, .phase_inc, .clr_owed,
+        .map_we, .map_waddr, .map_wd, .ctrl);
+
+    // CTRL[0] hands SW3:0 over to the host
+    wire [3:0] sw_eff = ctrl[0] ? {ctrl[4], ctrl[3], ctrl[2:1]} : sw_s1;
+    wire clear_req = !key_s1[0] || clr_owed;
+    wire unlimited = turbo_s1 || (sw_eff[1:0] == 2'b11);
+    wire paused    = sw_eff[2];
+    wire bright    = sw_eff[3];
 
     // ------------------------------------------------------------------
     // FDTD core, display buffer, video
     // ------------------------------------------------------------------
-    logic        step_ack, core_idle, frame_start;
-    logic [31:0] step_count;
+    logic        step_ack, frame_start;
     logic        disp_we;
     logic [9:0]  disp_waddr, disp_raddr;
     logic [fdtd_pkg::LANES*10-1:0] disp_wd, disp_q;
@@ -106,15 +174,16 @@ module fdtd2d_top (
     logic [5:0] budget;
     always_ff @(posedge pclk) begin
         if (prst)              budget <= '0;
-        else if (frame_start)  budget <= paused ? 6'd0 : (sw_s1[1:0] == 2'b00) ? 6'd1 :
-                                                     (sw_s1[1:0] == 2'b01) ? 6'd4 : 6'd32;
+        else if (frame_start)  budget <= paused ? 6'd0 : (sw_eff[1:0] == 2'b00) ? 6'd1 :
+                                                     (sw_eff[1:0] == 2'b01) ? 6'd4 : 6'd32;
         else if (step_ack && !unlimited) budget <= budget - 6'd1;
     end
     wire step_req = !paused && (unlimited || budget != 0);
 
     fdtd_core u_core (
         .clk(pclk), .rst(prst),
-        .clear_req, .step_req, .disp_bright(bright),
+        .clear_req, .step_req, .disp_bright(bright), .scene, .amp, .phase_inc,
+        .map_we, .map_waddr, .map_wd,
         .step_ack, .idle(core_idle), .step_count,
         .disp_we, .disp_addr(disp_waddr), .disp_data(disp_wd));
 
@@ -172,7 +241,8 @@ module fdtd2d_top (
         .source_initial_value("0"),
         .enable_metastability("NO")
     ) u_status (
-        .probe({status_reg, nack_count, init_count, vic_reg, pll_reg, 7'd0, init_ok,
+        .probe({status_reg, nack_count, init_count, vic_reg, pll_reg,
+                7'(scene), init_ok,
                 step_count}),
         .source(turbo_src)
     );

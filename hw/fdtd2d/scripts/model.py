@@ -11,14 +11,20 @@ Per time step n (all integer; acc is the new field scaled by 2^17):
            Hy = sat(rnd(Hy*2^17 + d*2^16 - kh * op(4*Hy + d)))
   E pass:  c  = (Hy[y][x]-Hy[y][x-1]) - (Hx[y][x]-Hx[y-1][x])
            Ez = sat(rnd(Ez*2^17 + c*2^16 - ke * (op(4*Ez + c) if lossy else sat18(c >> 1))))
-           Ez = 0 at PEC cells;  Ez = sat(Ez + f(n)) at source cells
+           Ez = 0 at PEC cells;  Ez = sat(Ez + f(n)) at source cells, f's amplitude per slot
   op(v)  = sat18(v >> 3)  (the multiplier's 18-bit data operand)
   rnd(v) = v / 2^17 rounded half-to-even, sat = clamp to signed 20 bits.
 Fields outside the grid read as 0 (a PEC box behind the absorber).
+
+Host frames (hostproto.py) are applied between steps with apply(), with the
+same meaning the hardware gives them: two map slots, a source amplitude per
+slot, a phase step (wavelength) and clears.
 """
 import numpy as np
 
+import hostproto as H
 import params as P
+import scenes
 
 LO = -(1 << (P.FIELD_W - 1))
 HI = (1 << (P.FIELD_W - 1)) - 1
@@ -43,30 +49,62 @@ def rnd(v):
 
 
 class Model:
-    def __init__(self):
-        lut = P.material_table()
-        m = np.array(P.material_map(), dtype=np.int64)
-        self.mat = m
-        def col(key, dtype=np.int64):
-            return np.array([e[key] for e in lut], dtype=dtype)[m]
-        self.kh, self.ke = col("kh"), col("ke")
-        self.lossy, self.pec, self.src = col("lossy", bool), col("pec", bool), col("src", bool)
-        self.cls = col("cls")
+    def __init__(self, scene=0):
+        self.lut = P.material_table()
+        self.maps = [np.array(scenes.material_map(i), dtype=np.int64) for i in range(len(scenes.SCENES))]
+        self.amps = [s.SRC_AMP for s in scenes.SCENES]
+        self.inc = P.PHASE_INC
+        self.scene = scene
         self.sine = P.sine_table()
         self.ramp = P.ramp_table()
+        self.clear()
+
+    def clear(self):
         self.ez = np.zeros((P.N, P.N), dtype=np.int64)
         self.hx = np.zeros_like(self.ez)
         self.hy = np.zeros_like(self.ez)
         self.n = 0
+        self.phase = 0
+
+    def _materials(self):
+        """Per-cell coefficient arrays for the running slot's map."""
+        m = self.maps[self.scene]
+        def col(key, dtype=np.int64):
+            return np.array([e[key] for e in self.lut], dtype=dtype)[m]
+        self.mat = m
+        self.kh, self.ke = col("kh"), col("ke")
+        self.lossy, self.pec, self.src = col("lossy", bool), col("pec", bool), col("src", bool)
+        self.cls = col("cls")
+
+    def apply(self, frame):
+        """One host frame, applied between time steps (as the hardware sees it)."""
+        op, addr, data = H.decode(frame)
+        if op == H.OP_MAP:
+            slot, w = addr >> 10, addr & 0x3FF
+            if slot < len(self.maps):
+                row = self.maps[slot].reshape(-1)
+                for l in range(P.LANES):
+                    row[w * P.LANES + l] = (data >> (4 * l)) & 0xF
+        elif op == H.OP_REG:
+            if addr == H.REG_SCENE and (data & 0xFF) < len(self.maps):
+                self.scene = data & 0xFF
+                if data & 0x100:
+                    self.clear()
+            elif addr == H.REG_CLEAR:
+                self.clear()
+            elif addr == H.REG_PHASE_INC:
+                self.inc = data & 0xFFFFFFFF
+            elif H.REG_AMP <= addr < H.REG_AMP + len(self.amps):
+                self.amps[addr - H.REG_AMP] = data & 0xFFFFF
 
     def f(self, n):
-        phase = (n * P.PHASE_INC) & 0xFFFFFFFF
-        s = self.sine[phase >> (32 - P.SINE_BITS)]
+        s = self.sine[self.phase >> (32 - P.SINE_BITS)]
         env = self.ramp[min(n, P.RAMP_LEN - 1)]
         t1 = (s * env + (1 << 15)) >> 16
-        return (t1 * P.SRC_AMP + (1 << 15)) >> 16
+        return (t1 * self.amps[self.scene] + (1 << 15)) >> 16
 
     def step(self):
+        self._materials()
         ez, hx, hy = self.ez, self.hx, self.hy
         ez_up = np.zeros_like(ez); ez_up[:-1, :] = ez[1:, :]
         ez_rt = np.zeros_like(ez); ez_rt[:, :-1] = ez[:, 1:]
@@ -83,9 +121,11 @@ class Model:
         ez = np.where(self.src, sat(ez + self.f(self.n)), ez)
         self.ez, self.hx, self.hy = ez, hx, hy
         self.n += 1
+        self.phase = (self.phase + self.inc) & 0xFFFFFFFF
 
     def display_bytes(self, shift):
         """8-bit display value + 2-bit class, as the RTL writes the display buffer."""
+        self._materials()
         v = np.clip((self.ez + (1 << (shift - 1))) >> shift, -128, 127) & 0xFF
         return v | (self.cls << 8)
 
@@ -98,6 +138,8 @@ def render(disp10, scale=2):
     rgb = cmap[v].copy()
     rgb[cls == P.CLASS_PEC] = (176, 176, 176)
     rgb[cls == P.CLASS_ABSORBER] >>= 1
+    glass = cls == P.CLASS_GLASS
+    rgb[glass] = np.maximum(rgb[glass], np.array(P.GLASS_FLOOR, dtype=np.uint8))
     return np.kron(rgb, np.ones((scale, scale, 1), dtype=np.uint8))
 
 
@@ -107,10 +149,11 @@ if __name__ == "__main__":
 
     steps = int(sys.argv[1]) if len(sys.argv) > 1 else 600
     out = sys.argv[2] if len(sys.argv) > 2 else "model.png"
-    m = Model()
+    scene = int(sys.argv[3]) if len(sys.argv) > 3 else 0
+    m = Model(scene)
     for _ in range(steps):
         m.step()
     print(f"steps={steps} |Ez|max={np.abs(m.ez).max()} |Hx|max={np.abs(m.hx).max()} "
-          f"|Hy|max={np.abs(m.hy).max()} src_f_max={max(abs(m.f(k)) for k in range(400))}")
+          f"|Hy|max={np.abs(m.hy).max()}")
     Image.fromarray(render(m.display_bytes(P.DISP_SHIFT[0]))).save(out)
     print("wrote", out)

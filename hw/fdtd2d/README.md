@@ -1,9 +1,17 @@
-# fdtd2d: 2D FDTD double slit on the DE10-Nano, live over HDMI
+# fdtd2d: 2D FDTD wave simulator on the DE10-Nano, live over HDMI
 
 256×256 TMz FDTD grid (Ez, Hx, Hy) held entirely in M10K, updated 64 cells
-per clock with the H and E updates fused into one pass (about 71,100 time steps/s), shown at 1280×720 with Ez as colour. The first scene is a double
-slit: a continuous plane wave (λ = 16 cells) hits a PEC wall with two slits.
-A graded absorbing layer sits at the grid edges.
+per clock with the H and E updates fused into one pass (about 71,100 time steps/s), shown at 1280×720 with Ez as colour. A graded absorbing layer sits at the grid
+edges. KEY1 switches between two scenes:
+
+0. **Double slit**: a continuous plane wave (λ = 16 cells) hits a PEC wall with two slits.
+1. **Grating**: the same plane wave hits a PEC wall with 8 slits (8 cells open
+   in every 24). Besides the straight-through zeroth order, the ±1 orders leave
+   at asin(16/24) ≈ 42° and fan apart across the grid; ±2 are evanescent. More
+   slits don't fit: at λ = 16 these 8 already span 176 of the 208 rows inside
+   the absorber, and a shorter wavelength has too few cells per wave. Glass
+   cores (ID 3, teal tint) are still supported; `scripts/scenes/two_fibers.py`
+   holds the old two-fiber layout (not built in; upload it from `make serve`).
 
 Architecture diagram: [docs/architecture.html](docs/architecture.html)
 
@@ -12,6 +20,7 @@ Architecture diagram: [docs/architecture.html](docs/architecture.html)
 | Input | Function |
 |---|---|
 | KEY0 | restart (clear all fields) |
+| KEY1 | next scene (also restarts) |
 | SW1:0 | steps per video frame: 1, 4, 32, or unlimited (~71,100 steps/s) |
 | SW2 | pause |
 | SW3 | display gain ×4 (makes the weak diffracted waves easier to see) |
@@ -20,29 +29,107 @@ Architecture diagram: [docs/architecture.html](docs/architecture.html)
 | LED2 | monitor connected (hot-plug detect) |
 | LED3 | pixel PLL locked |
 
+The host can take over SW3:0, upload scenes and change the source while the
+simulation runs; see [Live control](#live-control-over-jtag).
+
 ## Build and run
 
-From the repo root, run `nix develop`, then from this directory:
+From the repo root, run `nix develop` (or let direnv load it: `direnv allow` once in the repo root, then it loads on every `cd`), then from this directory:
 
 ```
-make test      # Verilator run, bit-exact compare against scripts/model.py (STEPS=600)
-make build     # Quartus compile
+make test      # Verilator run, bit-exact compare against scripts/model.py (STEPS=600, SCENE=0|1)
+make test-live # same, with scene uploads/swaps/parameter changes sent mid-run through the JTAG receiver
+make build     # Quartus compile (skips the fitter if only ROM contents changed, see below)
+make fit       # Quartus compile with the full fitter, always
 make program   # load over JTAG (volatile)
 make status    # read the on-chip status probe over JTAG
 make turbo TURBO=1   # unlimited steps via a JTAG bit (TURBO=0 hands control back to SW1:0)
+make serve     # web UI on http://localhost:8000 for live scene/parameter changes (SERVE_ARGS=--dry-run without a board)
 ```
+
+### Layout-only rebuilds skip the fitter
+
+The scene layout (`gen/mat_map`), source waveform, ramp and colormap are ROM
+contents. Quartus reads them from `gen/*.mif` (`ram_init_file`); Verilator reads
+`gen/*.hex`. The dev shell puts a wrapper in front of `quartus_sh` (see
+`flake.nix`). If nothing but `.mif` files changed since the last full compile, it
+skips synthesis and the fitter and runs `quartus_cdb --update_mif` + `quartus_asm`
+on the existing fit. That takes under a minute instead of about 7.5 minutes. Placement
+and timing are unchanged, so the previous timing results still apply. The
+wrapper prints a warning naming the changed files. Run `make fit` to rerun the
+fitter anyway.
+
+Changes that touch logic still take the full flow automatically. That includes the
+material constants (`mat_lut`), the source amplitude (`src_amp`) and the number of
+scenes, which all live in `gen/fdtd_pkg.sv`, plus any RTL, `.qsf` or `.sdc` edit.
+The wrapper only sees command-line builds. If the `.sof` was rebuilt some other
+way, such as from the Quartus GUI, the next `make build` notices and does a full fit.
 
 ## Layout
 
-- `scripts/params.py`: every constant (grid, fixed point, materials, geometry, source)
-- `scripts/gen_tables.py`: writes `gen/*.hex` ROM images and `gen/fdtd_pkg.sv`
+- `scripts/params.py`: shared constants (grid, fixed point, materials, absorber, source waveform)
+- `scripts/scenes/`: one module per scene layout (`double_slit.py`, `grating.py`, `lens.py`, `two_fibers.py`)
+- `scripts/gen_tables.py`: writes the ROM images (`gen/*.hex` for Verilator, `gen/*.mif` for Quartus) and `gen/fdtd_pkg.sv`
 - `scripts/model.py`: bit-exact NumPy model of the hardware arithmetic
 - `rtl/fdtd_core.sv`: controller, H/E streaming passes, source generator
 - `rtl/video.sv`: 720p timing, display buffer read, colormap
 - `rtl/adv7513_init.sv`: HDMI transmitter setup and status polling over I²C
 - `rtl/fdtd2d_top.sv`: board top (PLL, controls, LEDs, JTAG status probe)
+- `rtl/host_if.sv`: host link (Virtual JTAG frame receiver, register file, map writes)
+- `scripts/hostproto.py`: host-link frame encoder, shared by the Verilator test and the web UI
+- `../../tools/fdtd2d-server/`: the web UI (`server.py`, `web/`, `host_jtag.tcl`)
+- `scripts/build_id.py`: bitstream fingerprint (gen/build_id.mif), used by the server to decide whether to reload the .sof
+- `scripts/live_scenario.py`: the mid-run host-link test played by `make test-live`
 - `sim/`: Verilator testbench (fields plus a captured video frame) and the I²C testbench
 
-To change the scene, edit `material_map()` in `scripts/params.py`. Each cell is
-a 4-bit ID: 0 vacuum, 1 PEC, 2 source, 3 glass, 4–15 absorber levels. Then run
-`make test build program`.
+Each scene is a module in `scripts/scenes/` with a `NAME`, a default source
+amplitude (`SRC_AMP`), integer layout knobs (`PARAMS`) and a `build(**params)`
+that returns the map. `SCENES` in `scripts/scenes/__init__.py` lists the
+built-in ones, baked into the bitstream in KEY1 order; `ALL` adds the scenes
+that are only uploaded at run time (`lens`, `two_fibers`). All slot maps sit
+back to back in one M10K RAM. Each cell is a 4-bit ID: 0 vacuum, 1 PEC, 2
+source, 3 glass, 4–15 absorber levels. To add a built-in scene, write a
+module, append it to `SCENES`, then run `make test build program`; to add an
+upload-only one, append it to `ALL` and restart the server.
+
+## Live control over JTAG
+
+The material map is a RAM with a write port: 2 slots × 1024 words × 64 cells
+(the same 52 M10K blocks the ROM took). A Virtual JTAG node
+(`rtl/host_if.sv`) receives 272-bit frames over the USB-Blaster: map words,
+and registers for the running slot, per-slot source amplitude, source phase
+step (wavelength), restart and a SW3:0 override. Scene, amplitude and phase
+changes take effect between two time steps, so the server writes a new layout
+into the idle slot and then swaps: the fields carry on into the new geometry
+with no tearing. Writing the running slot in place ("Edit running slot") is
+also allowed; that one step may see a mix of old and new words.
+
+`make serve` starts the web UI in [`tools/fdtd2d-server`](../../tools/fdtd2d-server): pick any scene, move its knobs (the
+preview updates as you go), then *Swap in live*, *Swap in + restart* or *Edit
+running slot*. Only words that differ from what the slot already holds are
+sent. The Source and Run panels change the wavelength, amplitude, steps per
+frame, pause and gain immediately. The server keeps one `quartus_stp` child
+open and locks the cable only per command, so `make status` still works
+alongside it.
+
+The server also looks after the board connection. It waits for the
+USB-Blaster, and if the FPGA is not running `output_files/fdtd2d.sof` it
+loads the file (about 4 s) before connecting. That covers a power cycle (no
+host-link node) and a stale or different bitstream. To tell the two builds
+apart, `scripts/build_id.py` hashes every bitstream input into a 32-bit build
+ID. The ID sits in a one-word ROM (`gen/build_id.mif`, so a scene-only
+rebuild still skips the fitter), is reported in the JTAG status word, and
+`make build` copies it to `output_files/fdtd2d.build_id`. A `make build` that
+finishes while the server runs is loaded too. If a disconnected board comes
+back, the server picks it up again. The page shows the connection state, with
+a *Load bitstream* button when the server won't load the file on its own:
+under `SERVE_ARGS=--no-program`, or when the board still doesn't match after
+one load.
+
+The material coefficients (`mat_lut`) are still logic, not memory: you can
+place PEC, glass, sources and absorber anywhere, but changing what glass *is*
+needs a rebuild. Frame and register formats: `rtl/host_if.sv` and
+`scripts/hostproto.py`. `make test-live` plays `scripts/live_scenario.py`
+(clear, full upload + live swap, amplitude, wavelength, partial in-place edit,
+upload to the idle slot, swap) through the real JTAG shift register in
+Verilator and checks the fields bit for bit against the model.

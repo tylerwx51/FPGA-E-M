@@ -2,7 +2,8 @@
 //
 // Reads the 256x256 display buffer and draws it 2x (512x512) in the centre of
 // the screen. The buffer holds LANES cells per word; each cell is
-// {class[1:0], value[7:0]} and the value indexes a 256-entry colormap ROM. PEC cells draw grey and absorber cells are dimmed.
+// {class[1:0], value[7:0]} and the value indexes a 256-entry colormap ROM. PEC cells draw grey, absorber
+// cells are dimmed and glass cells get a teal floor.
 module video
     import fdtd_pkg::*;
 (
@@ -83,7 +84,7 @@ module video
 
     // stages 5-6: colormap ROM
     logic [23:0] cmap_q;
-    rom #(.W(24), .AW(8), .INIT("gen/cmap.hex")) u_cmap (
+    rom #(.W(24), .AW(8), .INIT("gen/cmap")) u_cmap (
         .clk(clk), .addr(pix4[7:0]), .q(cmap_q));
 
     logic [1:0] cls5, cls6;
@@ -91,6 +92,13 @@ module video
         cls5 <= pix4[9:8];
         cls6 <= cls5;
     end
+
+    // Glass (fiber core) cells: each channel at least GLASS_FLOOR, so the
+    // core shows as a dim teal band without hiding the field on it
+    wire [23:0] glass_rgb = {
+        (cmap_q[23:16] > GLASS_FLOOR[23:16]) ? cmap_q[23:16] : GLASS_FLOOR[23:16],
+        (cmap_q[15:8]  > GLASS_FLOOR[15:8])  ? cmap_q[15:8]  : GLASS_FLOOR[15:8],
+        (cmap_q[7:0]   > GLASS_FLOOR[7:0])   ? cmap_q[7:0]   : GLASS_FLOOR[7:0]};
 
     // stage 7: final colour
     always_ff @(posedge clk) begin
@@ -102,6 +110,7 @@ module video
         else if (d_grid[D])
             rgb <= (cls6 == CLASS_PEC)      ? PEC_C :
                    (cls6 == CLASS_ABSORBER) ? {1'b0, cmap_q[23:17], 1'b0, cmap_q[15:9], 1'b0, cmap_q[7:1]} :
+                   (cls6 == CLASS_GLASS)    ? glass_rgb :
                                               cmap_q;
         else if (d_border[D])
             rgb <= FRAME;
