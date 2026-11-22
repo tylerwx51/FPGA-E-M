@@ -1,14 +1,18 @@
 """Two fibers.
 
-Two straight, parallel n = 1.5 fiber cores run the width of the grid (absorber
-to absorber). The source is a short vertical bar buried inside the upper
-core, with src_inset rows of glass between it and each core edge, so it is
-surrounded by fiber on all sides rather than cutting across the core and
-touching the vacuum (source cells themselves are vacuum + source flag, so a
-full-width bar would also cut the core with a vacuum slice). The lower fiber
-is far enough away that only ~2% of the guided light leaks across to it (with
-a 6-cell gap ~90% crosses over, and with 8 about 20%). Cores draw with a teal
-tint.
+Two straight, parallel n = 1.5 fiber cores run the full width of the grid,
+through the absorber to the grid edges. The glass itself is lossless, but the
+guided mode's evanescent tail runs through the lossy cladding cells there, so
+the light is damped on its way to the edge and back. What returns is weaker
+than the reflection off a core that ends abruptly at the absorber's inner face
+(standing-wave ratio along the core ~1.3 against ~1.6). The source is a short
+vertical bar buried inside the upper core, with src_inset rows of glass
+between it and each core edge, so it is surrounded by fiber on all sides
+rather than cutting across the core and touching the vacuum (source cells
+themselves are vacuum + source flag, so a full-width bar would also cut the
+core with a vacuum slice). The lower fiber is far enough away that only ~2% of
+the guided light leaks across to it (with a 6-cell gap ~90% crosses over, and
+with 8 about 20%). Cores draw with a teal tint.
 """
 import params as P
 from ._util import resolve
@@ -32,7 +36,7 @@ def build(**kw):
     m = P.absorber_box()
     for y0 in (a_y, b_y):
         for y in range(max(0, y0), min(P.N, y0 + w)):
-            for x in range(P.ABS_CELLS, P.N - P.ABS_CELLS):
+            for x in range(P.N):
                 m[y][x] = P.ID_GLASS
     # Source bar centred in the upper core, inset from both edges (at least 1 cell).
     h = max(1, w - 2 * p["src_inset"])
