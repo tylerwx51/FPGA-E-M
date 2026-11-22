@@ -1,12 +1,14 @@
 """Two fibers.
 
 Two straight, parallel n = 1.5 fiber cores run the width of the grid (absorber
-to absorber). The source sits inside the upper one and fills its core
-cross-section, like a laser diode butted onto a fiber: ~14% of its power
-escapes into free space, half what a single-cell point source loses (~28%),
-because it matches the guided mode's shape. The lower fiber is far enough
-away that only ~2% of the guided light leaks across to it (with a 6-cell gap
-~90% crosses over, and with 8 about 20%). Cores draw with a teal tint.
+to absorber). The source is a short vertical bar buried inside the upper
+core, with src_inset rows of glass between it and each core edge, so it is
+surrounded by fiber on all sides rather than cutting across the core and
+touching the vacuum (source cells themselves are vacuum + source flag, so a
+full-width bar would also cut the core with a vacuum slice). The lower fiber
+is far enough away that only ~2% of the guided light leaks across to it (with
+a 6-cell gap ~90% crosses over, and with 8 about 20%). Cores draw with a teal
+tint.
 """
 import params as P
 from ._util import resolve
@@ -17,7 +19,8 @@ SRC_AMP = 24576
 PARAMS = {
     "fiber_w": (6, 1, 40, "core width in cells (6 is single mode at n = 1.5)"),
     "gap":     (12, 0, 120, "vacuum between the two cores"),
-    "src_x":   (P.ABS_CELLS + 16, 25, 200, "source column, across the upper core"),
+    "src_x":   (P.ABS_CELLS + 16, 25, 200, "source column, inside the upper core"),
+    "src_inset": (1, 0, 19, "glass rows between the source bar and each core edge"),
 }
 
 
@@ -31,6 +34,9 @@ def build(**kw):
         for y in range(max(0, y0), min(P.N, y0 + w)):
             for x in range(P.ABS_CELLS, P.N - P.ABS_CELLS):
                 m[y][x] = P.ID_GLASS
-    for y in range(max(0, a_y), min(P.N, a_y + w)):
+    # Source bar centred in the upper core, inset from both edges (at least 1 cell).
+    h = max(1, w - 2 * p["src_inset"])
+    s_y = a_y + (w - h) // 2
+    for y in range(max(0, s_y), min(P.N, s_y + h)):
         m[y][p["src_x"]] = P.ID_SOURCE
     return m
