@@ -41,6 +41,9 @@ module sim_top (
     logic                         clr_owed, map_we;
     logic [fdtd_pkg::SCENE_W+9:0] map_waddr;
     logic [fdtd_pkg::LANES*4-1:0] map_wd;
+    logic                         mat_we, mat_bank, mat_flip;
+    logic [4:0]                   mat_waddr;
+    logic [fdtd_pkg::MAT_W-1:0]   mat_wd;
     logic [4:0]                   ctrl;
     logic                         snap_hold, snap_copying;
     logic [9:0]                   snap_raddr;
@@ -59,12 +62,14 @@ module sim_top (
         .frame_valid(hf_valid), .frame(hf_frame),
         .next_scene(1'b0), .core_idle(idle && !snap_hold),
         .scene, .amp, .phase_inc, .clr_owed,
-        .map_we, .map_waddr, .map_wd, .ctrl);
+        .map_we, .map_waddr, .map_wd,
+        .mat_we, .mat_waddr, .mat_wd, .mat_bank, .mat_flip, .ctrl);
 
     fdtd_core u_core (
         .clk, .rst,
         .clear_req(clr_owed && !snap_hold), .step_req(run && !snap_hold), .disp_bright,
         .scene, .amp, .phase_inc, .map_we, .map_waddr, .map_wd,
+        .mat_we, .mat_waddr, .mat_wd, .mat_bank,
         .step_ack, .idle, .step_count,
         .disp_we, .disp_addr(disp_waddr), .disp_data(disp_wd));
 
@@ -75,7 +80,7 @@ module sim_top (
 
     always_ff @(posedge clk)
         if (rst)         map_writes <= '0;
-        else if (map_we) map_writes <= map_writes + 8'd1;
+        else if (map_we || mat_flip) map_writes <= map_writes + 8'd1;   // a table swap changes classes too
 
     snap u_snap (
         .clk, .rst,

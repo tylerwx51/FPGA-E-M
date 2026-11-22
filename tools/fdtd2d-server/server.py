@@ -360,6 +360,7 @@ class Board:
         self.slot_words = [None] * N_SLOTS      # what each map slot holds, if known
         self.slot_label = ["?"] * N_SLOTS
         self.expect = None                      # expected link frame counter
+        self.mat = None                         # material table on the board, if known
         self.wavelength = P.WAVELENGTH
         self.last = None                        # (time, step_count) for steps/s
         self.rate = 0.0
@@ -434,6 +435,7 @@ class Board:
             self.last = None
             self.tried = None                   # a later power cycle may load it again
             self._status()
+            self._sync_mat()
             self._set("connected", f"{self.cable}, build {st['build_id']:08x}")
             return
         self.link.disconnect()
@@ -511,6 +513,7 @@ class Board:
                 self.slot_label[s] = scenes.SCENES[s].NAME + " (built in)" if fresh else "?"
             if fresh:
                 self.wavelength = P.WAVELENGTH
+            self.mat = None                     # the bitstream's reset table may be older
             self.expect = st["frames"]
         now = time.time()
         if self.last and now - self.last[0] > 0.2:
@@ -519,6 +522,20 @@ class Board:
         elif not self.last:
             self.last = (now, st["step_count"])
         return st
+
+    def _mat_frames(self):
+        """Frames that bring the board's material table up to params.py, or []."""
+        want = [P.pack_mat(e) for e in P.material_table()]
+        if self.mat == want:
+            return []
+        self.mat = want
+        return H.mat_frames(P.material_table())
+
+    def _sync_mat(self):
+        """Load params.py's material table: a change there needs a server restart, no rebuild."""
+        frames = self._mat_frames()
+        if frames:
+            self._send(frames)
 
     def _send(self, frames):
         self.link.send(frames)
@@ -565,6 +582,7 @@ class Board:
             target = cur if mode == "edit" else (cur + 1) % N_SLOTS
             frames = H.map_frames(target, words, old=self.slot_words[target])
             n_map = len(frames)
+            frames += self._mat_frames()
             frames.append(H.amp(target, amp))
             if mode != "edit":
                 frames.append(H.scene(target, clear=(mode == "restart")))

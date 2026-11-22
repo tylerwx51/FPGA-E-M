@@ -10,7 +10,7 @@ edges. KEY1 switches between two scenes:
    at asin(16/24) ≈ 42° and fan apart across the grid; ±2 are evanescent. More
    slits don't fit: at λ = 16 these 8 already span 176 of the 208 rows inside
    the absorber, and a shorter wavelength has too few cells per wave. Glass
-   cores (ID 3, teal tint) are still supported; `scripts/scenes/two_fibers.py`
+   (IDs 3–6, teal tint) is still supported; `scripts/scenes/two_fibers.py`
    holds the old two-fiber layout (not built in; upload it from `make serve`).
 
 Architecture diagram: [docs/architecture.html](docs/architecture.html)
@@ -61,8 +61,10 @@ wrapper prints a warning naming the changed files. Run `make fit` to rerun the
 fitter anyway.
 
 Changes that touch logic still take the full flow automatically. That includes the
-material constants (`mat_lut`), the source amplitude (`src_amp`) and the number of
-scenes, which all live in `gen/fdtd_pkg.sv`, plus any RTL, `.qsf` or `.sdc` edit.
+source amplitude (`src_amp`) and the number of scenes, which live in
+`gen/fdtd_pkg.sv`, plus any RTL, `.qsf` or `.sdc` edit. The material table
+(`params.material_table()`) is a ROM (`gen/mat_lut.mif`) loaded at reset, so it
+takes the no-fitter path too.
 The wrapper only sees command-line builds. If the `.sof` was rebuilt some other
 way, such as from the Quartus GUI, the next `make build` notices and does a full fit.
 
@@ -90,7 +92,12 @@ that returns the map. `SCENES` in `scripts/scenes/__init__.py` lists the
 built-in ones, baked into the bitstream in KEY1 order; `ALL` adds the scenes
 that are only uploaded at run time (`lens`, `two_fibers`). All slot maps sit
 back to back in one M10K RAM. Each cell is a 4-bit ID: 0 vacuum, 1 PEC, 2
-source, 3 glass, 4–15 absorber levels. To add a built-in scene, write a
+source, 3–6 glass filling ¼, ½, ¾ and all of the cell, 7–15 absorber levels.
+The partial glass levels anti-alias curved surfaces: `params.glass_id(f)` maps
+the fraction of a cell inside the glass to the nearest level, with
+eps = 1 + f·(eps_glass − 1). That plain area average is the right one because
+Ez runs parallel to every surface. `scenes/lens.py` uses it (`smooth = 0` gives
+the old staircase). To add a built-in scene, write a
 module, append it to `SCENES`, then run `make test build program`; to add an
 upload-only one, append it to `ALL` and restart the server.
 
@@ -128,13 +135,18 @@ a *Load bitstream* button when the server won't load the file on its own:
 under `SERVE_ARGS=--no-program`, or when the board still doesn't match after
 one load.
 
-The material coefficients (`mat_lut`) are still logic, not memory: you can
-place PEC, glass, sources and absorber anywhere, but changing what glass *is*
-needs a rebuild. Frame and register formats: `rtl/host_if.sv` and
+What each material ID *means* (its coefficients, flags and display class) is
+data too. Every lane keeps its own copy of the 16-entry table in MLABs, in two
+banks: the host writes all 16 entries into the back bank and commits, and the
+banks swap between two time steps (`hostproto.mat_frames`). At reset a loader
+copies `gen/mat_lut` into both banks. The server sends `params.material_table()`
+when it connects and with each scene upload whenever it differs from what the
+board holds. So after editing a material in `params.py`, restart the server
+instead of rebuilding. Frame and register formats: `rtl/host_if.sv` and
 `scripts/hostproto.py`. `make test-live` plays `scripts/live_scenario.py`
 (clear, full upload + live swap, amplitude, wavelength, partial in-place edit,
-upload to the idle slot, swap) through the real JTAG shift register in
-Verilator and checks the fields bit for bit against the model.
+upload to the idle slot, swap, material table swaps) through the real JTAG
+shift register in Verilator and checks the fields bit for bit against the model.
 
 ## Live view
 

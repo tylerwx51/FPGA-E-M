@@ -52,3 +52,24 @@ module ram_tdp #(
         q_b <= rb;
     end
 endmodule
+
+// Small table with one write port and an asynchronous read, meant for MLABs
+// (32 x W fits one MLAB per 20 bits of width). fdtd_core keeps one copy per
+// lane and lookup so every lane reads its own material entry each cycle.
+/* verilator lint_off DECLFILENAME */
+module lut_ram #(
+    parameter int W  = 8,
+    parameter int AW = 5
+) (
+    input  logic          clk,
+    input  logic          we,
+    input  logic [AW-1:0] waddr,
+    input  logic [W-1:0]  wd,
+    input  logic [AW-1:0] raddr,
+    output logic [W-1:0]  q
+);
+    (* ramstyle = "MLAB, no_rw_check" *) logic [W-1:0] mem [0:(1<<AW)-1];
+    always_ff @(posedge clk)
+        if (we) mem[waddr] <= wd;
+    assign q = mem[raddr];
+endmodule

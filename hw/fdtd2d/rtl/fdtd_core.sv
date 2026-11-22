@@ -19,6 +19,11 @@
 // With S = 0.5 every update needs at most one multiply per component
 // (see scripts/params.py): 2 per lane in H, 1 in E, all signed 18 x 18.
 // The arithmetic matches scripts/model.py bit for bit.
+//
+// The material table (cell ID -> coefficients and flags) is data: every lane
+// has its own copy for the H lookup (kh) and the E lookup (ke and the flags),
+// 32 entries each (two banks of 16, see rtl/host_if.sv), all written together
+// through one port.
 module fdtd_core
     import fdtd_pkg::*;
 (
@@ -34,6 +39,11 @@ module fdtd_core
     input  logic                  map_we,
     input  logic [SCENE_W+$clog2(WORDS)-1:0] map_waddr,
     input  logic [LANES*4-1:0]    map_wd,
+    // material table write port and front bank (bank changes only while idle)
+    input  logic                  mat_we,
+    input  logic [4:0]            mat_waddr,
+    input  logic [MAT_W-1:0]      mat_wd,
+    input  logic                  mat_bank,
     output logic                  step_ack,     // 1-cycle pulse when a step is accepted
     output logic                  idle,
     output logic [31:0]           step_count,
@@ -179,6 +189,17 @@ module fdtd_core
         .clk(clk), .we(map_we), .waddr(map_waddr), .wd(map_wd),
         .raddr({scene, w}), .q(mat_q));
 
+    // Material table write port, registered once before it fans out to the
+    // 2 x LANES copies. Entry packing: {cls[1:0], src, pec, lossy, kh, ke}.
+    logic             mt_we;
+    logic [4:0]       mt_wa;
+    logic [MAT_W-1:0] mt_wd;
+    always_ff @(posedge clk) begin
+        mt_we <= mat_we;
+        mt_wa <= mat_waddr;
+        mt_wd <= mat_wd;
+    end
+
     // ------------------------------------------------------------------
     // Pipeline metadata (index = cycles since issue)
     // ------------------------------------------------------------------
@@ -280,17 +301,23 @@ module fdtd_core
     //   Hx' = (Hx*2^17 - d*2^16 - kh*op(4Hx - d)) / 2^17
     //   Hy' = (Hy*2^17 + d*2^16 - kh*op(4Hy + d)) / 2^17
     // The coefficient is looked up from the stage-3 material ID (cm[3]) right
-    // into the DSP input register: the LUT logic on that path also gives the
+    // into the DSP input register: the table read on that path also gives the
     // hold margin against the extra clock skew into the DSP columns.
     coef_t h4_k  [LANES];
     op_t   h4_a  [LANES], h4_b [LANES];
     acc_t  h4_ba [LANES], h4_bb [LANES];
-    logic [40:0] h3_lut [LANES];
-    always_comb
-        for (int l = 0; l < LANES; l++) h3_lut[l] = mat_lut(cm[3][l]);
+    logic [K_W-1:0] h3_kh [LANES];
+    genvar gk;
+    generate
+        for (gk = 0; gk < LANES; gk = gk + 1) begin : g_kh
+            lut_ram #(.W(K_W)) u_kh (
+                .clk, .we(mt_we), .waddr(mt_wa), .wd(mt_wd[35:18]),
+                .raddr({mat_bank, cm[3][gk]}), .q(h3_kh[gk]));
+        end
+    endgenerate
     always_ff @(posedge clk)
         for (int l = 0; l < LANES; l++) begin
-            h4_k[l]  <= coef_t'(h3_lut[l][35:18]);
+            h4_k[l]  <= coef_t'(h3_kh[l]);
             h4_a[l]  <= sat_op(((wide_t'(h3_hx[l]) <<< 2) - wide_t'(h3_d1[l])) >>> 3);
             h4_b[l]  <= sat_op(((wide_t'(h3_hy[l]) <<< 2) + wide_t'(h3_d2[l])) >>> 3);
             h4_ba[l] <= (acc_t'(h3_hx[l]) <<< 17) - (acc_t'(h3_d1[l]) <<< 16);
@@ -364,15 +391,21 @@ module fdtd_core
     diff_t       e9_c  [LANES];
     field_t      e9_ez [LANES];
     logic [3:0]  e9_id [LANES];
-    logic [40:0] e9_m  [LANES];     // {cls, src, pec, lossy, kh, ke}, looked up from e9_id
+    logic [22:0] e9_m  [LANES];     // {cls, src, pec, lossy, ke}, looked up from e9_id
     always_ff @(posedge clk)
         for (int l = 0; l < LANES; l++) begin
             e9_c[l]  <= n_curl[l];
             e9_ez[l] <= cz[LH][l];
             e9_id[l] <= cm[LH][l];
         end
-    always_comb
-        for (int l = 0; l < LANES; l++) e9_m[l] = mat_lut(e9_id[l]);
+    genvar ge;
+    generate
+        for (ge = 0; ge < LANES; ge = ge + 1) begin : g_ke
+            lut_ram #(.W(23)) u_ke (
+                .clk, .we(mt_we), .waddr(mt_wa), .wd({mt_wd[40:36], mt_wd[17:0]}),
+                .raddr({mat_bank, e9_id[ge]}), .q(e9_m[ge]));
+        end
+    endgenerate
 
     //   Ez' = (Ez*2^17 + c*2^16 - ke*(lossy ? op(4Ez + c) : sat18(c >> 1))) / 2^17
     coef_t      e10_k [LANES];
@@ -382,10 +415,10 @@ module fdtd_core
     always_ff @(posedge clk)
         for (int l = 0; l < LANES; l++) begin
             e10_k[l] <= coef_t'(e9_m[l][17:0]);
-            e10_a[l] <= e9_m[l][36] ? sat_op(((wide_t'(e9_ez[l]) <<< 2) + wide_t'(e9_c[l])) >>> 3)
+            e10_a[l] <= e9_m[l][18] ? sat_op(((wide_t'(e9_ez[l]) <<< 2) + wide_t'(e9_c[l])) >>> 3)
                                     : sat_op(wide_t'(e9_c[l]) >>> 1);
             e10_b[l] <= (acc_t'(e9_ez[l]) <<< 17) + (acc_t'(e9_c[l]) <<< 16);
-            e10_f[l] <= e9_m[l][40:37];
+            e10_f[l] <= e9_m[l][22:19];
         end
 
     prod_t      e11_p [LANES];

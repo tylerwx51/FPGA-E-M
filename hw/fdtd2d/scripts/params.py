@@ -40,17 +40,39 @@ DISP_SHIFT = (8, 6)        # round(Ez / 2^shift) -> 8-bit display value; (SW3=0,
 ID_VACUUM = 0
 ID_PEC = 1
 ID_SOURCE = 2              # vacuum + soft-source flag
-ID_GLASS = 3               # fiber core, eps_r = GLASS_EPS
-ID_ABS0 = 4                # 4..15: 12 graded absorber levels
-ABS_LEVELS = 12
-ABS_CELLS = 24             # absorber thickness in cells (2 cells per level)
+ID_GLASS0 = 3              # 3..6: glass filling 1/4, 1/2, 3/4, all of the cell
+GLASS_LEVELS = 4
+ID_GLASS = ID_GLASS0 + GLASS_LEVELS - 1   # 6: solid glass, eps_r = GLASS_EPS
+ID_ABS0 = ID_GLASS0 + GLASS_LEVELS        # 7..15: 9 graded absorber levels
+ABS_LEVELS = 9
+ABS_CELLS = 24             # absorber thickness in cells (2-3 cells per level)
 ABS_GMAX = 0.25            # max sigma*dt/(2*eps0) at the outer edge
 ABS_ORDER = 3              # polynomial grading
+assert ID_ABS0 + ABS_LEVELS == 16, "material IDs must fill exactly 4 bits"
 
 # Fiber core permittivity: n = 1.5 glass in vacuum (10.7 cells per wavelength in
 # the core). Real fiber has an index step under 1% to its cladding; the bigger
 # step here keeps the guided mode a few cells wide so it fits a 256-cell grid.
 GLASS_EPS = 2.25
+
+# Curved glass edges are anti-aliased: a cell the surface cuts through gets the
+# glass level nearest the fraction of its area that lies inside. Ez is normal to
+# the grid plane, so it runs parallel to every glass surface. For a field
+# parallel to an interface, the right average is plain area-weighted eps, so a
+# cell that is fraction f glass gets eps_r = 1 + f * (GLASS_EPS - 1). Cells at
+# least half full draw with the glass tint, so the outline you see is the
+# 50% contour.
+
+
+def glass_eps(level):
+    """Effective eps_r of glass level 1..GLASS_LEVELS (fill fraction level / GLASS_LEVELS)."""
+    return 1 + (GLASS_EPS - 1) * level / GLASS_LEVELS
+
+
+def glass_id(frac):
+    """Fill fraction in [0, 1] -> ID_VACUUM or the nearest graded glass ID."""
+    lvl = int(min(max(frac, 0.0), 1.0) * GLASS_LEVELS + 0.5)
+    return ID_VACUUM if lvl == 0 else ID_GLASS0 + lvl - 1
 
 # Display classes stored next to the 8-bit field value
 CLASS_FIELD, CLASS_PEC, CLASS_ABSORBER, CLASS_GLASS = 0, 1, 2, 3
@@ -70,6 +92,10 @@ def qk(x):
 def material_table():
     """16 entries of dict(kh, ke, lossy, pec, src, cls).
 
+    This is the table the bitstream loads at reset (gen/mat_lut ROM). The host
+    can replace it at run time over JTAG (hostproto.mat_frames), so changing a
+    coefficient here needs neither a fit nor even a rebuild to try it out.
+
     With S = 0.5 the standard update coefficients collapse to one multiply each:
       matched loss g = sigma*dt/(2 eps0), k = 1 - Ca = 2g/(1+g):
         Hx' = Hx - dEz/2 - k*(Hx - dEz/4)          (Da = 1-k, Db = (1+Da)/4)
@@ -84,12 +110,29 @@ def material_table():
     t[ID_VACUUM] = dict(kh=0, ke=0, lossy=1, pec=0, src=0, cls=CLASS_FIELD)
     t[ID_PEC] = dict(kh=0, ke=0, lossy=1, pec=1, src=0, cls=CLASS_PEC)
     t[ID_SOURCE] = dict(kh=0, ke=0, lossy=1, pec=0, src=1, cls=CLASS_FIELD)
-    t[ID_GLASS] = dict(kh=0, ke=qk((1 - 1 / GLASS_EPS) / 2), lossy=0, pec=0, src=0, cls=CLASS_GLASS)
+    for lvl in range(1, GLASS_LEVELS + 1):
+        cls = CLASS_GLASS if 2 * lvl >= GLASS_LEVELS else CLASS_FIELD
+        t[ID_GLASS0 + lvl - 1] = dict(kh=0, ke=qk((1 - 1 / glass_eps(lvl)) / 2), lossy=0, pec=0, src=0, cls=cls)
     for lvl in range(1, ABS_LEVELS + 1):
         g = ABS_GMAX * (lvl / ABS_LEVELS) ** ABS_ORDER
         k = qk(2 * g / (1 + g))
         t[ID_ABS0 + lvl - 1] = dict(kh=k, ke=k, lossy=1, pec=0, src=0, cls=CLASS_ABSORBER)
     return t
+
+
+MAT_W = 41                 # packed entry: {cls[1:0], src, pec, lossy, kh[17:0], ke[17:0]}
+
+
+def pack_mat(e):
+    """material_table() entry -> MAT_W-bit word (gen/mat_lut ROM, REG_MAT frames)."""
+    return ((e["cls"] << 39) | (e["src"] << 38) | (e["pec"] << 37) | (e["lossy"] << 36)
+            | (e["kh"] << 18) | e["ke"])
+
+
+def unpack_mat(w):
+    """Inverse of pack_mat."""
+    return dict(kh=(w >> 18) & 0x3FFFF, ke=w & 0x3FFFF, lossy=(w >> 36) & 1, pec=(w >> 37) & 1,
+                src=(w >> 38) & 1, cls=(w >> 39) & 3)
 
 
 def absorber_box():
@@ -99,7 +142,7 @@ def absorber_box():
         for x in range(N):
             d = min(x, y, N - 1 - x, N - 1 - y)     # distance to the nearest edge
             if d < ABS_CELLS:
-                lvl = math.ceil((ABS_CELLS - d) / (ABS_CELLS / ABS_LEVELS))
+                lvl = -(-(ABS_CELLS - d) * ABS_LEVELS // ABS_CELLS)   # integer ceil
                 m[y][x] = ID_ABS0 + min(lvl, ABS_LEVELS) - 1
     return m
 

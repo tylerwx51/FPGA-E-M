@@ -12,13 +12,13 @@ import params as P
 FRAME_W = 272
 STATUS_W = 136
 MAGIC = 0xFD2D
-VERSION = 4            # host-link protocol (rtl/host_if.sv host_pkg::VERSION); 4 adds rtl/snap.sv
+VERSION = 5            # host-link protocol (rtl/host_if.sv host_pkg::VERSION); 4 adds rtl/snap.sv, 5 the material table
 SYNC = 0xB5E7          # starts the frames in every scan (rtl/host_if.sv)
 SYNC_W = 16
 PAD_W = 32             # trailing zeros: push the last frame through the hub's TDI delay
 
 OP_NOP, OP_MAP, OP_REG = 0, 1, 2
-REG_SCENE, REG_CLEAR, REG_PHASE_INC, REG_CTRL, REG_AMP = 0, 1, 2, 3, 16
+REG_SCENE, REG_CLEAR, REG_PHASE_INC, REG_CTRL, REG_MAT_COMMIT, REG_AMP, REG_MAT = 0, 1, 2, 3, 4, 16, 32
 
 STEPS_MODES = (1, 4, 32, 0)    # CTRL[2:1] -> steps per video frame (0 = unlimited)
 
@@ -60,6 +60,17 @@ def phase_inc(wavelength):
 def ctrl(override=True, steps=32, pause=False, bright=False):
     mode = STEPS_MODES.index(steps)
     return reg(REG_CTRL, int(override) | (mode << 1) | (int(pause) << 3) | (int(bright) << 4))
+
+
+def mat_frames(table):
+    """Replace the whole material table: 16 entries into the back bank, then commit.
+
+    `table` is params.material_table()-style (16 dicts). The board swaps banks
+    between time steps, so the running scene never sees half a table. Send the
+    full table every time: the back bank holds whatever the table was two
+    commits ago."""
+    assert len(table) == 16
+    return [reg(REG_MAT + i, P.pack_mat(e)) for i, e in enumerate(table)] + [reg(REG_MAT_COMMIT, 1)]
 
 
 def pack_words(m):

@@ -50,7 +50,10 @@ def rnd(v):
 
 class Model:
     def __init__(self, scene=0):
-        self.lut = P.material_table()
+        # Material table: two banks (rtl/host_if.sv), both loaded with the
+        # defaults at reset; MAT writes go to the back bank, MAT_COMMIT swaps.
+        self.banks = [P.material_table(), P.material_table()]
+        self.bank = 0
         self.maps = [np.array(scenes.material_map(i), dtype=np.int64) for i in range(len(scenes.SCENES))]
         self.amps = [s.SRC_AMP for s in scenes.SCENES]
         self.inc = P.PHASE_INC
@@ -69,8 +72,9 @@ class Model:
     def _materials(self):
         """Per-cell coefficient arrays for the running slot's map."""
         m = self.maps[self.scene]
+        lut = self.banks[self.bank]
         def col(key, dtype=np.int64):
-            return np.array([e[key] for e in self.lut], dtype=dtype)[m]
+            return np.array([e[key] for e in lut], dtype=dtype)[m]
         self.mat = m
         self.kh, self.ke = col("kh"), col("ke")
         self.lossy, self.pec, self.src = col("lossy", bool), col("pec", bool), col("src", bool)
@@ -94,8 +98,13 @@ class Model:
                 self.clear()
             elif addr == H.REG_PHASE_INC:
                 self.inc = data & 0xFFFFFFFF
+            elif addr == H.REG_MAT_COMMIT:
+                self.bank ^= 1
             elif H.REG_AMP <= addr < H.REG_AMP + len(self.amps):
                 self.amps[addr - H.REG_AMP] = data & 0xFFFFF
+            elif H.REG_MAT <= addr < H.REG_MAT + 16:
+                back = self.banks[self.bank ^ 1]
+                back[addr - H.REG_MAT] = P.unpack_mat(data & ((1 << P.MAT_W) - 1))
 
     def f(self, n):
         s = self.sine[self.phase >> (32 - P.SINE_BITS)]

@@ -25,7 +25,7 @@
 //   [15:0] 0xF1D5 magic, [23:16] snapshots taken (seq), [24] copy pending or
 //   running, [25] mode of the snapshot in the RAM (0 field, 1 class),
 //   [63:32] step counter when it was taken, [71:64] running slot,
-//   [79:72] map words written so far (low 8 bits), [87:80] version
+//   [79:72] map words written plus material table swaps so far (low 8 bits), [87:80] version
 module snap
     import fdtd_pkg::*;
 #(

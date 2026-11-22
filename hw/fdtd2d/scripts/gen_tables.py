@@ -1,7 +1,7 @@
 """Write the ROM/RAM init files and the SV parameter package from params.py.
 
 Usage: python3 gen_tables.py <out_dir>
-Writes: mat_map.hex, sine.hex, ramp.hex, cmap.hex, fdtd_pkg.sv
+Writes: mat_map.hex, mat_lut.hex, sine.hex, ramp.hex, cmap.hex (and .mif of each), fdtd_pkg.sv
 """
 import os
 import sys
@@ -50,12 +50,8 @@ def main(out):
     write_hex(f"{out}/ramp.hex", P.ramp_table(), 17)
     write_hex(f"{out}/cmap.hex", [(r << 16) | (g << 8) | b for r, g, b in P.colormap()], 24)
 
-    # Material LUT as a function: {cls[1:0], src, pec, lossy, kh[17:0], ke[17:0]} = 41 bits
-    cases = []
-    for i, e in enumerate(P.material_table()):
-        w = (e["cls"] << 39) | (e["src"] << 38) | (e["pec"] << 37) | (e["lossy"] << 36)
-        w |= (e["kh"] << 18) | e["ke"]
-        cases.append(f"      4'd{i:<2}: return 41'h{w:011x};")
+    # Material table loaded at reset (rtl/host_if.sv); the host can rewrite it.
+    write_hex(f"{out}/mat_lut.hex", [P.pack_mat(e) for e in P.material_table()], P.MAT_W)
 
     snap = [f"      8'h{v:02x}: return 6'h{P.snap_code(v):02x};" for v in range(256)]
 
@@ -76,6 +72,7 @@ package fdtd_pkg;
   localparam int RAMP_LEN  = {P.RAMP_LEN};
   localparam logic [31:0] PHASE_INC = 32'd{P.PHASE_INC};
   localparam int N_SCENES  = {len(scenes.SCENES)};
+  localparam int MAT_W     = {P.MAT_W};
   localparam int SCENE_W = {max(1, (len(scenes.SCENES) - 1).bit_length())};
 
   localparam int DISP_SHIFT_LO = {P.DISP_SHIFT[0]};
@@ -89,14 +86,6 @@ package fdtd_pkg;
   function automatic logic [19:0] src_amp(input logic [SCENE_W-1:0] scene);
     case (scene)
 {chr(10).join(amps)}
-      default: return '0;
-    endcase
-  endfunction
-
-  // Material ID -> {{cls[1:0], src, pec, lossy, kh[17:0], ke[17:0]}}
-  function automatic logic [40:0] mat_lut(input logic [3:0] id);
-    case (id)
-{chr(10).join(cases)}
       default: return '0;
     endcase
   endfunction

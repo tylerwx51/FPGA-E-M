@@ -122,6 +122,9 @@ module fdtd2d_top (
     logic                         clr_owed, map_we;
     logic [fdtd_pkg::SCENE_W+9:0] map_waddr;
     logic [fdtd_pkg::LANES*4-1:0] map_wd;
+    logic                         mat_we, mat_bank, mat_flip;
+    logic [4:0]                   mat_waddr;
+    logic [fdtd_pkg::MAT_W-1:0]   mat_wd;
     logic [4:0]                   ctrl;
     logic                         snap_hold;    // rtl/snap.sv: no new step or clear
 
@@ -155,7 +158,8 @@ module fdtd2d_top (
         .frame_valid(hf_valid), .frame(hf_frame),
         .next_scene, .core_idle(core_idle && !snap_hold),
         .scene, .amp, .phase_inc, .clr_owed,
-        .map_we, .map_waddr, .map_wd, .ctrl);
+        .map_we, .map_waddr, .map_wd,
+        .mat_we, .mat_waddr, .mat_wd, .mat_bank, .mat_flip, .ctrl);
 
     // CTRL[0] hands SW3:0 over to the host
     wire [3:0] sw_eff = ctrl[0] ? {ctrl[4], ctrl[3], ctrl[2:1]} : sw_s1;
@@ -186,6 +190,7 @@ module fdtd2d_top (
         .clk(pclk), .rst(prst),
         .clear_req, .step_req, .disp_bright(bright), .scene, .amp, .phase_inc,
         .map_we, .map_waddr, .map_wd,
+        .mat_we, .mat_waddr, .mat_wd, .mat_bank,
         .step_ack, .idle(core_idle), .step_count,
         .disp_we, .disp_addr(disp_waddr), .disp_data(disp_wd));
 
@@ -205,7 +210,7 @@ module fdtd2d_top (
     logic [7:0] map_writes;
     always_ff @(posedge pclk)
         if (prst)        map_writes <= '0;
-        else if (map_we) map_writes <= map_writes + 8'd1;
+        else if (map_we || mat_flip) map_writes <= map_writes + 8'd1;   // a table swap changes classes too
 
     logic       sj_tck, sj_tdi, sj_tdo, sj_cdr, sj_sdr;
     logic [1:0] sj_ir;

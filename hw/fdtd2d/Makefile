@@ -23,7 +23,7 @@ CABLE  ?= DE-SoC [1-10.3]
 PORT   ?= 8000
 
 RTL  := gen/fdtd_pkg.sv rtl/host_if.sv rtl/snap.sv rtl/ram_tdp.sv rtl/rom.sv rtl/fdtd_core.sv rtl/video.sv
-GEN  := gen/fdtd_pkg.sv $(foreach r,mat_map sine ramp cmap,gen/$(r).hex gen/$(r).mif)
+GEN  := gen/fdtd_pkg.sv $(foreach r,mat_map mat_lut sine ramp cmap,gen/$(r).hex gen/$(r).mif)
 BID  := gen/build_id.hex
 
 .PHONY: gen test test-live model sim lint build fit program status turbo serve clean

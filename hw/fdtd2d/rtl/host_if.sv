@@ -20,10 +20,21 @@
 //   2  PHASE_INC  [31:0] source phase step per time step (sets the wavelength)
 //   3  CTRL       [0] host overrides SW3:0, [2:1] steps/frame 1,4,32,unlimited,
 //                 [3] pause, [4] display gain x4
+//   4  MAT_COMMIT any write: swap material table banks
 //   16+s AMP[s]   [19:0] source amplitude used while slot s runs
+//   32+i MAT[i]   [40:0] material i: {cls[1:0], src, pec, lossy, kh[17:0], ke[17:0]}
+//                 (params.pack_mat), written into the back bank
 //
 // SCENE, PHASE_INC and AMP are double buffered: the core picks them up only
 // between time steps, so a swap to a freshly written idle slot is tear free.
+//
+// The material table (what each 4-bit cell ID means) has two banks of 16
+// entries. MAT writes go to the back bank and MAT_COMMIT makes it the front one
+// at the next step boundary, so a whole new table lands between two steps. The
+// host sends all 16 entries then a commit (hostproto.mat_frames), and waits at
+// least one step before starting another table. At reset a loader copies
+// gen/mat_lut (params.material_table) into both banks, before the core's first
+// step: the 1024-cycle reset clear covers the 34 cycles it takes.
 //
 // Capturing the data register (start of every DR shift) loads a 136-bit status
 // word that shifts out first:
@@ -38,9 +49,10 @@ package host_pkg;
     localparam int STATUS_W = 136;
     localparam logic [15:0] SYNC = 16'hB5E7;
     localparam logic [3:0] OP_MAP = 4'd1, OP_REG = 4'd2;
-    localparam int REG_SCENE = 0, REG_CLEAR = 1, REG_PHASE_INC = 2, REG_CTRL = 3, REG_AMP = 16;
+    localparam int REG_SCENE = 0, REG_CLEAR = 1, REG_PHASE_INC = 2, REG_CTRL = 3,
+                   REG_MAT_COMMIT = 4, REG_AMP = 16, REG_MAT = 32;
     localparam logic [15:0] MAGIC   = 16'hFD2D;
-    localparam logic [7:0]  VERSION = 8'd4;     // 4: rtl/snap.sv present
+    localparam logic [7:0]  VERSION = 8'd5;     // 4: rtl/snap.sv present, 5: writable material table
 endpackage
 
 // TCK-domain shift register and the handoff of whole frames to clk.
@@ -123,7 +135,7 @@ module jtag_frame_rx
     end
 endmodule
 
-// clk-domain frame decoder: map writes, registers, scene changes and clears.
+// clk-domain frame decoder: map writes, registers, material table, scene changes and clears.
 module host_regs
     import fdtd_pkg::*, host_pkg::*;
 (
@@ -141,6 +153,11 @@ module host_regs
     output logic                map_we,
     output logic [SCENE_W+9:0]  map_waddr,
     output logic [LANES*4-1:0]  map_wd,
+    output logic                mat_we,       // material table write: {bank, id}
+    output logic [4:0]          mat_waddr,
+    output logic [MAT_W-1:0]    mat_wd,
+    output logic                mat_bank,     // bank the core reads (moves only while idle)
+    output logic                mat_flip,     // 1-cycle pulse when mat_bank moves
     // to the board top
     output logic [4:0]          ctrl
 );
@@ -152,11 +169,36 @@ module host_regs
     logic [SCENE_W-1:0] s_scene;
     logic [19:0]        s_amp [N_SCENES];
     logic [31:0]        s_inc;
+    logic               s_bank;               // front bank after the pending commits
+
+    // Reset loader: ROM entry ld[3:0] into bank ld[4], for ld = 0..31. The ROM
+    // has 2 cycles of latency, so the write trails the address by two.
+    logic [5:0]       ld;
+    logic [4:0]       ld_a1, ld_a2;
+    logic             ld_v1, ld_v2;
+    logic [MAT_W-1:0] rom_q;
+    rom #(.W(MAT_W), .AW(4), .INIT("gen/mat_lut")) u_mat_rom (
+        .clk, .addr(ld[3:0]), .q(rom_q));
+
+    wire mat_reg = wr && addr[11:4] == 8'(REG_MAT >> 4);
 
     always_ff @(posedge clk) begin
         map_we    <= frame_valid && op == OP_MAP && int'(addr[SCENE_W+9:10]) < N_SCENES;
         map_waddr <= addr[SCENE_W+9:0];
         map_wd    <= data[LANES*4-1:0];
+
+        ld_a1 <= ld[4:0];
+        ld_a2 <= ld_a1;
+        ld_v1 <= !rst && !ld[5];
+        ld_v2 <= ld_v1;
+        if (rst)         ld <= '0;
+        else if (!ld[5]) ld <= ld + 6'd1;
+        // The loader only runs right after reset; a host write in those few
+        // cycles would be lost, but the host cannot get one in that fast.
+        mat_we    <= ld_v2 || mat_reg;
+        mat_waddr <= ld_v2 ? ld_a2 : {~s_bank, addr[3:0]};
+        mat_wd    <= ld_v2 ? rom_q : data[MAT_W-1:0];
+        mat_flip  <= 1'b0;
 
         if (rst) begin
             s_scene  <= '0;
@@ -164,6 +206,8 @@ module host_regs
             for (int s = 0; s < N_SCENES; s++) s_amp[s] <= src_amp(SCENE_W'(s));
             ctrl     <= '0;
             clr_owed <= 1'b0;
+            s_bank   <= 1'b0;
+            mat_bank <= 1'b0;
             scene     <= '0;
             amp       <= src_amp('0);
             phase_inc <= PHASE_INC;
@@ -182,6 +226,7 @@ module host_regs
                 if (addr == 12'(REG_CLEAR))     clr_owed <= 1'b1;
                 if (addr == 12'(REG_PHASE_INC)) s_inc <= data[31:0];
                 if (addr == 12'(REG_CTRL))      ctrl  <= data[4:0];
+                if (addr == 12'(REG_MAT_COMMIT)) s_bank <= ~s_bank;
                 for (int s = 0; s < N_SCENES; s++)
                     if (addr == 12'(REG_AMP + s)) s_amp[s] <= data[19:0];
             end
@@ -190,6 +235,8 @@ module host_regs
                 scene     <= s_scene;
                 amp       <= s_amp[s_scene];
                 phase_inc <= s_inc;
+                mat_bank  <= s_bank;
+                mat_flip  <= mat_bank != s_bank;
             end
         end
     end
