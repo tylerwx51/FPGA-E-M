@@ -30,6 +30,7 @@ import argparse
 import base64
 import collections
 import json
+import math
 import os
 import queue
 import shutil
@@ -362,6 +363,7 @@ class Board:
         self.expect = None                      # expected link frame counter
         self.mat = None                         # material table on the board, if known
         self.wavelength = P.WAVELENGTH
+        self.steer = 0.0                        # beam steering angle in degrees (PHASE_ROW)
         self.last = None                        # (time, step_count) for steps/s
         self.rate = 0.0
         self.state, self.detail = "searching", ""
@@ -513,6 +515,7 @@ class Board:
                 self.slot_label[s] = scenes.SCENES[s].NAME + " (built in)" if fresh else "?"
             if fresh:
                 self.wavelength = P.WAVELENGTH
+                self.steer = 0.0
             self.mat = None                     # the bitstream's reset table may be older
             self.expect = st["frames"]
         now = time.time()
@@ -557,7 +560,7 @@ class Board:
 
         def run():
             st = self._status()
-            st.update(connected=True, slots=self.slot_label, wavelength=self.wavelength,
+            st.update(connected=True, slots=self.slot_label, wavelength=self.wavelength, steer=self.steer,
                       steps_per_s=round(self.rate), link=self.link.info)
             return st
         try:
@@ -601,6 +604,11 @@ class Board:
             if "wavelength" in req:
                 self.wavelength = max(4.0, float(req["wavelength"]))
                 frames.append(H.phase_inc(self.wavelength))
+            if "steer" in req:
+                self.steer = max(-90.0, min(90.0, float(req["steer"])))
+            if "steer" in req or "wavelength" in req:
+                # The per-row phase step for an angle depends on the wavelength.
+                frames.append(H.phase_row(steer_phase(self.steer, self.wavelength)))
             if "amp" in req:
                 frames.append(H.amp(st["scene"], clamp_amp(req["amp"])))
             if "ctrl" in req:
@@ -748,6 +756,13 @@ class Live:
         return dict(viewers=self.viewers, fps=round(self.fps, 1), drops=self.drops, error=self.error)
 
 
+def steer_phase(degrees, wavelength):
+    """Per-row source phase step (degrees) that turns a column of sources' beam
+    `degrees` off +x (+ toward larger y): sin(theta) = -dphi * lambda / (360 * d)
+    for sources d rows apart, and dphi = d * the per-row step."""
+    return -360.0 * math.sin(math.radians(degrees)) / wavelength
+
+
 def clamp_amp(v):
     return max(0, min((1 << 19) - 1, int(v)))
 
@@ -757,6 +772,7 @@ def scene_list():
     for m in scenes.ALL:
         out.append(dict(id=scene_id(m), name=m.NAME, doc=(m.__doc__ or "").strip(),
                         amp=m.SRC_AMP, builtin=m in scenes.SCENES,
+                        steerable=getattr(m, "STEERABLE", False),
                         params=[dict(name=k, default=d, min=lo, max=hi, doc=doc)
                                 for k, (d, lo, hi, doc) in m.PARAMS.items()]))
     return out

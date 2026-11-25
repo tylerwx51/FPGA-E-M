@@ -116,7 +116,7 @@ main.offline section { opacity: .55; pointer-events: none; }
         <div class="doc" id="doc"></div>
         <div id="params"></div>
         <div class="row"><label for="amp">amplitude</label>
-          <input type="range" id="amp" min="0" max="65536" step="512"><output id="amp-v"></output></div>
+          <input type="range" id="amp" min="0" max="262144" step="512"><output id="amp-v"></output></div>
         <div class="buttons">
           <button class="primary" id="b-swap" title="Write the idle slot, then swap between two time steps; the fields carry on">Swap in live</button>
           <button id="b-restart" title="Write the idle slot, swap and clear the fields">Swap in + restart</button>
@@ -134,8 +134,12 @@ main.offline section { opacity: .55; pointer-events: none; }
       <div class="row"><label for="wl">wavelength</label>
         <input type="range" id="wl" min="8" max="40" step="0.5"><output id="wl-v"></output></div>
       <div class="row"><label for="ramp">amplitude now</label>
-        <input type="range" id="ramp" min="0" max="65536" step="512"><output id="ramp-v"></output></div>
-      <p class="hint">Both apply to the running simulation at once. The absorber is tuned for 16 cells; much shorter waves disperse on the grid.</p>
+        <input type="range" id="ramp" min="0" max="262144" step="512"><output id="ramp-v"></output></div>
+      <div class="row"><label for="steer">peak angle</label>
+        <input type="range" id="steer" min="-80" max="80" step="1"><output id="steer-v"></output></div>
+      <p class="hint">All apply to the running simulation at once. The absorber is tuned for 16 cells; much shorter waves disperse on the grid.
+        <em>Peak angle</em> runs each grid row's source a little ahead of the row above, so a column of sources
+        (the phased array scene) sends its beam off at that angle; + turns it down the screen. 0 is all in phase.</p>
     </section>
     <section>
       <h2>Run</h2>
@@ -190,7 +194,34 @@ function buildParams(useDefaults) {
     inp.title = prm.doc;
     inp.addEventListener("input", () => { $("o-" + prm.name).textContent = inp.value; schedulePreview(); });
   }
+  if (cur.steerable) {
+    // Not a layout knob: it sets the source phases on the board while you drag.
+    const row = document.createElement("div"); row.className = "row";
+    row.innerHTML = `<label for="p-angle" title="Direction of the beam's peak, degrees off +x (+ is down the screen). Applies live.">peak angle</label>
+      <input type="range" id="p-angle" min="-80" max="80" step="1" value="${$("steer").value || 0}">
+      <output id="o-angle">${$("steer").value || 0}°</output>`;
+    box.appendChild(row);
+    const inp = row.querySelector("input");
+    inp.addEventListener("input", () => setAngle(+inp.value, false));
+    inp.addEventListener("change", () => setAngle(+inp.value, true));
+  }
   if (useDefaults) { $("amp").value = cur.amp; $("amp-v").textContent = cur.amp; }
+}
+
+// Peak angle: both sliders show it; sends are throttled while dragging, and the
+// final value always goes out on release.
+let angleSent = null, angleTimer = 0, angleInFlight = false;
+function setAngle(deg, final) {
+  for (const [i, o] of [["steer", "steer-v"], ["p-angle", "o-angle"]])
+    if ($(i)) { $(i).value = deg; $(o).textContent = `${deg}°`; }
+  clearTimeout(angleTimer);
+  if (angleInFlight && !final) { angleTimer = setTimeout(() => setAngle(deg, false), 60); return; }
+  if (deg === angleSent) return;
+  angleInFlight = true; angleSent = deg;
+  api("/api/settings", { steer: deg })
+    .then(() => { if (final) log(`peak angle ${deg}°`); })
+    .catch((e) => { angleSent = null; log(e.message, true); })
+    .finally(() => { angleInFlight = false; });
 }
 
 function selectScene(id) {
@@ -272,6 +303,10 @@ function renderStatus(st) {
   $("s-step").textContent = st.step_count.toLocaleString();
   $("s-rate").textContent = st.steps_per_s.toLocaleString();
   if (document.activeElement !== $("wl")) { $("wl").value = st.wavelength; $("wl-v").textContent = st.wavelength; }
+  if (![$("steer"), $("p-angle")].includes(document.activeElement) && !angleInFlight) {
+    $("steer").value = st.steer; $("steer-v").textContent = `${st.steer}°`;
+    if ($("p-angle")) { $("p-angle").value = st.steer; $("o-angle").textContent = `${st.steer}°`; }
+  }
   $("ovr").checked = st.override; $("pause").checked = st.pause; $("bright").checked = st.bright;
   document.querySelectorAll("#steps button").forEach((b) => b.classList.toggle("on", +b.dataset.v === st.steps));
   const ul = $("slots"); ul.innerHTML = "";
@@ -383,6 +418,8 @@ async function init() {
   $("ramp").onchange = () => settings({ amp: +$("ramp").value }, `amplitude ${$("ramp").value}`);
   $("wl").oninput = () => $("wl-v").textContent = $("wl").value;
   $("wl").onchange = () => settings({ wavelength: +$("wl").value }, `wavelength ${$("wl").value} cells`);
+  $("steer").oninput = () => setAngle(+$("steer").value, false);
+  $("steer").onchange = () => setAngle(+$("steer").value, true);
   $("b-swap").onclick = () => apply("swap");
   $("b-restart").onclick = () => apply("restart");
   $("b-edit").onclick = () => apply("edit");

@@ -11,14 +11,16 @@ Per time step n (all integer; acc is the new field scaled by 2^17):
            Hy = sat(rnd(Hy*2^17 + d*2^16 - kh * op(4*Hy + d)))
   E pass:  c  = (Hy[y][x]-Hy[y][x-1]) - (Hx[y][x]-Hx[y-1][x])
            Ez = sat(rnd(Ez*2^17 + c*2^16 - ke * (op(4*Ez + c) if lossy else sat18(c >> 1))))
-           Ez = 0 at PEC cells;  Ez = sat(Ez + f(n)) at source cells, f's amplitude per slot
+           Ez = 0 at PEC cells;  Ez = sat(Ez + f(n, y)) at source cells, f's amplitude per slot
+  f(n, y) = round(round(sine[phase + y * phase_row] * ramp[n]) * amp): each grid row
+           can run at its own phase (beam steering; phase_row = 0 is the plain source)
   op(v)  = sat18(v >> 3)  (the multiplier's 18-bit data operand)
   rnd(v) = v / 2^17 rounded half-to-even, sat = clamp to signed 20 bits.
 Fields outside the grid read as 0 (a PEC box behind the absorber).
 
 Host frames (hostproto.py) are applied between steps with apply(), with the
 same meaning the hardware gives them: two map slots, a source amplitude per
-slot, a phase step (wavelength) and clears.
+slot, a phase step (wavelength), a per-row phase offset and clears.
 """
 import numpy as np
 
@@ -57,6 +59,7 @@ class Model:
         self.maps = [np.array(scenes.material_map(i), dtype=np.int64) for i in range(len(scenes.SCENES))]
         self.amps = [s.SRC_AMP for s in scenes.SCENES]
         self.inc = P.PHASE_INC
+        self.row = 0
         self.scene = scene
         self.sine = P.sine_table()
         self.ramp = P.ramp_table()
@@ -98,6 +101,8 @@ class Model:
                 self.clear()
             elif addr == H.REG_PHASE_INC:
                 self.inc = data & 0xFFFFFFFF
+            elif addr == H.REG_PHASE_ROW:
+                self.row = data & 0xFFFFFFFF
             elif addr == H.REG_MAT_COMMIT:
                 self.bank ^= 1
             elif H.REG_AMP <= addr < H.REG_AMP + len(self.amps):
@@ -107,10 +112,13 @@ class Model:
                 back[addr - H.REG_MAT] = P.unpack_mat(data & ((1 << P.MAT_W) - 1))
 
     def f(self, n):
-        s = self.sine[self.phase >> (32 - P.SINE_BITS)]
+        """Source value per grid row: an (N, 1) column that broadcasts across x."""
+        y = np.arange(P.N, dtype=np.int64)
+        idx = ((self.phase + y * self.row) & 0xFFFFFFFF) >> (32 - P.SINE_BITS)
+        s = np.array(self.sine, dtype=np.int64)[idx]
         env = self.ramp[min(n, P.RAMP_LEN - 1)]
         t1 = (s * env + (1 << 15)) >> 16
-        return (t1 * self.amps[self.scene] + (1 << 15)) >> 16
+        return ((t1 * self.amps[self.scene] + (1 << 15)) >> 16)[:, None]
 
     def step(self):
         self._materials()

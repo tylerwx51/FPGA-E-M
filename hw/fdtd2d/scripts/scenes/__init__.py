@@ -15,11 +15,11 @@ To add a built-in scene, write a module here, append it to SCENES, then run
 `make test build program`. Changing the number of scenes or any SRC_AMP
 touches gen/fdtd_pkg.sv and so needs a full fit; a layout-only change does not.
 """
-from . import double_slit, grating, lens, two_fibers
+from . import double_slit, grating, lens, phased_array, two_fibers
 from ._util import resolve  # noqa: F401  (re-export)
 
 SCENES = (double_slit, grating)
-ALL = (double_slit, grating, lens, two_fibers)
+ALL = (double_slit, grating, lens, two_fibers, phased_array)
 
 
 def material_map(scene=0):

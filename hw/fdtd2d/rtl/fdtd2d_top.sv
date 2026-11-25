@@ -118,7 +118,7 @@ module fdtd2d_top (
     logic [host_pkg::FRAME_W-1:0] hf_frame;
     logic [fdtd_pkg::SCENE_W-1:0] scene;
     logic [19:0]                  amp;
-    logic [31:0]                  phase_inc, step_count, step_gray;
+    logic [31:0]                  phase_inc, phase_row, step_count, step_gray;
     logic                         clr_owed, map_we;
     logic [fdtd_pkg::SCENE_W+9:0] map_waddr;
     logic [fdtd_pkg::LANES*4-1:0] map_wd;
@@ -157,7 +157,7 @@ module fdtd2d_top (
         .clk(pclk), .rst(prst),
         .frame_valid(hf_valid), .frame(hf_frame),
         .next_scene, .core_idle(core_idle && !snap_hold),
-        .scene, .amp, .phase_inc, .clr_owed,
+        .scene, .amp, .phase_inc, .phase_row, .clr_owed,
         .map_we, .map_waddr, .map_wd,
         .mat_we, .mat_waddr, .mat_wd, .mat_bank, .mat_flip, .ctrl);
 
@@ -188,7 +188,7 @@ module fdtd2d_top (
 
     fdtd_core u_core (
         .clk(pclk), .rst(prst),
-        .clear_req, .step_req, .disp_bright(bright), .scene, .amp, .phase_inc,
+        .clear_req, .step_req, .disp_bright(bright), .scene, .amp, .phase_inc, .phase_row,
         .map_we, .map_waddr, .map_wd,
         .mat_we, .mat_waddr, .mat_wd, .mat_bank,
         .step_ack, .idle(core_idle), .step_count,

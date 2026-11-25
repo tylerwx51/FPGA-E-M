@@ -35,6 +35,7 @@ module fdtd_core
     input  logic [SCENE_W-1:0]    scene,        // material map slot (change only while idle)
     input  logic [19:0]           amp,          // source amplitude (change only while idle)
     input  logic [31:0]           phase_inc,    // source phase step per time step (wavelength)
+    input  logic [31:0]           phase_row,    // source phase offset per grid row (beam steering; change only while idle)
     // material map write port (host uploads; address {slot, word})
     input  logic                  map_we,
     input  logic [SCENE_W+$clog2(WORDS)-1:0] map_waddr,
@@ -130,15 +131,51 @@ module fdtd_core
     end
 
     // ------------------------------------------------------------------
-    // Source waveform f(n) = round(round(sine[phase] * ramp[n]) * amp)
-    // Recomputed continuously; stable long before the E stage uses it.
+    // Pipeline metadata (index = cycles since issue)
     // ------------------------------------------------------------------
+    logic [LAT:1]  m_valid;
+    logic [AW-1:0] m_w [1:LAT];
+    always_ff @(posedge clk) begin
+        m_valid <= {m_valid[LAT-1:1], h_issue};
+        m_w[1]  <= w;
+        for (int i = 2; i <= LAT; i++) m_w[i] <= m_w[i-1];
+        if (rst) m_valid <= '0;
+    end
+
+    // ------------------------------------------------------------------
+    // Source waveform for grid row y:
+    //   f(n, y) = round(round(sine[phase + y * phase_row] * ramp[n]) * amp)
+    // All LANES cells of a word sit in one row, so one value per word is
+    // enough. The pipeline below runs continuously, one row phase per cycle,
+    // keyed on the word at stage SRC_TAP: its 9 cycles of latency (3 for the
+    // row phase, 2 for the sine ROM, 4 for the two multiplies) land src_f on
+    // the word at stage LAT-1, where the soft source is added. phase_row = 0
+    // gives every row the same value, i.e. the plain in-phase source.
+    //
+    // y * phase_row is a shift-and-add in logic (the DSP blocks are all
+    // taken by the lanes); only its low 32 bits matter (the phase wraps).
+    // ------------------------------------------------------------------
+    localparam int SRC_TAP = LAT - 1 - 9;      // 4
+
+    logic [31:0] rp_pair [4];
+    logic [31:0] rp_half [2];
+    logic [31:0] row_phase;
+    wire  [7:0]  src_y = m_w[SRC_TAP][AW-1:SW];
+    always_ff @(posedge clk) begin
+        for (int i = 0; i < 4; i++)
+            rp_pair[i] <= (src_y[2*i]     ? (phase_row << (2*i))     : 32'd0)
+                        + (src_y[2*i + 1] ? (phase_row << (2*i + 1)) : 32'd0);
+        rp_half[0] <= rp_pair[0] + rp_pair[1];
+        rp_half[1] <= rp_pair[2] + rp_pair[3];
+        row_phase  <= phase + rp_half[0] + rp_half[1];
+    end
+
     logic [17:0] sine_q;
     logic [16:0] ramp_q;
     wire  [7:0]  ramp_idx = (step_count >= 32'(RAMP_LEN - 1)) ? 8'(RAMP_LEN - 1) : step_count[7:0];
 
     rom #(.W(18), .AW(SINE_BITS), .INIT("gen/sine")) u_sine (
-        .clk(clk), .addr(phase[31 -: SINE_BITS]), .q(sine_q));
+        .clk(clk), .addr(row_phase[31 -: SINE_BITS]), .q(sine_q));
     rom #(.W(17), .AW(8), .INIT("gen/ramp")) u_ramp (
         .clk(clk), .addr(ramp_idx), .q(ramp_q));
 
@@ -198,18 +235,6 @@ module fdtd_core
         mt_we <= mat_we;
         mt_wa <= mat_waddr;
         mt_wd <= mat_wd;
-    end
-
-    // ------------------------------------------------------------------
-    // Pipeline metadata (index = cycles since issue)
-    // ------------------------------------------------------------------
-    logic [LAT:1]  m_valid;
-    logic [AW-1:0] m_w [1:LAT];
-    always_ff @(posedge clk) begin
-        m_valid <= {m_valid[LAT-1:1], h_issue};
-        m_w[1]  <= w;
-        for (int i = 2; i <= LAT; i++) m_w[i] <= m_w[i-1];
-        if (rst) m_valid <= '0;
     end
 
     function automatic field_t lane(input logic [WW-1:0] v, input int l);

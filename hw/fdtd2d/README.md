@@ -13,6 +13,12 @@ edges. KEY1 switches between two scenes:
    (IDs 3–6, teal tint) is still supported; `scripts/scenes/two_fibers.py`
    holds the old two-fiber layout (not built in; upload it from `make serve`).
 
+Also upload-only: **phased array** (`scripts/scenes/phased_array.py`), with
+eight point sources half a wavelength apart in one column. The *peak angle* slider
+in `make serve` gives each grid row its own source phase
+(`phase + y · PHASE_ROW`). That tilts where the eight wavelets add up, so the
+beam swings to the chosen angle (within about 1° in the model, from −80° to +80°).
+
 Architecture diagram: [docs/architecture.html](docs/architecture.html)
 
 ## Controls
@@ -39,7 +45,7 @@ From the repo root, run `nix develop` (or let direnv load it: `direnv allow` onc
 
 ```
 make test      # Verilator run, bit-exact compare against scripts/model.py (STEPS=600, SCENE=0|1)
-make test-live # same, with scene uploads/swaps/parameter changes sent mid-run through the JTAG receiver
+make test-live # same, with scene uploads/swaps/parameter changes sent mid-run through the JTAG receiver (800 steps)
 make build     # Quartus compile (skips the fitter if only ROM contents changed, see below)
 make fit       # Quartus compile with the full fitter, always
 make program   # load over JTAG (volatile)
@@ -71,7 +77,7 @@ way, such as from the Quartus GUI, the next `make build` notices and does a full
 ## Layout
 
 - `scripts/params.py`: shared constants (grid, fixed point, materials, absorber, source waveform)
-- `scripts/scenes/`: one module per scene layout (`double_slit.py`, `grating.py`, `lens.py`, `two_fibers.py`)
+- `scripts/scenes/`: one module per scene layout (`double_slit.py`, `grating.py`, `lens.py`, `two_fibers.py`, `phased_array.py`)
 - `scripts/gen_tables.py`: writes the ROM images (`gen/*.hex` for Verilator, `gen/*.mif` for Quartus) and `gen/fdtd_pkg.sv`
 - `scripts/model.py`: bit-exact NumPy model of the hardware arithmetic
 - `rtl/fdtd_core.sv`: controller, H/E streaming passes, source generator
@@ -90,7 +96,7 @@ Each scene is a module in `scripts/scenes/` with a `NAME`, a default source
 amplitude (`SRC_AMP`), integer layout knobs (`PARAMS`) and a `build(**params)`
 that returns the map. `SCENES` in `scripts/scenes/__init__.py` lists the
 built-in ones, baked into the bitstream in KEY1 order; `ALL` adds the scenes
-that are only uploaded at run time (`lens`, `two_fibers`). All slot maps sit
+that are only uploaded at run time (`lens`, `two_fibers`, `phased_array`). All slot maps sit
 back to back in one M10K RAM. Each cell is a 4-bit ID: 0 vacuum, 1 PEC, 2
 source, 3–6 glass filling ¼, ½, ¾ and all of the cell, 7–15 absorber levels.
 The partial glass levels anti-alias curved surfaces: `params.glass_id(f)` maps
@@ -107,11 +113,21 @@ The material map is a RAM with a write port: 2 slots × 1024 words × 64 cells
 (the same 52 M10K blocks the ROM took). A Virtual JTAG node
 (`rtl/host_if.sv`) receives 272-bit frames over the USB-Blaster: map words,
 and registers for the running slot, per-slot source amplitude, source phase
-step (wavelength), restart and a SW3:0 override. Scene, amplitude and phase
+step (wavelength), a per-row source phase offset (beam steering), restart and a
+SW3:0 override. Scene, amplitude and phase
 changes take effect between two time steps, so the server writes a new layout
 into the idle slot and then swaps: the fields carry on into the new geometry
 with no tearing. Writing the running slot in place ("Edit running slot") is
 also allowed; that one step may see a mix of old and new words.
+
+Steering (`PHASE_ROW`, register 5, host-link version 6): source cells in grid
+row y run at phase `phase + y · PHASE_ROW` instead of all sharing one phase.
+The core works out a row's phase a few cycles ahead of the word that needs it,
+with a shift-and-add in logic because no DSP blocks are left. The phase then
+goes through the same sine ROM and two multiplies as before, so `PHASE_ROW = 0`
+gives exactly the old source. The server turns an angle θ into
+`PHASE_ROW = −360° · sin θ / λ` per row, and sends it again when the wavelength
+changes.
 
 `make serve` starts the web UI in [`tools/fdtd2d-server`](../../tools/fdtd2d-server): pick any scene, move its knobs (the
 preview updates as you go), then *Swap in live*, *Swap in + restart* or *Edit
@@ -145,7 +161,7 @@ board holds. So after editing a material in `params.py`, restart the server
 instead of rebuilding. Frame and register formats: `rtl/host_if.sv` and
 `scripts/hostproto.py`. `make test-live` plays `scripts/live_scenario.py`
 (clear, full upload + live swap, amplitude, wavelength, partial in-place edit,
-upload to the idle slot, swap, material table swaps) through the real JTAG
+upload to the idle slot, swap, material table swaps, a steered phased array) through the real JTAG
 shift register in Verilator and checks the fields bit for bit against the model.
 
 ## Live view

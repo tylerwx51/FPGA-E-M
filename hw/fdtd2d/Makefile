@@ -53,6 +53,8 @@ build/events.txt: scripts/live_scenario.py scripts/hostproto.py scripts/scenes/*
 	mkdir -p build
 	cd scripts && python3 live_scenario.py ../build/events.txt
 
+# The scenario's last events (phased array steering) are at steps 600 and 680.
+test-live: STEPS := 800
 test-live: build/obj/Vsim_top build/events.txt
 	./build/obj/Vsim_top $(STEPS) $(BRIGHT) 0 build/events.txt
 	cd scripts && python3 compare.py $(STEPS) $(BRIGHT) 0 ../build/events.txt

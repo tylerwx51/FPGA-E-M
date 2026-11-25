@@ -12,13 +12,13 @@ import params as P
 FRAME_W = 272
 STATUS_W = 136
 MAGIC = 0xFD2D
-VERSION = 5            # host-link protocol (rtl/host_if.sv host_pkg::VERSION); 4 adds rtl/snap.sv, 5 the material table
+VERSION = 6            # host-link protocol (rtl/host_if.sv host_pkg::VERSION); 4 adds rtl/snap.sv, 5 the material table, 6 PHASE_ROW
 SYNC = 0xB5E7          # starts the frames in every scan (rtl/host_if.sv)
 SYNC_W = 16
 PAD_W = 32             # trailing zeros: push the last frame through the hub's TDI delay
 
 OP_NOP, OP_MAP, OP_REG = 0, 1, 2
-REG_SCENE, REG_CLEAR, REG_PHASE_INC, REG_CTRL, REG_MAT_COMMIT, REG_AMP, REG_MAT = 0, 1, 2, 3, 4, 16, 32
+REG_SCENE, REG_CLEAR, REG_PHASE_INC, REG_CTRL, REG_MAT_COMMIT, REG_PHASE_ROW, REG_AMP, REG_MAT = 0, 1, 2, 3, 4, 5, 16, 32
 
 STEPS_MODES = (1, 4, 32, 0)    # CTRL[2:1] -> steps per video frame (0 = unlimited)
 
@@ -55,6 +55,16 @@ def phase_inc_for(wavelength):
 
 def phase_inc(wavelength):
     return reg(REG_PHASE_INC, phase_inc_for(wavelength))
+
+
+def phase_row_for(degrees):
+    """Per-row phase offset for a source phase step of `degrees` between adjacent grid rows."""
+    return round(2**32 * degrees / 360) & 0xFFFFFFFF
+
+
+def phase_row(degrees):
+    """REG_PHASE_ROW frame: row y's source runs `degrees` * y ahead (0 = all rows in phase)."""
+    return reg(REG_PHASE_ROW, phase_row_for(degrees))
 
 
 def ctrl(override=True, steps=32, pause=False, bright=False):
