@@ -68,9 +68,9 @@ make sdcard        # output_files/fdtd2d.rbf + U-Boot -> ../hps_ddr/sdcard.img
 sudo dd if=../hps_ddr/sdcard.img of=/dev/sdX bs=4M conv=fsync status=progress
 ```
 
-After that, `make program` over JTAG works as before, as long as the new
-bitstream has the same `soc_system`. U-Boot latched the bridge's port setup
-from the card's `fpga.rbf`. If the HPS part ever changes, rebuild the card.
+After that, `make program` over JTAG works as before (see *Reloading the
+FPGA* below). The card only needs rebuilding when U-Boot changes, or to make
+a new bitstream the power-on default.
 
 Architecture diagram: [docs/architecture.html](docs/architecture.html)
 
@@ -255,18 +255,14 @@ row, a quarter of the bits), and the server uses that for any grid larger
 than 256×256 (`SERVE_ARGS=--live-res full|half|auto`). That reaches the 30
 frames/s target at 512×512; HDMI always shows full resolution.
 
-**Reloading the FPGA.** Over JTAG, `make program` fails for these
-HPS-containing bitstreams once U-Boot has run (CONF_DONE never goes high; not
-understood yet). What works is U-Boot's own `fpga load`: either update
-`fpga.rbf` on the card (`make sdcard`, then power-cycle), or without touching
-the card, copy the .rbf into DDR through the HPS debug port and load it from
-the U-Boot prompt on the UART (slow, ~7 min for 4 MB):
-
-```
-pkill -x jtagd
-openocd -f ../hps_ddr/scripts/openocd-de10.cfg \
-  -c "init; halt; load_image output_files/fdtd2d.rbf 0x02000000 bin; resume; shutdown"
-python3 ../hps_ddr/scripts/uboot_cmd.py "fpga load 0 0x02000000 $(stat -c %s output_files/fdtd2d.rbf)" "bridge enable"
-``` `make test` reads frames back through the node in
+**Reloading the FPGA.** JTAG configuration never completes (CONF_DONE stays
+low) while the FPGA-to-SDRAM bridge ports are out of reset. So U-Boot does not
+just enable the bridge once: after loading `fpga.rbf` it loops every 10 ms on
+the FPGA Manager's mode. When a reconfiguration starts (the FPGA leaves user
+mode) it puts the ports back in reset, and once the new design runs it
+enables the bridge again. `make program`, and the server's automatic reload,
+just work; the core's DDR probe sees the ports come back a few ms after
+configuration. The UART shows "FPGA reconfiguring: f2sdram ports held in
+reset" / "FPGA in user mode: bridge enabled" each time. `make test` reads frames back through the node in
 Verilator, one of them while passes run back to back, and checks them byte
 for byte against the model.

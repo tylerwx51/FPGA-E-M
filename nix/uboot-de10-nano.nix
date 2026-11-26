@@ -26,9 +26,16 @@
 # * Environment: never read from / written to the SD card (ENV_IS_NOWHERE),
 #   so the built-in boot command always runs:
 #     load fpga.rbf from FAT partition 1 (if present) and configure the FPGA,
-#     `bridge enable` (fpgaportrst release + applycfg),
-#     then sleep forever. Linux is never booted. Ctrl-C on the UART (if one
-#     is ever attached) breaks out to the prompt.
+#     then loop forever every 10 ms on the FPGA Manager's mode:
+#       FPGA in user mode, ports in reset -> `bridge enable` (fpgaportrst
+#         release + applycfg, latching the port setup of the design now loaded)
+#       FPGA not in user mode, ports out of reset -> fpgaportrst = 0
+#     JTAG configuration (quartus_pgm) never completes (CONF_DONE stays low)
+#     while the FPGA-to-SDRAM ports are out of reset; with this loop the
+#     ports drop into reset as soon as a reconfiguration starts and come back
+#     when the new design is running, so `make program` just works.
+#     (`bridge disable` is not used: on this build it crashes U-Boot.)
+#     Linux is never booted. Ctrl-C on the UART breaks out to the prompt.
 { lib, pkgsCross, fpgaPortRst ? "0x3FF", debug ? false }:
 
 pkgsCross.armv7l-hf-multiplatform.buildUBoot {
@@ -56,7 +63,7 @@ pkgsCross.armv7l-hf-multiplatform.buildUBoot {
 
   extraConfig = ''
     CONFIG_USE_BOOTCOMMAND=y
-    CONFIG_BOOTCOMMAND="if fatload mmc 0:1 0x01000000 fpga.rbf; then fpga load 0 0x01000000 ''${filesize}; fi; bridge enable; while sleep 3600; do echo idle; done"
+    CONFIG_BOOTCOMMAND="if fatload mmc 0:1 0x01000000 fpga.rbf; then fpga load 0 0x01000000 ''${filesize}; fi; while true; do setexpr.l st *0xff706000; setexpr m ''${st} % 8; setexpr.l pr *0xffc25080; if itest ''${m} == 4; then if itest ''${pr} == 0; then bridge enable; echo FPGA in user mode: bridge enabled; fi; else if itest ''${pr} != 0; then mw.l 0xffc25080 0; echo FPGA reconfiguring: f2sdram ports held in reset; fi; fi; sleep 0.01; done"
     CONFIG_BOOTDELAY=1
     # CONFIG_ENV_IS_IN_MMC is not set
     CONFIG_ENV_IS_NOWHERE=y
@@ -83,5 +90,6 @@ pkgsCross.armv7l-hf-multiplatform.buildUBoot {
       grep -qx "$s" .config || { echo "missing $s in .config"; exit 1; }
     done
     grep -q '^CONFIG_BOOTCOMMAND=.*bridge enable' .config
+    grep -q '^CONFIG_CMD_SETEXPR=y' .config && grep -q '^CONFIG_CMD_ITEST=y' .config
   '';
 }
