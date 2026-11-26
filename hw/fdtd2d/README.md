@@ -1,23 +1,76 @@
 # fdtd2d: 2D FDTD wave simulator on the DE10-Nano, live over HDMI
 
-256×256 TMz FDTD grid (Ez, Hx, Hy) held entirely in M10K, updated 64 cells
-per clock with the H and E updates fused into one pass (about 71,100 time steps/s), shown at 1280×720 with Ez as colour. A graded absorbing layer sits at the grid
-edges. KEY1 switches between two scenes:
+TMz FDTD (Ez, Hx, Hy) on grids up to 512×704 cells, held in the HPS's DDR3
+and streamed through 32 chained step engines, shown at 1280×720 with Ez as
+colour. A graded absorbing layer sits at the grid edges. KEY1 cycles through
+five built-in scenes:
 
-0. **Double slit**: a continuous plane wave (λ = 16 cells) hits a PEC wall with two slits.
-1. **Grating**: the same plane wave hits a PEC wall with 8 slits (8 cells open
-   in every 24). Besides the straight-through zeroth order, the ±1 orders leave
-   at asin(16/24) ≈ 42° and fan apart across the grid; ±2 are evanescent. More
-   slits don't fit: at λ = 16 these 8 already span 176 of the 208 rows inside
-   the absorber, and a shorter wavelength has too few cells per wave. Glass
-   (IDs 3–6, teal tint) is still supported; `scripts/scenes/two_fibers.py`
-   holds the old two-fiber layout (not built in; upload it from `make serve`).
+0. **Double slit** (256×256): a continuous plane wave (λ = 16 cells) hits a PEC wall with two slits.
+1. **Grating** (256×256): the same plane wave hits a PEC wall with 8 slits (8
+   cells open in every 24). Besides the straight-through zeroth order, the ±1
+   orders leave at asin(16/24) ≈ 42° and fan apart; ±2 are evanescent.
+2. **Grating 512** (512×512): 16 slits, which the 256 grid has no room for.
+3. **Lens 512** (512×512): a biconvex n = 1.5 lens twice the size of `lens`, with
+   its focus about 280 cells behind it, still inside the absorber.
+4. **Phased array 512** (512×512): 16 point sources half a wavelength apart; the
+   beam is half as wide as the 8-source array's.
 
-Also upload-only: **phased array** (`scripts/scenes/phased_array.py`), with
-eight point sources half a wavelength apart in one column. The *peak angle* slider
-in `make serve` gives each grid row its own source phase
-(`phase + y · PHASE_ROW`). That tilts where the eight wavelets add up, so the
-beam swings to the chosen angle (within about 1° in the model, from −80° to +80°).
+Upload-only (from `make serve`): `lens`, `two_fibers` and `phased_array`. Every
+scene has a *size* knob (128 to 512 in steps of 64), so any of them can run at
+another grid size. The *peak angle* slider gives each grid row its own source
+phase (`phase + y · PHASE_ROW`), which steers a phased array's beam.
+
+## How the grid streams through DDR
+
+The DE10-Nano's only large memory is the HPS's 1 GB DDR3. The FPGA reaches it
+through the HPS's FPGA-to-SDRAM bridge: one 256-bit read-only port and one
+256-bit write-only port (`soc_system`, from `../hps_ddr/make_soc.tcl`). The
+roles of DDR and on-chip memory are the reverse of before:
+
+| | where |
+|---|---|
+| fields: 8 bytes per cell `{4'b0, Hy, Hx, Ez}` | DDR, `0x2000_0000` |
+| material maps: 4 bits per cell, one region per slot | DDR, `0x2040_0000` + slot × 256 KB |
+| display frames: 1 byte per cell `{class, code}`, 4 of them | DDR, `0x2060_0000` + n × 512 KB |
+| one row of the stream per engine (3 delay lines) | M10K, 9 blocks per engine |
+| read/write FIFOs, built-in maps (run-length ROM), sine/ramp/palette ROMs | M10K |
+
+One **pass** reads the whole grid in raster order, 2 cells per clock, runs it
+through **32 step engines** in a chain (`rtl/fdtd_engine.sv`), and writes it
+back in place. Each engine does one full time step: the fused H + E update,
+bit for bit as before (`scripts/model.py`). Its neighbours come from row
+delay lines instead of field RAMs. So one trip through DDR runs up to 32 time
+steps. Engines past the requested count pass the stream through unchanged,
+so 1 or 4 steps per video frame still work. Each engine has 2 lanes with 3
+multiplies per cell, 3 DSP blocks per engine when the fitter pairs the 18×18s.
+The shared source generator (`rtl/fdtd_srcgen.sv`) adds 3 more, one of them a
+real `y × PHASE_ROW` multiply. That is 99 DSP blocks fully packed, out of 112.
+Quartus reports 112 used because it spreads pairs into blocks that are free
+anyway; a build with 13 extra multipliers still fits.
+
+Speed at the 74.25 MHz pixel clock: one pass takes about (NY + 32) × NX/2
+clocks, so about 63,000 steps/s at 256×256 and 14,500 at 512×512, if DDR keeps
+up. The stream needs about 2.5 GB/s of the DDR3's 3.2 GB/s peak.
+
+DDR only works once HPS software has set up the SDRAM controller and released
+the bridge's port resets. Nothing runs Linux here: the SD card holds U-Boot
+(SPL + U-Boot, `nix/uboot-de10-nano.nix`), which sets up the DDR, loads
+`fpga.rbf` from the card's FAT partition and runs `bridge enable`. The core
+does not trust the order of events. After reset it writes a word to DDR and
+reads it back until that works, then unpacks the built-in maps into their
+slots, clears the fields and starts. LED4 lights once that's done; `make status`
+shows the state and the probe retries.
+
+Card setup (once, and again whenever the bitstream's HPS part changes):
+
+```
+make sdcard        # output_files/fdtd2d.rbf + U-Boot -> ../hps_ddr/sdcard.img
+sudo dd if=../hps_ddr/sdcard.img of=/dev/sdX bs=4M conv=fsync status=progress
+```
+
+After that, `make program` over JTAG works as before, as long as the new
+bitstream has the same `soc_system`. U-Boot latched the bridge's port setup
+from the card's `fpga.rbf`. If the HPS part ever changes, rebuild the card.
 
 Architecture diagram: [docs/architecture.html](docs/architecture.html)
 
@@ -27,13 +80,14 @@ Architecture diagram: [docs/architecture.html](docs/architecture.html)
 |---|---|
 | KEY0 | restart (clear all fields) |
 | KEY1 | next scene (also restarts) |
-| SW1:0 | steps per video frame: 1, 4, 32, or unlimited (~71,100 steps/s) |
+| SW1:0 | steps per video frame: 1, 4, 32, or unlimited (~63,000 steps/s at 256², ~14,500 at 512²) |
 | SW2 | pause |
 | SW3 | display gain ×4 (makes the weak diffracted waves easier to see) |
 | LED0 | heartbeat (toggles every 16 steps) |
 | LED1 | ADV7513 configured (all I²C bytes ACKed) |
 | LED2 | monitor connected (hot-plug detect) |
 | LED3 | pixel PLL locked |
+| LED4 | DDR works and the built-in maps are loaded |
 
 The host can take over SW3:0, upload scenes and change the source while the
 simulation runs, and read the field back for a live view in the browser; see
@@ -44,8 +98,9 @@ simulation runs, and read the field back for a live view in the browser; see
 From the repo root, run `nix develop` (or let direnv load it: `direnv allow` once in the repo root, then it loads on every `cd`), then from this directory:
 
 ```
-make test      # Verilator run, bit-exact compare against scripts/model.py (STEPS=600, SCENE=0|1)
+make test      # Verilator run, bit-exact compare against scripts/model.py (STEPS=600, SCENE=0..4)
 make test-live # same, with scene uploads/swaps/parameter changes sent mid-run through the JTAG receiver (800 steps)
+make sdcard    # SD card image: U-Boot + output_files/fdtd2d.rbf (see "How the grid streams through DDR")
 make build     # Quartus compile (skips the fitter if only ROM contents changed, see below)
 make fit       # Quartus compile with the full fitter, always
 make program   # load over JTAG (volatile)
@@ -80,12 +135,17 @@ way, such as from the Quartus GUI, the next `make build` notices and does a full
 - `scripts/scenes/`: one module per scene layout (`double_slit.py`, `grating.py`, `lens.py`, `two_fibers.py`, `phased_array.py`)
 - `scripts/gen_tables.py`: writes the ROM images (`gen/*.hex` for Verilator, `gen/*.mif` for Quartus) and `gen/fdtd_pkg.sv`
 - `scripts/model.py`: bit-exact NumPy model of the hardware arithmetic
-- `rtl/fdtd_core.sv`: controller, H/E streaming passes, source generator
-- `rtl/video.sv`: 720p timing, display buffer read, colormap
+- `rtl/fdtd_core.sv`: pass controller, DDR probe, map loader, stream reader/writer, the engine chain, display frames
+- `rtl/fdtd_engine.sv`: one time step (fused H + E update) on a 2-cell-wide raster stream
+- `rtl/fdtd_srcgen.sv`: source values for all 32 engines from one shared pipeline
+- `rtl/fifo.sv`: stream FIFOs, delay lines, dual-clock RAM
+- `rtl/video.sv`: 720p timing, row fetch from the DDR display frame, palette
 - `rtl/adv7513_init.sv`: HDMI transmitter setup and status polling over I²C
 - `rtl/fdtd2d_top.sv`: board top (PLL, controls, LEDs, JTAG status probe)
 - `rtl/host_if.sv`: host link (Virtual JTAG frame receiver, register file, map writes)
-- `rtl/snap.sv`: live view (second Virtual JTAG node: field snapshots read back by the host)
+- `rtl/snap.sv`: live view (second Virtual JTAG node: display frames read back from DDR by the host)
+- `sim/ddr_model.sv`: the two FPGA-to-SDRAM ports for Verilator, with random waitrequest and latency
+- `../hps_ddr/`: HPS system (`make_soc.tcl`), a standalone DDR test design, and the SD card image script
 - `scripts/hostproto.py`: host-link frame encoder, shared by the Verilator test and the web UI
 - `../../tools/fdtd2d-server/`: the web UI (`server.py`, `web/`, `host_jtag.tcl`)
 - `scripts/build_id.py`: bitstream fingerprint (gen/build_id.mif), used by the server to decide whether to reload the .sof
@@ -96,8 +156,10 @@ Each scene is a module in `scripts/scenes/` with a `NAME`, a default source
 amplitude (`SRC_AMP`), integer layout knobs (`PARAMS`) and a `build(**params)`
 that returns the map. `SCENES` in `scripts/scenes/__init__.py` lists the
 built-in ones, baked into the bitstream in KEY1 order; `ALL` adds the scenes
-that are only uploaded at run time (`lens`, `two_fibers`, `phased_array`). All slot maps sit
-back to back in one M10K RAM. Each cell is a 4-bit ID: 0 vacuum, 1 PEC, 2
+that are only uploaded at run time (`lens`, `two_fibers`, `phased_array`). The
+built-in maps are run-length coded into one ROM (`gen/map_rle`, cells that
+match the default absorber frame cost nothing), which the core unpacks into
+the DDR slots at reset. Each cell is a 4-bit ID: 0 vacuum, 1 PEC, 2
 source, 3–6 glass filling ¼, ½, ¾ and all of the cell, 7–15 absorber levels.
 The partial glass levels anti-alias curved surfaces: `params.glass_id(f)` maps
 the fraction of a cell inside the glass to the nearest level, with
@@ -109,30 +171,30 @@ upload-only one, append it to `ALL` and restart the server.
 
 ## Live control over JTAG
 
-The material map is a RAM with a write port: 2 slots × 1024 words × 64 cells
-(the same 52 M10K blocks the ROM took). A Virtual JTAG node
-(`rtl/host_if.sv`) receives 272-bit frames over the USB-Blaster: map words,
-and registers for the running slot, per-slot source amplitude, source phase
-step (wavelength), a per-row source phase offset (beam steering), restart and a
-SW3:0 override. Scene, amplitude and phase
-changes take effect between two time steps, so the server writes a new layout
-into the idle slot and then swaps: the fields carry on into the new geometry
-with no tearing. Writing the running slot in place ("Edit running slot") is
-also allowed; that one step may see a mix of old and new words.
+Each slot (one per built-in scene) has a material map region in DDR and its
+own grid size. A Virtual JTAG node (`rtl/host_if.sv`) receives 288-bit frames
+over the USB-Blaster: map words (64 cells each, written straight to DDR), and
+registers for the running slot, per-slot size (`DIMS`) and source amplitude,
+source phase step (wavelength), a per-row source phase offset (beam
+steering), restart and a SW3:0 override. Scene, amplitude and phase changes
+take effect between two passes, so the server writes a new layout into
+another slot and then swaps: the fields carry on into the new geometry with
+no tearing. Swapping to a slot of a different size restarts the fields.
+Writing the running slot in place ("Edit running slot") is also allowed; that
+one pass may see a mix of old and new words.
 
 Steering (`PHASE_ROW`, register 5, host-link version 6): source cells in grid
 row y run at phase `phase + y · PHASE_ROW` instead of all sharing one phase.
-The core works out a row's phase a few cycles ahead of the word that needs it,
-with a shift-and-add in logic because no DSP blocks are left. The phase then
-goes through the same sine ROM and two multiplies as before, so `PHASE_ROW = 0`
-gives exactly the old source. The server turns an angle θ into
+The shared source generator multiplies `y · PHASE_ROW` in a DSP block for each
+engine's next row. The phase then goes through the same sine ROM and two
+multiplies as before, so `PHASE_ROW = 0` gives exactly the old source. The server turns an angle θ into
 `PHASE_ROW = −360° · sin θ / λ` per row, and sends it again when the wavelength
 changes.
 
 `make serve` starts the web UI in [`tools/fdtd2d-server`](../../tools/fdtd2d-server): pick any scene, move its knobs (the
 preview updates as you go), then *Swap in live*, *Swap in + restart* or *Edit
 running slot*. Only words that differ from what the slot already holds are
-sent. The Source and Run panels change the wavelength, amplitude, steps per
+sent, plus the slot's `DIMS` when the size changes. The Source and Run panels change the wavelength, amplitude, steps per
 frame, pause and gain immediately. The server keeps one `quartus_stp` child
 open and locks the cable only per command, so `make status` still works
 alongside it.
@@ -154,44 +216,57 @@ one load.
 What each material ID *means* (its coefficients, flags and display class) is
 data too. Every lane keeps its own copy of the 16-entry table in MLABs, in two
 banks: the host writes all 16 entries into the back bank and commits, and the
-banks swap between two time steps (`hostproto.mat_frames`). At reset a loader
+banks swap between two passes (`hostproto.mat_frames`). At reset a loader
 copies `gen/mat_lut` into both banks. The server sends `params.material_table()`
 when it connects and with each scene upload whenever it differs from what the
 board holds. So after editing a material in `params.py`, restart the server
 instead of rebuilding. Frame and register formats: `rtl/host_if.sv` and
 `scripts/hostproto.py`. `make test-live` plays `scripts/live_scenario.py`
 (clear, full upload + live swap, amplitude, wavelength, partial in-place edit,
-upload to the idle slot, swap, material table swaps, a steered phased array) through the real JTAG
+upload to the idle slot, swap, material table swaps, a steered phased array, a
+384×384 upload and swap) through the real JTAG
 shift register in Verilator and checks the fields bit for bit against the model.
 
 ## Live view
 
-`make serve`'s page shows Ez as it runs, at 30 frames/s (`SERVE_ARGS=--live-fps N`;
-the cable tops out around 45). Each frame is one whole time step.
+`make serve`'s page shows Ez as it runs (`SERVE_ARGS=--live-fps N`). Every
+pass writes a display frame to DDR: one byte per cell, the 2-bit class (PEC,
+absorber, glass) and a 6-bit code companded in the colormap's sqrt space
+(`params.snap_code`, so even |v| = 1 keeps its own level). The HDMI output
+draws the same bytes through the same palette (`params.snap_palette`). Four
+frames rotate: the newest finished one, one the video shows, one the
+snapshot node holds, and the one being written, so no reader ever waits for
+the core and no picture mixes two passes.
+
 A second Virtual JTAG node (`rtl/snap.sv`) does the readback:
 
-1. The server shifts a short scan with IR 2. Its Capture-DR asks the clk side
-   for a snapshot. The snapshot block holds the core at the next step boundary
-   (`step_req` and `clear_req` are gated) and copies the display buffer's 1024
-   words into a 1024 × 384 snapshot RAM. It reads them through the buffer's
-   core-side port, which is free while the core idles. That costs ~14 µs per
-   frame, about 0.04% of the steps at full speed. Each 8-bit display value is
-   stored as a 6-bit code, companded in the colormap's sqrt space
-   (`params.snap_code`), so even |v| = 1 keeps its own level.
-2. A READ scan (IR 1) shifts out a header word (magic, sequence number, busy,
-   step counter, running slot, map-write counter) and then the 393,216 data
-   bits, ~17 ms at the USB-Blaster II's 24 MHz TCK.
+1. A short scan with IR 2 pins the newest frame and starts prefetching it
+   from DDR into a 64-beat ring.
+2. A READ scan (IR 1) shifts out a 256-bit header (magic, sequence number,
+   step counter, slot, map-write counter, NX, NY) and then NX × NY bytes:
+   ~22 ms at 256×256 and ~90 ms at 512×512 at the USB-Blaster II's 24 MHz TCK,
+   so up to ~40 and ~11 frames/s.
 
-The cell classes (PEC, absorber, glass) come from the same buffer. An IR 3
-request copies them instead, and the server asks for one only when the header
-shows the slot or the map changed, or the step counter went backwards (a
-clear). The page draws `{class, code}` through the palette from
-`params.snap_palette`, which uses the same colour rules as `rtl/video.sv`.
+Each frame is one whole pass (up to 32 steps), and taking one costs the
+simulation nothing. JTAG is the limit: the USB-Blaster II moves ~23 Mbit/s,
+so a full 512×512 frame (2.1 Mbit) takes 91 ms, about 11 frames/s. IR 3
+requests the frame at half resolution (every second cell of every second
+row, a quarter of the bits), and the server uses that for any grid larger
+than 256×256 (`SERVE_ARGS=--live-res full|half|auto`). That reaches the 30
+frames/s target at 512×512; HDMI always shows full resolution.
 
-The snapshot RAM uses 39 M10K, which brings the design to 544 of 553. To free
-that space, the display buffer became a true dual-port RAM (`ram_tdp`): the
-snapshot shares the core's write port instead of needing a buffer copy of its
-own. The host-link version went to 4, so the server reloads an older
-bitstream. `make test` also reads snapshots back through the node in
-Verilator, one of them taken while the core runs back to back. It checks each
-one against the model's display values.
+**Reloading the FPGA.** Over JTAG, `make program` fails for these
+HPS-containing bitstreams once U-Boot has run (CONF_DONE never goes high; not
+understood yet). What works is U-Boot's own `fpga load`: either update
+`fpga.rbf` on the card (`make sdcard`, then power-cycle), or without touching
+the card, copy the .rbf into DDR through the HPS debug port and load it from
+the U-Boot prompt on the UART (slow, ~7 min for 4 MB):
+
+```
+pkill -x jtagd
+openocd -f ../hps_ddr/scripts/openocd-de10.cfg \
+  -c "init; halt; load_image output_files/fdtd2d.rbf 0x02000000 bin; resume; shutdown"
+python3 ../hps_ddr/scripts/uboot_cmd.py "fpga load 0 0x02000000 $(stat -c %s output_files/fdtd2d.rbf)" "bridge enable"
+``` `make test` reads frames back through the node in
+Verilator, one of them while passes run back to back, and checks them byte
+for byte against the model.

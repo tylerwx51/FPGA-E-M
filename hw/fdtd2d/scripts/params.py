@@ -6,12 +6,44 @@ table generator, the NumPy reference model and the RTL agree on one source.
 import math
 
 # --- Grid -------------------------------------------------------------------
-N = 256                    # grid is N x N, indexed [y][x] (row, column)
+# Grids live in the HPS DDR3 (rtl/fdtd_core.sv streams them through the step
+# engines), so the size is a per-slot setting rather than a constant. N is the
+# default size of a scene; every slot has its own NX x NY.
+N = 256                    # default grid is N x N, indexed [y][x] (row, column)
+MAX_NX = 512               # widest row the engines' line buffers hold
+MAX_NY = 704               # tallest grid that still fits the 720-line screen
+NX_STEP = 64               # NX must be a multiple of this (one map word); NY even
+MIN_NX = 128               # the shared source generator needs >= 64 words per row
 
 # --- Parallelism ------------------------------------------------------------
-LANES = 64                 # cells updated per clock (one 1280-bit word per field)
-WORDS = N * N // LANES     # 1024 words per field
-WPR = N // LANES           # words per grid row (4)
+# NENG step engines in a chain, each LANES cells wide: one trip through DDR
+# runs up to NENG time steps (engines past the requested count pass the data
+# through unchanged). 3 multipliers per cell -> 1.5 DSP blocks per lane.
+LANES = 2                  # cells per clock per engine
+NENG = 32                  # chained step engines = time steps per DDR pass
+MAP_CELLS = 64             # cells per material map word (256 bits, one DDR beat)
+
+# --- DDR layout (byte addresses as the FPGA-to-SDRAM bridge sees them) ---------
+DDR_BASE = 0x2000_0000     # 512 MB up: clear of U-Boot (relocated to the top of RAM)
+FIELD_OFF = 0x000_0000     # fields: 8 bytes per cell {4'b0, Hy, Hx, Ez}, raster order
+MAP_OFF = 0x040_0000       # map slot s at MAP_OFF + s * MAP_STRIDE, 4 bits per cell
+MAP_STRIDE = 0x4_0000
+DISP_OFF = 0x060_0000      # display frames: 4 buffers, 1 byte {cls, code} per cell
+DISP_STRIDE = 0x8_0000
+DISP_BUFS = 4
+MAX_CELLS = MAX_NX * 1024  # what each region is sized for
+assert MAX_CELLS * 8 <= MAP_OFF - FIELD_OFF and MAX_CELLS // 2 <= MAP_STRIDE
+assert MAX_CELLS <= DISP_STRIDE
+
+
+def check_dims(nx, ny):
+    assert MIN_NX <= nx <= MAX_NX and nx % NX_STEP == 0, nx
+    assert 2 <= ny <= MAX_NY and ny % 2 == 0, ny
+
+
+def disp_scale(nx, ny):
+    """Pixels per cell on the 1280x720 screen (rtl/video.sv)."""
+    return 2 if 2 * nx <= 1280 and 2 * ny <= 704 else 1
 
 # --- Fixed point ------------------------------------------------------------
 FIELD_W = 20               # Ez, Hx, Hy: signed 20-bit
@@ -135,16 +167,33 @@ def unpack_mat(w):
                 src=(w >> 38) & 1, cls=(w >> 39) & 3)
 
 
-def absorber_box():
-    """N x N map of vacuum inside the graded absorber frame; scenes draw on it."""
-    m = [[ID_VACUUM] * N for _ in range(N)]
-    for y in range(N):
-        for x in range(N):
-            d = min(x, y, N - 1 - x, N - 1 - y)     # distance to the nearest edge
-            if d < ABS_CELLS:
-                lvl = -(-(ABS_CELLS - d) * ABS_LEVELS // ABS_CELLS)   # integer ceil
-                m[y][x] = ID_ABS0 + min(lvl, ABS_LEVELS) - 1
-    return m
+def absorber_level(x, y, nx, ny):
+    """Graded absorber level 1..ABS_LEVELS at cell (x, y), or 0 inside the frame."""
+    d = min(x, y, nx - 1 - x, ny - 1 - y)     # distance to the nearest edge
+    if d >= ABS_CELLS:
+        return 0
+    lvl = -(-(ABS_CELLS - d) * ABS_LEVELS // ABS_CELLS)   # integer ceil
+    return min(lvl, ABS_LEVELS)
+
+
+def background(x, y, nx, ny):
+    """Default cell ID: vacuum inside the graded absorber frame. The map loader
+    (rtl/fdtd_core.sv) computes this itself, so the built-in maps only store
+    what differs from it (gen_tables.rle_encode)."""
+    lvl = absorber_level(x, y, nx, ny)
+    return ID_ABS0 + lvl - 1 if lvl else ID_VACUUM
+
+
+def absorber_box(nx=N, ny=None):
+    """ny x nx map of vacuum inside the graded absorber frame; scenes draw on it."""
+    ny = nx if ny is None else ny
+    return [[background(x, y, nx, ny) for x in range(nx)] for y in range(ny)]
+
+
+def abs_depth_table():
+    """Absorber ID by distance to the edge, d = 0 .. ABS_CELLS-1 (the loader's table)."""
+    return [ID_ABS0 + absorber_level(d, d, 2 * ABS_CELLS + 2, 2 * ABS_CELLS + 2) - 1
+            for d in range(ABS_CELLS)]
 
 
 def sine_table():

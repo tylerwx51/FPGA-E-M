@@ -21,16 +21,17 @@ extra beams at +-90 degrees with no steering, and they swing round as you
 steer.
 """
 import params as P
-from ._util import resolve
+from ._util import SIZE, resolve
 
 NAME = "phased array"
 STEERABLE = True           # the server's page shows a live "peak angle" slider with this scene
 SRC_AMP = 196608           # 8 point sources: each needs far more drive than a line source cell
 
 PARAMS = {
-    "sources": (8, 1, 24, "number of point sources"),
+    "size":    SIZE,
+    "sources": (8, 1, 48, "number of point sources"),
     "spacing": (8, 1, 40, "rows between neighbouring sources (8 = half a wavelength)"),
-    "src_x":   (40, 25, 200, "column of the array"),
+    "src_x":   (40, 25, 400, "column of the array"),
 }
 
 
@@ -38,13 +39,14 @@ def rows(**kw):
     """Grid rows of the sources, centred on the grid."""
     p = resolve(PARAMS, kw)
     n, d = p["sources"], p["spacing"]
-    return [P.N // 2 + round((i - (n - 1) / 2) * d) for i in range(n)]
+    return [p["size"] // 2 + round((i - (n - 1) / 2) * d) for i in range(n)]
 
 
 def build(**kw):
     p = resolve(PARAMS, kw)
-    m = P.absorber_box()
+    N = p["size"]
+    m = P.absorber_box(N)
     for y in rows(**kw):
-        if P.ABS_CELLS <= y < P.N - P.ABS_CELLS:
+        if P.ABS_CELLS <= y < N - P.ABS_CELLS:
             m[y][p["src_x"]] = P.ID_SOURCE
     return m

@@ -1,11 +1,11 @@
 // Verilator testbench: run N FDTD steps, dump the fields, capture one frame.
 //
 // usage: Vsim_top <steps> [bright] [scene] [events]
-//   writes build/sim_{ez,hx,hy}.hex and build/sim_frame.ppm (1280x720)
-//   and build/sim_snap_{field,class}.bin: field and class snapshots read back
-//   through the snapshot node (rtl/snap.sv) after the last step. Without
-//   events it also takes one while the core is running flat out, halfway
-//   (build/sim_snap_run.bin), to check the hold/copy interlock.
+//   writes build/sim_fields.hex (the field region of the DDR model),
+//   build/sim_frame.ppm (1280x720) and build/sim_snap.bin, a display frame
+//   read back through the snapshot node (rtl/snap.sv) after the last step.
+//   Without events it also takes one while the core runs flat out, halfway
+//   (build/sim_snap_run.bin): the frame must be one whole pass.
 //
 // events (optional): lines "<step> <frame hex>" (scripts/hostproto.py). After
 // <step> time steps (counted from the start, across clears) the core is held
@@ -32,9 +32,13 @@ static void tick() {
     top->clk = 1;
     top->eval();
     cycles++;
+    if (Verilated::gotFinish()) {
+        printf("$finish at cycle %llu\n", (unsigned long long)cycles);
+        exit(1);
+    }
 }
 
-static const int FRAME_W = 272;
+static const int FRAME_W = 288;
 
 // Bit i of a frame written as a big-endian hex string
 static int frame_bit(const std::string &hex, int i) {
@@ -89,37 +93,53 @@ static bool jtag_burst(const std::vector<std::string> &frames) {
     return ok;
 }
 
-// Snapshot node (rtl/snap.sv): one DR scan with the given IR, TDO bits
-// collected LSB first, as device_virtual_dr_shift returns them.
-static const int SNAP_WORD_W = 384, SNAP_REQ_BITS = 4096;
-static std::vector<uint8_t> snap_scan(int ir, size_t nbits) {
-    std::vector<uint8_t> out((nbits + 7) / 8, 0);
+// Snapshot node (rtl/snap.sv): IR 2 pins the newest frame, IR 1 reads the
+// 256-bit header and then NX * NY bytes. TDO bits are collected LSB first,
+// as device_virtual_dr_shift returns them.
+static const int SNAP_HDR_W = 256, SNAP_REQ_BITS = 64;
+static void snap_begin(int ir) {
     top->snap_ir = ir;
     top->snap_cdr = 1;
     tck_cycle();
     top->snap_cdr = 0;
     top->snap_sdr = 1;
-    for (size_t n = 0; n < nbits; n++) {
-        if (top->snap_tdo) out[n / 8] |= uint8_t(1u << (n % 8));
-        tck_cycle();
-    }
+}
+static void snap_end() {
     top->snap_sdr = 0;
     top->snap_ir = 0;
-    return out;
+}
+static void snap_bits(std::vector<uint8_t> &out, size_t nbits) {
+    size_t n0 = out.size() * 8;
+    out.resize((n0 + nbits + 7) / 8, 0);
+    for (size_t n = 0; n < nbits; n++) {
+        if (top->snap_tdo) out[(n0 + n) / 8] |= uint8_t(1u << ((n0 + n) % 8));
+        tck_cycle();
+    }
+}
+static void snap_request(int ir = 2) {
+    std::vector<uint8_t> dummy;
+    snap_begin(ir);
+    snap_bits(dummy, SNAP_REQ_BITS);
+    snap_end();
 }
 
-// What the server does per frame: a SNAP scan (its length covers the copy),
-// then a READ. Checks the header and writes the READ result to path.
+// What the server does per frame: a REQ scan, then a READ. Checks the header
+// and writes the READ result (header + frame) to path.
 static uint32_t snaps_taken = 0;
-static bool snapshot(int ir, const char *path) {
-    snap_scan(ir, SNAP_REQ_BITS);
-    std::vector<uint8_t> r = snap_scan(1, size_t(SNAP_WORD_W) * 1025);
-    snaps_taken++;   // exactly one new snapshot is expected (IR 1: requested by the caller)
-    uint32_t magic = r[0] | r[1] << 8, seq = r[2], busy = r[3] & 1, mode = (r[3] >> 1) & 1;
-    bool ok = magic == 0xF1D5 && seq == (snaps_taken & 0xFF) && !busy && mode == uint32_t(ir == 3);
+static bool snapshot(bool request, const char *path, bool half = false) {
+    if (request) snap_request(half ? 3 : 2);
+    std::vector<uint8_t> r;
+    snap_begin(1);
+    snap_bits(r, SNAP_HDR_W);
+    uint32_t nx = r[12] | r[13] << 8, ny = r[14] | r[15] << 8;
+    snap_bits(r, size_t(nx) * ny * 8);
+    snap_end();
+    snaps_taken++;
+    uint32_t magic = r[0] | r[1] << 8, seq = r[2], pend = r[3] & 1, hbit = (r[3] >> 1) & 1;
+    bool ok = magic == 0xF1D6 && seq == (snaps_taken & 0xFF) && !pend && nx >= 64 && ny >= 1 && hbit == half;
     if (!ok)
-        printf("snapshot header mismatch: magic=%04x seq=%u busy=%u mode=%u (expect f1d5, %u, 0, %d)\n",
-               magic, seq, busy, mode, snaps_taken & 0xFF, ir == 3);
+        printf("snapshot header mismatch: magic=%04x seq=%u pending=%u nx=%u ny=%u (expect f1d6, %u, 0)\n",
+               magic, seq, pend, nx, ny, snaps_taken & 0xFF);
     FILE *f = fopen(path, "wb");
     fwrite(r.data(), 1, r.size(), f);
     fclose(f);
@@ -127,15 +147,18 @@ static bool snapshot(int ir, const char *path) {
 }
 
 static uint32_t total = 0;   // steps run since the start, across clears
+static void wait_idle() {
+    // idle with nothing owed (a clear request starts a pass on its first idle clock)
+    for (int quiet = 0; quiet < 64; quiet = top->idle ? quiet + 1 : 0) tick();
+}
 static void run_to(uint32_t target) {
     if (target <= total) return;
-    // run is sampled at the next clock edge, so dropping it as soon as
-    // step_count reaches the goal stops at exactly that step.
-    uint32_t goal = top->step_count + (target - total);
-    top->run = 1;
-    while (top->step_count < goal) tick();
-    top->run = 0;
-    while (!top->idle) tick();
+    top->budget_in = target - total;
+    top->budget_we = 1;
+    tick();
+    top->budget_we = 0;
+    while (top->budget != 0) tick();
+    wait_idle();
     total = target;
 }
 
@@ -148,7 +171,7 @@ int main(int argc, char **argv) {
     std::map<uint32_t, std::vector<std::string>> events;
     if (scene != 0) {
         char buf[80];
-        snprintf(buf, sizeof buf, "%x0002", scene);   // op 2, reg 0 (SCENE), data = scene
+        snprintf(buf, sizeof buf, "%x00000002", scene);   // op 2, reg 0 (SCENE), data = scene
         events[0].push_back(buf);
     }
     if (argc > 4) {
@@ -166,51 +189,61 @@ int main(int argc, char **argv) {
 
     top = new Vsim_top;
     top->rst = 1;
-    top->run = 0;
+    top->budget_we = 0;
+    top->budget_in = 0;
     top->dump = 0;
     top->disp_bright = bright;
     top->tck = top->tdi = top->cdr = top->sdr = 0;
     top->snap_ir = top->snap_cdr = top->snap_sdr = 0;
     std::remove("build/sim_snap_run.bin");
+    top->snap_ir = top->snap_cdr = top->snap_sdr = 0;
     for (int i = 0; i < 4; i++) tick();
     top->rst = 0;
 
-    // Initial clear pass (65536 cycles), then run steps back to back.
-    while (!top->idle) tick();
+    // DDR probe, built-in maps, first clear pass; then steps.
+    while (top->passes < 1) {
+        tick();
+        if (cycles > 20000000) { printf("core never came out of reset (ddr_status %04x)\n", top->ddr_status); return 1; }
+    }
+    wait_idle();
+    printf("ready after %llu cycles (ddr_status %04x)\n", (unsigned long long)cycles, top->ddr_status);
     uint64_t t0 = cycles;
     bool link_ok = true;
     for (const auto &[st, frames] : events) {
         if (st > steps) break;
         run_to(st);
         link_ok &= jtag_burst(frames);
-        while (!top->idle) tick();         // a clear request runs here
+        wait_idle();                       // a clear request runs here
     }
     bool snap_ok = true;
-    if (events.empty() && steps >= 8) {
-        // Snapshot requested while steps run back to back: the copy must wait
-        // for a step boundary and hold the core, so it is one whole step.
+    if (events.empty() && steps >= 256) {
+        // Snapshot taken while passes run back to back (3 passes of 32): it
+        // must be one whole pass (the header names its step) and the core
+        // must keep going meanwhile.
         run_to(steps / 2);
+        top->budget_in = 96;
+        top->budget_we = 1;
+        tick();
+        top->budget_we = 0;
         uint64_t c0 = cycles;
-        top->run = 1;
-        while (cycles - c0 < 3000) tick();
+        while (cycles - c0 < 20000) tick();
         uint32_t before = top->step_count;
-        snap_scan(2, SNAP_REQ_BITS);                 // the request, mid-run
+        snap_ok &= snapshot(true, "build/sim_snap_run.bin");
         uint32_t after = top->step_count;
-        top->run = 0;
-        while (!top->idle) tick();
-        total = top->step_count;
-        // snapshot() with IR 1 makes its "request" scan a plain READ, so the
-        // one taken above is what it reads back (header step says which).
-        snap_ok &= snapshot(1, "build/sim_snap_run.bin");
-        if (after == before) { printf("snapshot: core did not run during the request\n"); snap_ok = false; }
+        while (top->budget != 0) tick();
+        wait_idle();
+        total = steps / 2 + 96;
+        if (after == before) { printf("snapshot: core did not run during the snapshot\n"); snap_ok = false; }
     }
     run_to(steps);
-    printf("steps=%u cycles/step=%.1f%s\n", total, double(cycles - t0) / (total ? total : 1),
+    printf("steps=%u cycles/step=%.1f passes=%u stall=%.1f%%%s\n", total,
+           double(cycles - t0) / (total ? total : 1), top->passes,
+           100.0 * top->stall_cycles / double(cycles - t0),
            events.empty() ? "" : link_ok ? ", host frames ok" : ", HOST LINK ERROR");
     if (!link_ok) return 1;
 
-    snap_ok &= snapshot(2, "build/sim_snap_field.bin");
-    snap_ok &= snapshot(3, "build/sim_snap_class.bin");
+    snap_ok &= snapshot(true, "build/sim_snap.bin");
+    snap_ok &= snapshot(true, "build/sim_snap_half.bin", true);
     printf("snapshots: %s\n", snap_ok ? "headers ok" : "HEADER ERROR");
     if (!snap_ok) return 1;
 
@@ -244,7 +277,7 @@ int main(int argc, char **argv) {
     fprintf(f, "P6\n1280 720\n255\n");
     fwrite(img.data(), 1, img.size(), f);
     fclose(f);
-    printf("wrote build/sim_frame.ppm and build/sim_*.hex\n");
+    printf("wrote build/sim_frame.ppm and build/sim_fields.hex\n");
 
     top->final();
     delete top;

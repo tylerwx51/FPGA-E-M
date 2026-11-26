@@ -8,16 +8,17 @@
 # "@@ERR nocable|nodevice|nonode <message>". <snap instance> is the live-view
 # node (hw/fdtd2d/rtl/snap.sv), -1 if the bitstream has none. Then:
 # Commands (one per line), each answered by one "@@OK <value>" or "@@ERR <msg>":
-#   status                 136-bit status word, hex
+#   status                 168-bit status word, hex
 #   shift <bits> <hex>     shift <bits> bits (frames, see hostproto.py) into the
 #                          data register; returns the status captured at its start
-#   frame <ir>             take a snapshot (ir 2 field, 3 classes) and read it
-#                          back: header word + 1024 words, hex (hostproto.py)
+#   frame <bits> [<ir>]    pin the newest display frame (REQ scan, IR 2, or 3 for
+#                          half resolution) and read it back: a <bits>-long READ
+#                          scan (256-bit header + NX*NY bytes, hostproto.snap_read_bits), hex
 #   quit
 # The device is locked only for the duration of each command, so other tools
 # (make status, make turbo) can still use the cable between commands.
 
-set status_bits 136
+set status_bits 168
 if {[llength $quartus(args)] >= 2} {
     set cmd_ch [open [lindex $quartus(args) 0] r]
     set out_ch [open [lindex $quartus(args) 1] w]
@@ -56,33 +57,30 @@ proc locked {script} {
 }
 
 # Find our nodes: the virtual JTAG instances whose captured word ends in the
-# host-link magic (fd2d) or the snapshot header magic (f1d5).
+# host-link magic (fd2d) or the snapshot header magic (f1d6).
 set zeros [string repeat 0 [expr {$status_bits / 4}]]
 set vj -1
 set sj -1
 for {set i 0} {$i < 8 && ($vj < 0 || $sj < 0)} {incr i} {
     if {![catch {locked { shift_at $i $status_bits $zeros }} v]} {
         if {[string match -nocase "*fd2d" $v]} { set vj $i }
-        if {[string match -nocase "*f1d5" $v]} { set sj $i }
+        if {[string match -nocase "*f1d6" $v]} { set sj $i }
     }
 }
 
-# Snapshot: a SNAP scan whose capture requests the copy, long enough
-# (4096 TCKs, ~170 us) to cover the wait for a step boundary plus the copy even
-# if the driver queues both scans back to back; then the READ scan.
-set snap_req_bits 4096
-set snap_read_bits [expr {384 * 1025}]
+# Snapshot: a short REQ scan (its capture pins the newest frame and starts the
+# prefetch from DDR), then the READ scan. Nothing waits for the core.
+set snap_req_bits 64
 set snap_req_zeros [string repeat 0 [expr {$snap_req_bits / 4}]]
-set snap_read_zeros [string repeat 0 [expr {$snap_read_bits / 4}]]
-proc snapshot {ir} {
-    global sj snap_req_bits snap_read_bits snap_req_zeros snap_read_zeros
+proc snapshot {bits ir} {
+    global sj snap_req_bits snap_req_zeros
     if {$sj < 0} { error "bitstream has no snapshot node" }
     device_virtual_ir_shift -instance_index $sj -ir_value $ir -no_captured_ir_value
     device_virtual_dr_shift -instance_index $sj -length $snap_req_bits -dr_value $snap_req_zeros \
         -value_in_hex -no_captured_dr_value
     device_virtual_ir_shift -instance_index $sj -ir_value 1 -no_captured_ir_value
-    return [device_virtual_dr_shift -instance_index $sj -length $snap_read_bits \
-        -dr_value $snap_read_zeros -value_in_hex]
+    return [device_virtual_dr_shift -instance_index $sj -length $bits \
+        -dr_value [string repeat 0 [expr {($bits + 3) / 4}]] -value_in_hex]
 }
 if {$vj < 0} {
     reply "@@ERR nonode $hw|$dev: no host-link node (fdtd2d bitstream not loaded)"
@@ -103,9 +101,13 @@ while {[gets $cmd_ch line] >= 0} {
                 set r [string range $r end-[expr {$status_bits / 4 - 1}] end]
             }
             frame   {
-                set ir [lindex $line 1]
+                set bits [lindex $line 1]
+                if {![string is integer -strict $bits] || $bits < 256 || $bits % 256} {
+                    error "frame: bits must be a multiple of 256"
+                }
+                set ir [expr {[llength $line] > 2 ? [lindex $line 2] : 2}]
                 if {$ir ne "2" && $ir ne "3"} { error "frame: ir must be 2 or 3" }
-                set r [locked { snapshot $ir }]
+                set r [locked { snapshot $bits $ir }]
             }
             default { error "unknown command: $cmd" }
         }

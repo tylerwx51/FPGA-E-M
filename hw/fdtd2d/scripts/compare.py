@@ -2,10 +2,11 @@
 
 usage: python3 compare.py <steps> [bright] [scene] [events]
 With an events file (see sim/tb.cpp) the model applies the same host frames
-at the same steps. Reads build/sim_{ez,hx,hy}.hex and build/sim_frame.ppm, writes
-build/model_frame.png and build/sim_frame.png. Also checks the snapshots the
-testbench read back through rtl/snap.sv (build/sim_snap_*.bin) against the
-model's display values. Exit status 1 on mismatch.
+at the same steps. Reads build/sim_fields.hex (the DDR model's field region)
+and build/sim_frame.ppm, writes build/model_frame.png and build/sim_frame.png.
+Also checks the display frames the testbench read back through rtl/snap.sv
+(build/sim_snap*.bin) against the model's display bytes. Exit status 1 on
+mismatch.
 """
 import os
 import sys
@@ -21,45 +22,49 @@ import scenes
 BUILD = "../build"
 
 
-def load_field(name):
-    """$writememh of WORDS x (LANES*20)-bit words -> N x N signed array."""
+def load_fields(nx, ny):
+    """$writememh of the field region: 256-bit words of 4 cells, cell i at
+    bits [64i +: 64] = {4'b0, Hy, Hx, Ez} -> (ez, hx, hy) arrays, ny x nx."""
     mask = (1 << P.FIELD_W) - 1
     cells = []
-    for line in open(f"{BUILD}/sim_{name}.hex"):
+    for line in open(f"{BUILD}/sim_fields.hex"):
         line = line.strip()
         if not line or line.startswith("//"):
             continue
         word = int(line, 16)
-        cells.extend((word >> (l * P.FIELD_W)) & mask for l in range(P.LANES))
-    raw = np.array(cells, dtype=np.int64)
-    raw = np.where(raw >= 1 << (P.FIELD_W - 1), raw - (1 << P.FIELD_W), raw)
-    return raw.reshape(P.N, P.N)
-
-
-SNAP_LUT = np.array([P.snap_code(v) for v in range(256)], dtype=np.uint8)
+        cells.extend((word >> (64 * i)) & ((1 << 64) - 1) for i in range(4))
+    raw = np.array(cells[:nx * ny], dtype=np.uint64)
+    out = []
+    for k in range(3):
+        v = ((raw >> np.uint64(20 * k)) & np.uint64(mask)).astype(np.int64)
+        v = np.where(v >= 1 << (P.FIELD_W - 1), v - (1 << P.FIELD_W), v)
+        out.append(v.reshape(ny, nx))
+    return out
 
 
 def load_snapshot(path):
-    """READ scan bytes -> (header, N x N codes or classes)."""
+    """READ scan bytes -> (header, ny x nx display bytes)."""
     hdr, body = H.split_snapshot(open(path, "rb").read())
-    bits = np.unpackbits(np.frombuffer(body, dtype=np.uint8), bitorder="little")
-    w = 2 if hdr["mode"] == "class" else P.SNAP_CODE_BITS
-    cells = bits.reshape(-1, w) @ (1 << np.arange(w))
-    return hdr, cells.reshape(P.N, P.N)
+    return hdr, np.frombuffer(body, dtype=np.uint8).astype(np.int64).reshape(hdr["ny"], hdr["nx"])
 
 
-def check_snapshot(path, disp10, what, want_step):
+def check_snapshot(path, disp, what, want_step):
     hdr, got = load_snapshot(path)
-    ref = (disp10 >> 8) if hdr["mode"] == "class" else SNAP_LUT[disp10 & 0xFF]
-    bad = np.argwhere(got != ref)
-    ok = hdr["magic"] == H.SNAP_MAGIC and hdr["step_count"] == want_step and not len(bad)
+    if hdr["half"]:
+        disp = disp[::2, ::2]
+    ok = hdr["magic"] == H.SNAP_MAGIC and hdr["step_count"] == want_step and got.shape == disp.shape
     if hdr["step_count"] != want_step:
         print(f"{what}: header step {hdr['step_count']}, expected {want_step}")
+    if got.shape != disp.shape:
+        print(f"{what}: {got.shape[1]} x {got.shape[0]}, expected {disp.shape[1]} x {disp.shape[0]}")
+        return False
+    bad = np.argwhere(got != disp)
     if len(bad):
         y, x = bad[0]
-        print(f"{what}: {len(bad)} mismatches, first at y={y} x={x}: sim={got[y, x]} model={ref[y, x]}")
+        print(f"{what}: {len(bad)} mismatches, first at y={y} x={x}: sim={got[y, x]:02x} model={disp[y, x]:02x}")
+        ok = False
     elif ok:
-        print(f"{what}: match (step {want_step})")
+        print(f"{what}: match (step {want_step}, {hdr['nx']} x {hdr['ny']})")
     return ok
 
 
@@ -78,6 +83,8 @@ def main():
     shift = P.DISP_SHIFT[1 if bright else 0]
     run_snap = f"{BUILD}/sim_snap_run.bin"
     run_step = load_snapshot(run_snap)[0]["step_count"] if os.path.exists(run_snap) else None
+    if run_step is not None and events:
+        run_step = None
     run_disp = None
     m = model.Model(scene)
     for n in range(steps + 1):
@@ -89,8 +96,8 @@ def main():
             m.step()
 
     ok = True
-    for name in ("ez", "hx", "hy"):
-        sim, ref = load_field(name), getattr(m, name)
+    for name, sim in zip(("ez", "hx", "hy"), load_fields(m.nx, m.ny)):
+        ref = getattr(m, name)
         bad = np.argwhere(sim != ref)
         if len(bad):
             ok = False
@@ -100,18 +107,19 @@ def main():
             print(f"{name}: match ({np.abs(ref).max()} peak)")
 
     disp = m.display_bytes(shift)
-    ok &= check_snapshot(f"{BUILD}/sim_snap_field.bin", disp, "snapshot field", m.n)
-    ok &= check_snapshot(f"{BUILD}/sim_snap_class.bin", disp, "snapshot class", m.n)
+    ok &= check_snapshot(f"{BUILD}/sim_snap.bin", disp, "snapshot", m.n)
+    ok &= check_snapshot(f"{BUILD}/sim_snap_half.bin", disp, "snapshot half-res", m.n)
     if run_step is not None:
         ok &= run_disp is not None and check_snapshot(run_snap, run_disp, "snapshot mid-run", run_step)
 
-    # Frame: the 512x512 grid region must equal the model render; outside is background.
+    # Frame: the grid region must equal the model render.
     frame = np.array(Image.open(f"{BUILD}/sim_frame.ppm"))
     Image.fromarray(frame).save(f"{BUILD}/sim_frame.png")
-    x0, y0 = (1280 - 512) // 2, (720 - 512) // 2
-    ref = model.render(m.display_bytes(P.DISP_SHIFT[1 if bright else 0]))
+    ref = model.render(disp)
+    h, w = ref.shape[:2]
+    x0, y0 = (1280 - w) // 2, (720 - h) // 2
     Image.fromarray(ref).save(f"{BUILD}/model_frame.png")
-    got = frame[y0:y0 + 512, x0:x0 + 512]
+    got = frame[y0:y0 + h, x0:x0 + w]
     diff = np.argwhere((got != ref).any(axis=2))
     if len(diff):
         ok = False

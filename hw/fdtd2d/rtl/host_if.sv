@@ -10,9 +10,9 @@
 // layout, LSB (first bit shifted) first:
 //
 //   [3:0]    op     0 nop, 1 map write, 2 register write
-//   [15:4]   addr   map write: {slot, word}; register write: register index
-//   [271:16] data   map write: 64 cells x 4-bit material ID (lane 0 = LSBs)
-//                   register write: value in the low bits
+//   [31:4]   addr   map write: {slot[2:0], word[12:0]}; register write: register index
+//   [287:32] data   map write: 64 cells x 4-bit material ID, raster order
+//                   (cell 0 in the LSBs); register write: value in the low bits
 //
 // Registers (host_regs):
 //   0  SCENE      [7:0] slot, [8] clear the fields as well
@@ -25,11 +25,15 @@
 //                 phase + y * PHASE_ROW, which tilts the wave a column of
 //                 sources sends out (beam steering); 0 = all in phase
 //   16+s AMP[s]   [19:0] source amplitude used while slot s runs
+//   48+s DIMS[s]  [9:0] NX, [25:16] NY of slot s (NX a multiple of 64 in
+//                 128..512, NY even, <= 704); when the running grid's size
+//                 changes the fields are cleared
 //   32+i MAT[i]   [40:0] material i: {cls[1:0], src, pec, lossy, kh[17:0], ke[17:0]}
 //                 (params.pack_mat), written into the back bank
 //
-// SCENE, PHASE_INC, PHASE_ROW and AMP are double buffered: the core picks them up only
-// between time steps, so a swap to a freshly written idle slot is tear free.
+// SCENE, PHASE_INC, PHASE_ROW, AMP and DIMS are double buffered: the core picks them
+// up only between passes, so a swap to a freshly written idle slot is tear free.
+// Map words go straight to the slot's region in DDR.
 //
 // The material table (what each 4-bit cell ID means) has two banks of 16
 // entries. MAT writes go to the back bank and MAT_COMMIT makes it the front one
@@ -39,23 +43,26 @@
 // gen/mat_lut (params.material_table) into both banks, before the core's first
 // step: the 1024-cycle reset clear covers the 34 cycles it takes.
 //
-// Capturing the data register (start of every DR shift) loads a 136-bit status
+// Capturing the data register (start of every DR shift) loads a 168-bit status
 // word that shifts out first:
 //   [15:0] 0xFD2D magic, [31:16] frames received, [63:32] step counter (Gray),
 //   [71:64] running slot, [79:72] CTRL, [87:80] number of slots, [95:88] version,
 //   [103:96] frames applied on the clk side (low 8 bits),
-//   [135:104] build ID (gen/build_id.mif, see scripts/build_id.py)
+//   [135:104] build ID (gen/build_id.mif, see scripts/build_id.py),
+//   [151:136] DDR status: [3:0] core state, [4] DDR probe passed, [5] built-in
+//   maps loaded, [15:8] probe retries; [167:152] 0
 
 /* verilator lint_off DECLFILENAME */
 package host_pkg;
-    localparam int FRAME_W  = 272;
-    localparam int STATUS_W = 136;
+    localparam int FRAME_W  = 288;
+    localparam int STATUS_W = 168;
     localparam logic [15:0] SYNC = 16'hB5E7;
     localparam logic [3:0] OP_MAP = 4'd1, OP_REG = 4'd2;
     localparam int REG_SCENE = 0, REG_CLEAR = 1, REG_PHASE_INC = 2, REG_CTRL = 3,
-                   REG_MAT_COMMIT = 4, REG_PHASE_ROW = 5, REG_AMP = 16, REG_MAT = 32;
+                   REG_MAT_COMMIT = 4, REG_PHASE_ROW = 5, REG_AMP = 16, REG_MAT = 32, REG_DIMS = 48;
     localparam logic [15:0] MAGIC   = 16'hFD2D;
-    localparam logic [7:0]  VERSION = 8'd6;     // 4: rtl/snap.sv present, 5: writable material table, 6: PHASE_ROW
+    localparam logic [7:0]  VERSION = 8'd7;     // 4: rtl/snap.sv present, 5: writable material table, 6: PHASE_ROW,
+                                                // 7: grids in DDR (DIMS, wider frames, frame snapshots)
 endpackage
 
 // TCK-domain shift register and the handoff of whole frames to clk.
@@ -69,7 +76,7 @@ module jtag_frame_rx
     input  logic                active,       // our IR value is selected
     input  logic                cdr,          // virtual Capture-DR
     input  logic                sdr,          // virtual Shift-DR
-    input  logic [63:0]         status,       // clk domain, quasi-static; [63:56] unused
+    input  logic [79:0]         status,       // clk domain, quasi-static; [63:56] unused, [79:64] DDR status
     // clk side
     input  logic                clk,
     output logic                frame_valid,  // 1-cycle pulse
@@ -86,16 +93,16 @@ module jtag_frame_rx
     logic [CW-1:0]      bitcnt;
     logic               synced;               // SYNC seen in this scan
     logic [15:0]        win;                  // last 16 bits while hunting for SYNC
-    logic [63:0]        st0, st1;             // status synchronised to TCK
+    logic [79:0]        st0, st1;             // status synchronised to TCK
     logic [31:0]        bid, bid0, bid1;      // build ID (clk ROM), and in TCK
 
     always_ff @(posedge tck) begin
-        st0 <= {applied, status[55:0]};
+        st0 <= {status[79:64], applied, status[55:0]};
         st1 <= st0;
         bid0 <= bid;
         bid1 <= bid0;
         if (active && cdr) begin
-            sr     <= FRAME_W'({bid1, st1[63:56], VERSION, st1[55:0], nframes, MAGIC});
+            sr     <= FRAME_W'({st1[79:64], bid1, st1[63:56], VERSION, st1[55:0], nframes, MAGIC});
             bitcnt <= '0;
             synced <= 1'b0;
             win    <= '0;
@@ -153,10 +160,13 @@ module host_regs
     output logic [19:0]         amp,
     output logic [31:0]         phase_inc,
     output logic [31:0]         phase_row,
+    output logic [9:0]          nx,           // running grid size
+    output logic [9:0]          ny,
     output logic                clr_owed,     // clear request (held until the core is idle)
     output logic                map_we,
-    output logic [SCENE_W+9:0]  map_waddr,
-    output logic [LANES*4-1:0]  map_wd,
+    output logic [2:0]          map_slot,
+    output logic [12:0]         map_word,
+    output logic [255:0]        map_wd,
     output logic                mat_we,       // material table write: {bank, id}
     output logic [4:0]          mat_waddr,
     output logic [MAT_W-1:0]    mat_wd,
@@ -166,12 +176,13 @@ module host_regs
     output logic [4:0]          ctrl
 );
     wire [3:0]   op   = frame[3:0];
-    wire [11:0]  addr = frame[15:4];
-    wire [255:0] data = frame[271:16];
+    wire [27:0]  addr = frame[31:4];
+    wire [255:0] data = frame[287:32];
     wire         wr   = frame_valid && op == OP_REG;
 
     logic [SCENE_W-1:0] s_scene;
     logic [19:0]        s_amp [N_SCENES];
+    logic [19:0]        s_dims [N_SCENES];    // {ny, nx}
     logic [31:0]        s_inc;
     logic [31:0]        s_row;
     logic               s_bank;               // front bank after the pending commits
@@ -185,12 +196,17 @@ module host_regs
     rom #(.W(MAT_W), .AW(4), .INIT("gen/mat_lut")) u_mat_rom (
         .clk, .addr(ld[3:0]), .q(rom_q));
 
-    wire mat_reg = wr && addr[11:4] == 8'(REG_MAT >> 4);
+    wire mat_reg = wr && addr[27:4] == 24'(REG_MAT >> 4);
+
+    function automatic logic [19:0] dims20(input logic [31:0] d);   // {ny, nx} 16-bit fields -> 10-bit
+        return {d[25:16], d[9:0]};
+    endfunction
 
     always_ff @(posedge clk) begin
-        map_we    <= frame_valid && op == OP_MAP && int'(addr[SCENE_W+9:10]) < N_SCENES;
-        map_waddr <= addr[SCENE_W+9:0];
-        map_wd    <= data[LANES*4-1:0];
+        map_we    <= frame_valid && op == OP_MAP && int'(addr[15:13]) < N_SCENES && addr[27:16] == 0;
+        map_slot  <= addr[15:13];
+        map_word  <= addr[12:0];
+        map_wd    <= data;
 
         ld_a1 <= ld[4:0];
         ld_a2 <= ld_a1;
@@ -209,7 +225,11 @@ module host_regs
             s_scene  <= '0;
             s_inc    <= PHASE_INC;
             s_row    <= '0;
-            for (int s = 0; s < N_SCENES; s++) s_amp[s] <= src_amp(SCENE_W'(s));
+            for (int s = 0; s < N_SCENES; s++) begin
+                s_amp[s]  <= src_amp(SCENE_W'(s));
+                s_dims[s] <= dims20(scene_dims(SCENE_W'(s)));
+            end
+            {ny, nx} <= dims20(scene_dims('0));
             ctrl     <= '0;
             clr_owed <= 1'b0;
             s_bank   <= 1'b0;
@@ -226,22 +246,27 @@ module host_regs
                 s_scene  <= (int'(s_scene) == N_SCENES - 1) ? '0 : s_scene + 1'b1;
                 clr_owed <= 1'b1;
             end else if (wr) begin
-                if (addr == 12'(REG_SCENE) && int'(data[7:0]) < N_SCENES) begin
+                if (addr == 28'(REG_SCENE) && int'(data[7:0]) < N_SCENES) begin
                     s_scene <= data[SCENE_W-1:0];
                     if (data[8]) clr_owed <= 1'b1;
                 end
-                if (addr == 12'(REG_CLEAR))     clr_owed <= 1'b1;
-                if (addr == 12'(REG_PHASE_INC)) s_inc <= data[31:0];
-                if (addr == 12'(REG_PHASE_ROW)) s_row <= data[31:0];
-                if (addr == 12'(REG_CTRL))      ctrl  <= data[4:0];
-                if (addr == 12'(REG_MAT_COMMIT)) s_bank <= ~s_bank;
-                for (int s = 0; s < N_SCENES; s++)
-                    if (addr == 12'(REG_AMP + s)) s_amp[s] <= data[19:0];
+                if (addr == 28'(REG_CLEAR))     clr_owed <= 1'b1;
+                if (addr == 28'(REG_PHASE_INC)) s_inc <= data[31:0];
+                if (addr == 28'(REG_PHASE_ROW)) s_row <= data[31:0];
+                if (addr == 28'(REG_CTRL))      ctrl  <= data[4:0];
+                if (addr == 28'(REG_MAT_COMMIT)) s_bank <= ~s_bank;
+                for (int s = 0; s < N_SCENES; s++) begin
+                    if (addr == 28'(REG_AMP + s))  s_amp[s]  <= data[19:0];
+                    if (addr == 28'(REG_DIMS + s)) s_dims[s] <= {data[25:16], data[9:0]};
+                end
             end
-            // Live values only move between time steps.
+            // Live values only move between passes. A new grid size restarts.
             if (core_idle) begin
                 scene     <= s_scene;
                 amp       <= s_amp[s_scene];
+                nx        <= s_dims[s_scene][9:0];
+                ny        <= s_dims[s_scene][19:10];
+                if (s_dims[s_scene] != {ny, nx}) clr_owed <= 1'b1;
                 phase_inc <= s_inc;
                 phase_row <= s_row;
                 mat_bank  <= s_bank;

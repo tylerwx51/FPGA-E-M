@@ -22,11 +22,12 @@ SCENE  ?= 0
 CABLE  ?= DE-SoC [1-10.3]
 PORT   ?= 8000
 
-RTL  := gen/fdtd_pkg.sv rtl/host_if.sv rtl/snap.sv rtl/ram_tdp.sv rtl/rom.sv rtl/fdtd_core.sv rtl/video.sv
-GEN  := gen/fdtd_pkg.sv $(foreach r,mat_map mat_lut sine ramp cmap,gen/$(r).hex gen/$(r).mif)
+RTL  := gen/fdtd_pkg.sv rtl/host_if.sv rtl/snap.sv rtl/ram_tdp.sv rtl/rom.sv rtl/fifo.sv \
+        rtl/fdtd_engine.sv rtl/fdtd_srcgen.sv rtl/fdtd_core.sv rtl/video.sv
+GEN  := gen/fdtd_pkg.sv $(foreach r,map_rle mat_lut sine ramp pal,gen/$(r).hex gen/$(r).mif)
 BID  := gen/build_id.hex
 
-.PHONY: gen test test-live model sim lint build fit program status turbo serve clean
+.PHONY: gen test test-live model sim lint qsys pins build fit rbf sdcard program status turbo serve clean
 
 gen: $(GEN)
 $(GEN) &: scripts/params.py scripts/scenes/*.py scripts/gen_tables.py
@@ -37,11 +38,11 @@ $(GEN) &: scripts/params.py scripts/scenes/*.py scripts/gen_tables.py
 $(BID): $(GEN) $(RTL) rtl/adv7513_init.sv rtl/fdtd2d_top.sv fdtd2d.qsf fdtd2d.sdc
 	python3 scripts/build_id.py gen
 
-build/obj/Vsim_top: $(GEN) $(BID) $(RTL) sim/sim_top.sv sim/tb.cpp
+build/obj/Vsim_top: $(GEN) $(BID) $(RTL) sim/ddr_model.sv sim/sim_top.sv sim/tb.cpp
 	mkdir -p build
 	verilator --cc --exe --build -O3 -j 0 --top-module sim_top \
 	  -Wall -Wno-MULTIDRIVEN -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM \
-	  -Mdir build/obj -o Vsim_top $(RTL) sim/sim_top.sv sim/tb.cpp
+	  -Mdir build/obj -o Vsim_top $(RTL) sim/ddr_model.sv sim/sim_top.sv sim/tb.cpp
 
 sim: build/obj/Vsim_top
 	./build/obj/Vsim_top $(STEPS) $(BRIGHT) $(SCENE)
@@ -64,18 +65,41 @@ model: $(GEN)
 	cd scripts && python3 model.py $(STEPS) ../build/model.png $(SCENE)
 
 lint: $(GEN) $(BID)
-	verilator --lint-only -Wall -Wno-MULTIDRIVEN -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM \
+	verilator --lint-only -Wall -Wno-MULTIDRIVEN -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM -Wno-UNDRIVEN \
 	  --top-module fdtd2d_top $(RTL) rtl/adv7513_init.sv rtl/fdtd2d_top.sv
+
+# The HPS (only its FPGA-to-SDRAM bridge and DDR3 interface) comes from
+# Platform Designer: ../hps_ddr/make_soc.tcl, shared with the DDR test design.
+QSYS := soc_system/synthesis/soc_system.qip
+qsys: $(QSYS)
+soc_system.qsys: ../hps_ddr/make_soc.tcl
+	qsys-script --script=../hps_ddr/make_soc.tcl
+$(QSYS): soc_system.qsys
+	qsys-generate soc_system.qsys --synthesis=VERILOG --output-directory=soc_system \
+	  --family="Cyclone V" --part=5CSEBA6U23I7
+
+# Re-run only if the memory interface changes; the result is already in fdtd2d.qsf.
+pins: $(QSYS) $(GEN) $(BID)
+	quartus_map fdtd2d
+	quartus_sta -t soc_system/synthesis/submodules/hps_sdram_p0_pin_assignments.tcl fdtd2d
 
 # Both record the build ID next to the .sof so `make serve` can tell whether
 # the board runs it.
-build: $(GEN) $(BID)
+build: $(QSYS) $(GEN) $(BID)
 	quartus_sh --flow compile fdtd2d
 	cp $(BID) output_files/fdtd2d.build_id
 
-fit: $(GEN) $(BID)
+fit: $(QSYS) $(GEN) $(BID)
 	QUARTUS_FULL_FIT=1 quartus_sh --flow compile fdtd2d
 	cp $(BID) output_files/fdtd2d.build_id
+
+# SD card for the board: U-Boot sets up the DDR, loads this bitstream and
+# enables the FPGA-to-SDRAM bridge (../hps_ddr/README, nix/uboot-de10-nano.nix).
+rbf: output_files/fdtd2d.rbf
+output_files/fdtd2d.rbf: output_files/fdtd2d.sof
+	quartus_cpf -c -o bitstream_compression=on $< $@
+sdcard: output_files/fdtd2d.rbf
+	$(MAKE) -C ../hps_ddr sdcard RBF=$(CURDIR)/output_files/fdtd2d.rbf
 
 program:
 	quartus_pgm -c "$(CABLE)" -m jtag -o "p;output_files/fdtd2d.sof@2"
@@ -90,4 +114,4 @@ serve:
 	cd ../../tools/fdtd2d-server && python3 server.py --port $(PORT) $(SERVE_ARGS)
 
 clean:
-	rm -rf build gen db incremental_db output_files
+	rm -rf build gen db incremental_db output_files soc_system soc_system.sopcinfo

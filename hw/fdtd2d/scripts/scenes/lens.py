@@ -15,16 +15,17 @@ for comparison.
 import math
 
 import params as P
-from ._util import coverage, resolve
+from ._util import SIZE, coverage, resolve
 
 NAME = "lens"
 SRC_AMP = 24576
 
 PARAMS = {
-    "radius":    (140, 40, 400, "surface radius of curvature in cells (focal length ~ radius)"),
-    "thickness": (32, 4, 80, "centre thickness in cells"),
-    "lens_x":    (70, 30, 220, "column of the lens centre"),
-    "src_x":     (34, 25, 120, "column of the vertical line source"),
+    "size":      SIZE,
+    "radius":    (140, 40, 800, "surface radius of curvature in cells (focal length ~ radius)"),
+    "thickness": (32, 4, 160, "centre thickness in cells"),
+    "lens_x":    (70, 30, 470, "column of the lens centre"),
+    "src_x":     (34, 25, 240, "column of the vertical line source"),
     "smooth":    (1, 0, 1, "1: grade the glass at the curved surfaces; 0: plain staircase"),
 }
 
@@ -35,8 +36,9 @@ EDGE = 0.75
 
 def build(**kw):
     p = resolve(PARAMS, kw)
-    r, t, cx, cy = p["radius"], p["thickness"], p["lens_x"], P.N // 2
-    m = P.absorber_box()
+    N = p["size"]
+    r, t, cx, cy = p["radius"], p["thickness"], p["lens_x"], N // 2
+    m = P.absorber_box(N)
     # Disc centres sit R - t/2 either side of the lens centre.
     off = r - t / 2
     xl, xr = cx - off, cx + off
@@ -49,8 +51,8 @@ def build(**kw):
     def inside(px, py):
         return depth(px, py) >= 0
 
-    for y in range(P.ABS_CELLS, P.N - P.ABS_CELLS):
-        for x in range(P.ABS_CELLS, P.N - P.ABS_CELLS):
+    for y in range(P.ABS_CELLS, N - P.ABS_CELLS):
+        for x in range(P.ABS_CELLS, N - P.ABS_CELLS):
             d = depth(x + 0.5, y + 0.5)
             if not p["smooth"]:
                 frac = 1.0 if d >= 0 else 0.0
@@ -61,6 +63,6 @@ def build(**kw):
             else:
                 frac = coverage(inside, x, y)
             m[y][x] = P.glass_id(frac)
-    for y in range(P.ABS_CELLS, P.N - P.ABS_CELLS):
+    for y in range(P.ABS_CELLS, N - P.ABS_CELLS):
         m[y][p["src_x"]] = P.ID_SOURCE
     return m

@@ -1,17 +1,29 @@
 // 1280x720 @ 60 Hz (CEA-861 VIC 4, 74.25 MHz pixel clock) video output.
 //
-// Reads the 256x256 display buffer and draws it 2x (512x512) in the centre of
-// the screen. The buffer holds LANES cells per word; each cell is
-// {class[1:0], value[7:0]} and the value indexes a 256-entry colormap ROM. PEC cells draw grey, absorber
-// cells are dimmed and glass cells get a teal floor.
+// Draws the newest display frame from DDR in the centre of the screen: grids
+// up to 640 x 352 at 2x, larger ones at 1x (params.disp_scale). The frame
+// to show is picked at the start of each vertical blank (vbuf, which the
+// core then leaves alone), so a picture never mixes two passes. One line
+// ahead of each grid row, the row's bytes (one per cell, {class, code}) are
+// fetched into a two-row line buffer; each byte indexes the palette ROM
+// (params.snap_palette), which already applies the class colours: PEC grey,
+// absorber dimmed, glass with a teal floor.
 module video
     import fdtd_pkg::*;
 (
     input  logic        clk,
     input  logic        rst,
-    // display buffer read port (2-cycle latency RAM in the parent)
-    output logic [9:0]          buf_addr,
-    input  logic [LANES*10-1:0] buf_q,
+    // frame to show
+    input  logic [1:0]  latest,
+    input  logic [63:0] latest_meta,   // {ny, nx, 1'b0, slot, map_writes, step}
+    output logic [1:0]  vbuf,
+    // DDR reads (fdtd_core read arbiter, client 0)
+    output logic        rd_req,
+    output logic [26:0] rd_addr,
+    output logic [4:0]  rd_len,
+    input  logic        rd_ack,
+    input  logic        rd_dv,
+    input  logic [255:0] rd_data,
     // outputs
     output logic        frame_start,   // 1-cycle pulse at the start of vertical blanking
     output logic        de,
@@ -23,13 +35,12 @@ module video
     localparam int V_ACT = 720,  V_FP = 5,   V_SYNC = 5,  V_BP = 20;
     localparam int H_TOT = H_ACT + H_FP + H_SYNC + H_BP;   // 1650
     localparam int V_TOT = V_ACT + V_FP + V_SYNC + V_BP;   // 750
-    localparam int X0 = (H_ACT - 2 * N) / 2;               // 384
-    localparam int Y0 = (V_ACT - 2 * N) / 2;               // 104
     localparam int BORDER = 3;
+    localparam logic [26:0] DISP_W0 = 27'((DDR_BASE + DISP_OFF) >> 5);
+    localparam logic [26:0] DISP_SW = 27'(DISP_STRIDE >> 5);
 
-    localparam logic [23:0] BG     = 24'h10_10_18;
-    localparam logic [23:0] FRAME  = 24'h50_50_60;
-    localparam logic [23:0] PEC_C  = 24'hB0_B0_B0;
+    localparam logic [23:0] BG    = 24'h10_10_18;
+    localparam logic [23:0] FRAME = 24'h50_50_60;
 
     // ---------------- timing counters ----------------
     logic [10:0] hc;
@@ -47,17 +58,77 @@ module video
     end
     assign frame_start = !rst && (hc == 0) && (vc == 10'(V_ACT));
 
-    // ---------------- stage 1: geometry ----------------
-    wire signed [12:0] gx = 13'(hc) - 13'(X0);
-    wire signed [12:0] gy = 13'(vc) - 13'(Y0);
-    localparam logic signed [12:0] G0 = 13'sd0;
-    localparam logic signed [12:0] G1 = 13'(2 * N);
-    localparam logic signed [12:0] B0 = 13'sd0 - 13'(BORDER);
-    localparam logic signed [12:0] B1 = 13'(2 * N + BORDER);
-    wire in_grid   = (gx >= G0) && (gx < G1) && (gy >= G0) && (gy < G1);
-    wire in_border = (gx >= B0) && (gx < B1) && (gy >= B0) && (gy < B1);
+    // ---------------- per-frame geometry ----------------
+    logic [9:0]  fnx, fny;
+    logic        s2;                   // 2x scale
+    logic [10:0] gw;                   // grid width / height on screen
+    logic [9:0]  gh;
+    logic [10:0] x0;
+    logic [9:0]  y0;
+    always_ff @(posedge clk) begin
+        if (rst) begin
+            vbuf <= '0;  fnx <= 10'd256;  fny <= 10'd256;
+        end else if (frame_start) begin
+            vbuf <= latest;
+            fnx  <= latest_meta[53:44];
+            fny  <= latest_meta[63:54];
+        end
+        s2 <= (fnx <= 10'd640) && (fny <= 10'd352);
+        gw <= s2 ? {fnx, 1'b0} : 11'(fnx);
+        gh <= s2 ? {fny[8:0], 1'b0} : fny;
+        x0 <= 11'((12'(H_ACT) - 12'(gw)) >> 1);
+        y0 <= 10'((11'(V_ACT) - 11'(gh)) >> 1);
+    end
 
-    // Sync/flag delay line: d_x[D] lines up with cmap_q / cls6 (stage 6)
+    // ---------------- row fetch, one line ahead ----------------
+    // At the start of line v, fetch grid row r if line v+1 is that row's first.
+    wire signed [11:0] ny1  = 12'(vc) + 12'sd1 - 12'(y0);    // grid line of the next screen line
+    wire               nrow = ny1 >= 0 && ny1 < 12'(gh) && (!s2 || !ny1[0]);
+    wire [9:0]         nr   = s2 ? 10'(ny1 >> 1) : 10'(ny1);
+    logic [26:0] row_base;            // word address of row nr
+    logic [4:0]  fill;                // line buffer write pointer {half, beat}
+    logic [26:0] next_base;
+    logic        armed;               // a frame start has set the geometry up
+    always_ff @(posedge clk) begin
+        if (rst) begin
+            rd_req <= 1'b0;
+            armed  <= 1'b0;
+        end else begin
+            if (vc == 10'(V_ACT) && hc == 11'd2) begin
+                next_base <= DISP_W0 + 27'(vbuf) * DISP_SW;      // row 0 of the frame
+                armed     <= 1'b1;
+            end
+            if (hc == 11'd8 && nrow && armed) begin
+                rd_req  <= 1'b1;
+                rd_addr <= next_base;
+                rd_len  <= 5'(fnx >> 5);
+                fill    <= {nr[0], 4'b0};
+                next_base <= next_base + 27'(fnx >> 5);
+            end
+            if (rd_ack) rd_req <= 1'b0;
+        end
+        if (rd_dv) fill <= fill + 1'b1;
+    end
+
+    // line buffer: 2 rows x 16 beats of 32 bytes
+    logic [4:0]   lb_ra;
+    logic [255:0] lb_q;
+    (* ramstyle = "M10K" *) logic [255:0] lb [0:31];
+    logic [255:0] lb_r;
+    always_ff @(posedge clk) begin
+        if (rd_dv) lb[fill[4:0]] <= rd_data;
+        lb_r <= lb[lb_ra];
+        lb_q <= lb_r;
+    end
+
+    // ---------------- stage 1: geometry ----------------
+    wire signed [12:0] gx = 13'(hc) - 13'(x0);
+    wire signed [12:0] gy = 13'(vc) - 13'(y0);
+    wire in_grid   = (gx >= 0) && (gx < 13'(gw)) && (gy >= 0) && (gy < 13'(gh));
+    wire in_border = (gx >= -13'sd3) && (gx < 13'(gw) + 13'sd3) && (gy >= -13'sd3) && (gy < 13'(gh) + 13'sd3);
+    wire [9:0] cx  = s2 ? 10'(gx >> 1) : 10'(gx);
+    wire [9:0] cy  = s2 ? 10'(gy >> 1) : 10'(gy);
+
     localparam int D = 6;
     logic [D:1] d_de, d_hs, d_vs, d_grid, d_border;
     always_ff @(posedge clk) begin
@@ -68,53 +139,29 @@ module video
         d_border <= {d_border[D-1:1], in_border};
     end
 
-    // stage 1 register: buffer word + lane (cell = pixel / 2; word = cell / LANES)
-    localparam int LB = $clog2(LANES);
-    logic [LB-1:0] lane1, lane2, lane3;
+    // stage 1 register: line buffer word + byte; stages 2-3 read; stage 4 byte select
+    logic [4:0] byte1, byte2, byte3;
     always_ff @(posedge clk) begin
-        buf_addr <= {gy[8:1], gx[8:LB+1]};
-        lane1    <= gx[LB:1];
-        lane2    <= lane1;
-        lane3    <= lane2;
+        lb_ra <= {cy[0], cx[8:5]};
+        byte1 <= cx[4:0];
+        byte2 <= byte1;
+        byte3 <= byte2;
     end
+    logic [7:0] pix4;
+    always_ff @(posedge clk) pix4 <= lb_q[byte3*8 +: 8];
 
-    // stages 2-3: display buffer read (buf_q valid at stage 3), lane select -> stage 4
-    logic [9:0] pix4;
-    always_ff @(posedge clk) pix4 <= buf_q[lane3*10 +: 10];
-
-    // stages 5-6: colormap ROM
-    logic [23:0] cmap_q;
-    rom #(.W(24), .AW(8), .INIT("gen/cmap")) u_cmap (
-        .clk(clk), .addr(pix4[7:0]), .q(cmap_q));
-
-    logic [1:0] cls5, cls6;
-    always_ff @(posedge clk) begin
-        cls5 <= pix4[9:8];
-        cls6 <= cls5;
-    end
-
-    // Glass (fiber core) cells: each channel at least GLASS_FLOOR, so the
-    // core shows as a dim teal band without hiding the field on it
-    wire [23:0] glass_rgb = {
-        (cmap_q[23:16] > GLASS_FLOOR[23:16]) ? cmap_q[23:16] : GLASS_FLOOR[23:16],
-        (cmap_q[15:8]  > GLASS_FLOOR[15:8])  ? cmap_q[15:8]  : GLASS_FLOOR[15:8],
-        (cmap_q[7:0]   > GLASS_FLOOR[7:0])   ? cmap_q[7:0]   : GLASS_FLOOR[7:0]};
+    // stages 5-6: palette ROM
+    logic [23:0] pal_q;
+    rom #(.W(24), .AW(8), .INIT("gen/pal")) u_pal (.clk(clk), .addr(pix4), .q(pal_q));
 
     // stage 7: final colour
     always_ff @(posedge clk) begin
         de <= d_de[D];
         hs <= d_hs[D];
         vs <= d_vs[D];
-        if (!d_de[D])
-            rgb <= '0;
-        else if (d_grid[D])
-            rgb <= (cls6 == CLASS_PEC)      ? PEC_C :
-                   (cls6 == CLASS_ABSORBER) ? {1'b0, cmap_q[23:17], 1'b0, cmap_q[15:9], 1'b0, cmap_q[7:1]} :
-                   (cls6 == CLASS_GLASS)    ? glass_rgb :
-                                              cmap_q;
-        else if (d_border[D])
-            rgb <= FRAME;
-        else
-            rgb <= BG;
+        if (!d_de[D])           rgb <= '0;
+        else if (d_grid[D])     rgb <= pal_q;
+        else if (d_border[D])   rgb <= FRAME;
+        else                    rgb <= BG;
     end
 endmodule

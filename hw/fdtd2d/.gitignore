@@ -8,3 +8,8 @@ output_files/
 *.qws
 c5_pin_model_dump.txt
 scripts/__pycache__/
+soc_system/
+soc_system.qsys
+soc_system.sopcinfo
+hps_isw_handoff/
+hps_sdram_p0_*

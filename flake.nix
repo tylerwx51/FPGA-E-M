@@ -26,6 +26,13 @@
       armCross = pkgs.pkgsCross.armv7l-hf-multiplatform.buildPackages;
     in
     {
+      # U-Boot SPL+proper for FPGA-to-SDRAM use without Linux (hw/hps_ddr).
+      packages.${system} = {
+        uboot-de10-nano = pkgs.callPackage ./nix/uboot-de10-nano.nix { };
+        # same, with an early debug UART and panics that hang (for bring-up)
+        uboot-de10-nano-debug = pkgs.callPackage ./nix/uboot-de10-nano.nix { debug = true; };
+      };
+
       devShells.${system}.default = pkgs.mkShell {
         packages = [
           # --- Synthesis / place & route / programming (vendor) ---

@@ -15,32 +15,34 @@ the guided light leaks across to it (with a 6-cell gap ~90% crosses over, and
 with 8 about 20%). Cores draw with a teal tint.
 """
 import params as P
-from ._util import resolve
+from ._util import SIZE, resolve
 
 NAME = "two fibers"
 SRC_AMP = 24576
 
 PARAMS = {
+    "size":    SIZE,
     "fiber_w": (6, 1, 40, "core width in cells (6 is single mode at n = 1.5)"),
-    "gap":     (12, 0, 120, "vacuum between the two cores"),
-    "src_x":   (P.ABS_CELLS + 16, 25, 200, "source column, inside the upper core"),
+    "gap":     (12, 0, 240, "vacuum between the two cores"),
+    "src_x":   (P.ABS_CELLS + 16, 25, 400, "source column, inside the upper core"),
     "src_inset": (1, 0, 19, "glass rows between the source bar and each core edge"),
 }
 
 
 def build(**kw):
     p = resolve(PARAMS, kw)
+    N = p["size"]
     w, gap = p["fiber_w"], p["gap"]
-    a_y = P.N // 2 - gap // 2 - w          # upper core rows [a_y, a_y + w)
-    b_y = P.N // 2 + gap - gap // 2        # lower core rows [b_y, b_y + w)
-    m = P.absorber_box()
+    a_y = N // 2 - gap // 2 - w          # upper core rows [a_y, a_y + w)
+    b_y = N // 2 + gap - gap // 2        # lower core rows [b_y, b_y + w)
+    m = P.absorber_box(N)
     for y0 in (a_y, b_y):
-        for y in range(max(0, y0), min(P.N, y0 + w)):
-            for x in range(P.N):
+        for y in range(max(0, y0), min(N, y0 + w)):
+            for x in range(N):
                 m[y][x] = P.ID_GLASS
     # Source bar centred in the upper core, inset from both edges (at least 1 cell).
     h = max(1, w - 2 * p["src_inset"])
     s_y = a_y + (w - h) // 2
-    for y in range(max(0, s_y), min(P.N, s_y + h)):
+    for y in range(max(0, s_y), min(N, s_y + h)):
         m[y][p["src_x"]] = P.ID_SOURCE
     return m

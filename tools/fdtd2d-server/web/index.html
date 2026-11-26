@@ -29,7 +29,7 @@ section { background: var(--panel); border: 1px solid var(--line); border-radius
 h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; }
 .scene-grid { display: grid; gap: 16px; grid-template-columns: 300px minmax(0, 1fr); }
 @media (max-width: 640px) { .scene-grid { grid-template-columns: minmax(0, 1fr); } }
-canvas { width: 100%; max-width: 512px; aspect-ratio: 1; image-rendering: pixelated;
+canvas { width: 100%; max-width: 512px; image-rendering: pixelated;
          border-radius: 6px; border: 1px solid var(--line); background: #000; display: block; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; color: var(--muted); font-size: 12px; }
 .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
@@ -96,7 +96,7 @@ main.offline section { opacity: .55; pointer-events: none; }
       <canvas id="live" width="256" height="256"></canvas>
       <div id="live-off">waiting for frames…</div>
     </div>
-    <p class="hint">Ez read back from the board over JTAG, one whole time step per frame, drawn like the HDMI output.</p>
+    <p class="hint">Ez read back from the board's DDR over JTAG, one whole pass (up to 32 time steps) per frame, drawn like the HDMI output.</p>
   </section>
   <section>
     <h2>Scene</h2>
@@ -235,8 +235,10 @@ function schedulePreview() { clearTimeout(previewTimer); previewTimer = setTimeo
 
 async function preview() {
   try {
-    const { ids } = await api("/api/preview", { scene: cur.id, params: knobs() });
-    const raw = atob(ids), ctx = $("map").getContext("2d"), img = ctx.createImageData(256, 256);
+    const { ids, nx, ny } = await api("/api/preview", { scene: cur.id, params: knobs() });
+    const cv = $("map");
+    if (cv.width !== nx || cv.height !== ny) { cv.width = nx; cv.height = ny; }
+    const raw = atob(ids), ctx = cv.getContext("2d"), img = ctx.createImageData(nx, ny);
     for (let i = 0; i < raw.length; i++) {
       const c = COLORS[raw.charCodeAt(i)] || [255, 0, 255];
       img.data.set([c[0], c[1], c[2], 255], i * 4);
@@ -301,7 +303,7 @@ function renderStatus(st) {
   if (!st.connected) return;
   $("s-scene").textContent = `${st.scene} · ${st.slots[st.scene]}`;
   $("s-step").textContent = st.step_count.toLocaleString();
-  $("s-rate").textContent = st.steps_per_s.toLocaleString();
+  $("s-rate").textContent = st.steps_per_s.toLocaleString() + (st.ddr && st.ddr !== "idle" && st.ddr !== "pass" && st.ddr !== "guard" ? ` (DDR: ${st.ddr})` : "");
   if (document.activeElement !== $("wl")) { $("wl").value = st.wavelength; $("wl-v").textContent = st.wavelength; }
   if (![$("steer"), $("p-angle")].includes(document.activeElement) && !angleInFlight) {
     $("steer").value = st.steer; $("steer-v").textContent = `${st.steer}°`;
@@ -329,34 +331,29 @@ async function poll() {
 }
 
 // ---------------- live view (/api/live, see server.py Live) ----------------
-const LIVE = { lut: new Uint32Array(256), codes: new Uint8Array(65536), cls: new Uint8Array(65536),
+const LIVE = { lut: new Uint32Array(256), cells: new Uint8Array(0), nx: 0, ny: 0,
                frames: [], step: null, dirty: false, last: 0 };
 
 function liveDraw() {
   LIVE.dirty = false;
-  const ctx = $("live").getContext("2d"), img = ctx.createImageData(256, 256);
-  const px = new Uint32Array(img.data.buffer), { lut, codes, cls } = LIVE;
-  for (let i = 0; i < 65536; i++) px[i] = lut[(cls[i] << 6) | codes[i]];
+  const { nx, ny, cells, lut } = LIVE, cv = $("live");
+  if (cv.width !== nx || cv.height !== ny) { cv.width = nx; cv.height = ny; }
+  const ctx = cv.getContext("2d"), img = ctx.createImageData(nx, ny);
+  const px = new Uint32Array(img.data.buffer);
+  for (let i = 0; i < nx * ny; i++) px[i] = lut[cells[i]];
   ctx.putImageData(img, 0, 0);
 }
 
 function liveMessage(m) {
-  const dv = new DataView(m.buffer, m.byteOffset, m.byteLength), kind = m[0], d = m.subarray(6);
+  // <u8 kind = 3><u32 step><u8 slot><u16 nx><u16 ny>, then one {class, code} byte per cell
+  const dv = new DataView(m.buffer, m.byteOffset, m.byteLength);
+  if (m[0] !== 3) return;
   LIVE.step = dv.getUint32(1, true);
-  if (kind === 1) {                        // 6-bit codes, 4 per 3 bytes
-    const c = LIVE.codes;
-    for (let i = 0, j = 0; i < 65536; i += 4, j += 3) {
-      const b0 = d[j], b1 = d[j + 1], b2 = d[j + 2];
-      c[i] = b0 & 63; c[i + 1] = (b0 >> 6) | ((b1 & 15) << 2);
-      c[i + 2] = (b1 >> 4) | ((b2 & 3) << 4); c[i + 3] = b2 >> 2;
-    }
-    const now = performance.now();
-    LIVE.frames.push(now); while (LIVE.frames.length && now - LIVE.frames[0] > 2000) LIVE.frames.shift();
-    LIVE.last = now;
-  } else if (kind === 2) {                 // 2-bit classes, 4 per byte
-    const c = LIVE.cls;
-    for (let i = 0; i < 65536; i++) c[i] = (d[i >> 2] >> ((i & 3) * 2)) & 3;
-  }
+  LIVE.nx = dv.getUint16(6, true); LIVE.ny = dv.getUint16(8, true);
+  LIVE.cells = m.slice(10, 10 + LIVE.nx * LIVE.ny);
+  const now = performance.now();
+  LIVE.frames.push(now); while (LIVE.frames.length && now - LIVE.frames[0] > 2000) LIVE.frames.shift();
+  LIVE.last = now;
   $("live-off").style.display = "none";
   if (!LIVE.dirty) { LIVE.dirty = true; requestAnimationFrame(liveDraw); }
 }
@@ -366,7 +363,7 @@ async function liveLoop() {
     try {
       const r = await fetch("/api/live", { cache: "no-store" });
       const rd = r.body.getReader();
-      let buf = new Uint8Array(1 << 17), len = 0;
+      let buf = new Uint8Array(1 << 19), len = 0;
       for (;;) {
         const { value, done } = await rd.read();
         if (done) break;
@@ -394,6 +391,7 @@ function liveStat(st) {
   const stale = now - LIVE.last > 1500;
   let s = stale ? "no frames" : `${fps.toFixed(1)} fps · step ${LIVE.step.toLocaleString()}`;
   const lv = st && st.live;
+  if (!stale && lv && lv.res) s += ` · ${lv.res}`;
   if (lv && lv.error) s += ` · ${lv.error}`;
   $("live-stat").textContent = s;
   if (stale) { $("live-off").style.display = "flex";
