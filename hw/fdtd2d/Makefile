@@ -5,12 +5,17 @@
 #   make test-live same, with host-link frames (scene uploads, swaps, parameters)
 #                  shifted in through the JTAG receiver mid-run (scripts/live_scenario.py)
 #   make model     render the reference model only (build/model.png)
-#   make build     Quartus compile -> output_files/fdtd2d.sof. If only ROM contents
-#                  (gen/*.mif, e.g. the scene layout) changed since the last full fit,
-#                  the dev shell's quartus_sh wrapper skips the fitter and patches them in.
+#   make build     incremental fit with qfit (tools/qfit, seconds) on top of the last
+#                  Quartus compile -> build/qfit/fdtd2d.jam. When qfit cannot do the change
+#                  it warns and runs the Quartus compile -> output_files/fdtd2d.sof (then
+#                  records that as the next qfit base). FORCE_QUARTUS=1 skips qfit.
+#                  If only ROM contents (gen/*.mif, e.g. the scene layout) changed since
+#                  the last full fit, the dev shell's quartus_sh wrapper skips the fitter.
 #   make fit       Quartus compile with the full fitter, always
-#   make program   load the .sof over JTAG (volatile; power-cycle restores flash image)
+#   make program   load the last build over JTAG (volatile; power-cycle restores flash
+#                  image): the qfit build if it is the newest, else the .sof
 #   make status    read the on-chip status probe (HDMI init, hot-plug, step counter)
+#   make qfit-base record output_files/fdtd2d.sof as the qfit base (build does this itself)
 #   make serve     web UI (tools/fdtd2d-server) for uploading scenes and setting parameters while it runs
 #                  (http://localhost:$(PORT); add SERVE_ARGS=--dry-run to try it without a board).
 #                  Waits for the board and loads output_files/fdtd2d.sof whenever the board is
@@ -27,7 +32,7 @@ RTL  := gen/fdtd_pkg.sv rtl/host_if.sv rtl/snap.sv rtl/ram_tdp.sv rtl/rom.sv rtl
 GEN  := gen/fdtd_pkg.sv $(foreach r,map_rle mat_lut sine ramp pal,gen/$(r).hex gen/$(r).mif)
 BID  := gen/build_id.hex
 
-.PHONY: gen test test-live model sim lint qsys pins build fit rbf sdcard program status turbo serve clean
+.PHONY: gen test test-live model sim lint qsys pins build fit rbf sdcard program status turbo serve clean qfit-base
 
 gen: $(GEN)
 $(GEN) &: scripts/params.py scripts/scenes/*.py scripts/gen_tables.py
@@ -83,15 +88,20 @@ pins: $(QSYS) $(GEN) $(BID)
 	quartus_map fdtd2d
 	quartus_sta -t soc_system/synthesis/submodules/hps_sdram_p0_pin_assignments.tcl fdtd2d
 
-# Both record the build ID next to the .sof so `make serve` can tell whether
-# the board runs it.
+# scripts/build.sh. A Quartus compile records the build ID next to the .sof so
+# `make serve` can tell whether the board runs it. A qfit build leaves
+# output_files/ alone (the board keeps reporting the base's build ID).
+# qfit: tools/qfit/README.md. QFIT is the qfit binary, YOSYS/SLANG Yosys and
+# the yosys-slang plugin.
+export QFIT  ?= $(abspath ../../tools/qfit/build/qfit)
+export YOSYS ?= yosys
+export SLANG
+export FORCE_QUARTUS
 build: $(QSYS) $(GEN) $(BID)
-	quartus_sh --flow compile fdtd2d
-	cp $(BID) output_files/fdtd2d.build_id
+	@scripts/build.sh
 
 fit: $(QSYS) $(GEN) $(BID)
-	QUARTUS_FULL_FIT=1 quartus_sh --flow compile fdtd2d
-	cp $(BID) output_files/fdtd2d.build_id
+	@scripts/build.sh fit
 
 # SD card for the board: U-Boot sets up the DDR, loads this bitstream and
 # enables the FPGA-to-SDRAM bridge (../hps_ddr/README, nix/uboot-de10-nano.nix).
@@ -99,13 +109,23 @@ rbf: output_files/fdtd2d.rbf
 output_files/fdtd2d.rbf: output_files/fdtd2d.sof
 	quartus_cpf -c -o bitstream_compression=on $< $@
 sdcard: output_files/fdtd2d.rbf
+	@[ ! -f build/qfit/active ] || echo "warning: the SD card gets the last Quartus build, not the qfit build in build/qfit (FORCE_QUARTUS=1 make build first)" >&2
 	$(MAKE) -C ../hps_ddr sdcard RBF=$(CURDIR)/output_files/fdtd2d.rbf
 
 program:
-	quartus_pgm -c "$(CABLE)" -m jtag -o "p;output_files/fdtd2d.sof@2"
+	@if [ -f build/qfit/active ]; then \
+	  echo "program: build/qfit/fdtd2d.jam (qfit build)"; \
+	  ../../tools/qfit/scripts/qfit-program.sh build/qfit/fdtd2d.jam; \
+	else \
+	  echo "program: output_files/fdtd2d.sof"; \
+	  quartus_pgm -c "$(CABLE)" -m jtag -o "p;output_files/fdtd2d.sof@2"; \
+	fi
 
 status:
 	quartus_stp -t scripts/read_status.tcl
+
+qfit-base:
+	../../tools/qfit/scripts/qfit-base.sh . build/qfit-base
 
 turbo:   # TURBO=1 runs unlimited steps (measures full speed), TURBO=0 restores the switches
 	quartus_stp -t scripts/read_status.tcl $(TURBO)
