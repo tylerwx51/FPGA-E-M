@@ -58,6 +58,7 @@
           # --- Talking to the board ---
           pkgs.picocom # HPS UART console: picocom -b 115200 /dev/ttyUSB0
           pkgs.usbutils # lsusb, to confirm the USB-Blaster II shows up
+          pkgs.fnirsi-logger # FNIRSI FNB58 USB power meter: fnirsi-logger --crc=true
 
           # --- HPS / Linux side (only needed if you use the ARM cores) ---
           armCross.gcc
