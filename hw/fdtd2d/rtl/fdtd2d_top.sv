@@ -143,7 +143,7 @@ module fdtd2d_top (
     logic [host_pkg::FRAME_W-1:0] hf_frame;
     logic [SCENE_W-1:0]           scene;
     logic [19:0]                  amp;
-    logic [31:0]                  phase_inc, phase_row, step_count, step_gray;
+    logic [31:0]                  step_count, step_gray;
     logic [9:0]                   nx, ny;
     logic                         clr_owed, map_we;
     logic [2:0]                   map_slot;
@@ -152,6 +152,9 @@ module fdtd2d_top (
     logic                         mat_we, mat_bank, mat_flip;
     logic [4:0]                   mat_waddr;
     logic [MAT_W-1:0]             mat_wd;
+    logic                         srct_we, srct_bank;
+    logic [8:0]                   srct_waddr;
+    logic [255:0]                 srct_wd;
     logic [4:0]                   ctrl;
     logic [15:0]                  ddr_status;
 
@@ -184,9 +187,10 @@ module fdtd2d_top (
         .clk(pclk), .rst(prst),
         .frame_valid(hf_valid), .frame(hf_frame),
         .next_scene, .core_idle,
-        .scene, .amp, .phase_inc, .phase_row, .nx, .ny, .clr_owed,
+        .scene, .amp, .nx, .ny, .clr_owed,
         .map_we, .map_slot, .map_word, .map_wd,
-        .mat_we, .mat_waddr, .mat_wd, .mat_bank, .mat_flip, .ctrl);
+        .mat_we, .mat_waddr, .mat_wd, .mat_bank, .mat_flip,
+        .srct_we, .srct_waddr, .srct_wd, .srct_bank, .ctrl);
 
     // CTRL[0] hands SW3:0 over to the host
     wire [3:0] sw_eff = ctrl[0] ? {ctrl[4], ctrl[3], ctrl[2:1]} : sw_s1;
@@ -275,8 +279,9 @@ module fdtd2d_top (
     fdtd_core u_core (
         .clk(pclk), .rst(prst),
         .clear_req, .steps_max, .disp_bright(bright),
-        .scene, .nx, .ny, .amp, .phase_inc, .phase_row, .map_writes,
+        .scene, .nx, .ny, .amp, .map_writes,
         .mat_we, .mat_waddr, .mat_wd, .mat_bank,
+        .srct_we, .srct_waddr, .srct_wd, .srct_bank,
         .map_we, .map_slot, .map_word, .map_wd,
         .idle(core_idle), .pass_start, .pass_steps, .step_count, .ddr_status, .passes, .stall_cycles,
         .vbuf, .sbuf, .latest, .latest_meta,

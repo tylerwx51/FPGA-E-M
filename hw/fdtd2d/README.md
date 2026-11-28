@@ -17,8 +17,10 @@ five built-in scenes:
 
 Upload-only (from `make serve`): `lens`, `two_fibers` and `phased_array`. Every
 scene has a *size* knob (128 to 512 in steps of 64), so any of them can run at
-another grid size. The *peak angle* slider gives each grid row its own source
-phase (`phase + y · PHASE_ROW`), which steers a phased array's beam.
+another grid size. Every grid row has its own source frequency and phase
+(the source table, below): the *peak angle* slider steers a phased array's
+beam with a per-row phase slope, and each *source block* (a run of rows with
+source cells) can be given its own wavelength, phase and amplitude.
 
 ## How the grid streams through DDR
 
@@ -43,8 +45,9 @@ delay lines instead of field RAMs. So one trip through DDR runs up to 32 time
 steps. Engines past the requested count pass the stream through unchanged,
 so 1 or 4 steps per video frame still work. Each engine has 2 lanes with 3
 multiplies per cell, 3 DSP blocks per engine when the fitter pairs the 18×18s.
-The shared source generator (`rtl/fdtd_srcgen.sv`) adds 3 more, one of them a
-real `y × PHASE_ROW` multiply. That is 99 DSP blocks fully packed, out of 112.
+The shared source generator (`rtl/fdtd_srcgen.sv`) adds 3 more (sine × ramp,
+× slot amplitude, × row gain; its per-row `t × inc` is shift-and-add logic).
+That is 99 DSP blocks fully packed, out of 112.
 Quartus reports 112 used because it spreads pairs into blocks that are free
 anyway; a build with 13 extra multipliers still fits.
 
@@ -135,9 +138,10 @@ way, such as from the Quartus GUI, the next `make build` notices and does a full
 - `scripts/scenes/`: one module per scene layout (`double_slit.py`, `grating.py`, `lens.py`, `two_fibers.py`, `phased_array.py`)
 - `scripts/gen_tables.py`: writes the ROM images (`gen/*.hex` for Verilator, `gen/*.mif` for Quartus) and `gen/fdtd_pkg.sv`
 - `scripts/model.py`: bit-exact NumPy model of the hardware arithmetic
+- `scripts/dispersion.py`: numerical dispersion of the Yee grid (speed error by wavelength, medium and S) behind the server's warnings
 - `rtl/fdtd_core.sv`: pass controller, DDR probe, map loader, stream reader/writer, the engine chain, display frames
 - `rtl/fdtd_engine.sv`: one time step (fused H + E update) on a 2-cell-wide raster stream
-- `rtl/fdtd_srcgen.sv`: source values for all 32 engines from one shared pipeline
+- `rtl/fdtd_srcgen.sv`: source values for all 32 engines from one shared pipeline (per-row source table, phase accumulators)
 - `rtl/fifo.sv`: stream FIFOs, delay lines, dual-clock RAM
 - `rtl/video.sv`: 720p timing, row fetch from the DDR display frame, palette
 - `rtl/adv7513_init.sv`: HDMI transmitter setup and status polling over I²C
@@ -175,26 +179,45 @@ Each slot (one per built-in scene) has a material map region in DDR and its
 own grid size. A Virtual JTAG node (`rtl/host_if.sv`) receives 288-bit frames
 over the USB-Blaster: map words (64 cells each, written straight to DDR), and
 registers for the running slot, per-slot size (`DIMS`) and source amplitude,
-source phase step (wavelength), a per-row source phase offset (beam
-steering), restart and a SW3:0 override. Scene, amplitude and phase changes
-take effect between two passes, so the server writes a new layout into
+the per-row source table, restart and a SW3:0 override. Scene, amplitude and
+source changes take effect between two passes, so the server writes a new layout into
 another slot and then swaps: the fields carry on into the new geometry with
 no tearing. Swapping to a slot of a different size restarts the fields.
 Writing the running slot in place ("Edit running slot") is also allowed; that
 one pass may see a mix of old and new words.
 
-Steering (`PHASE_ROW`, register 5, host-link version 6): source cells in grid
-row y run at phase `phase + y · PHASE_ROW` instead of all sharing one phase.
-The shared source generator multiplies `y · PHASE_ROW` in a DSP block for each
-engine's next row. The phase then goes through the same sine ROM and two
-multiplies as before, so `PHASE_ROW = 0` gives exactly the old source. The server turns an angle θ into
-`PHASE_ROW = −360° · sin θ / λ` per row, and sends it again when the wavelength
-changes.
+Source table (`SRC`, registers 256+, host-link version 8; it replaces
+`PHASE_INC` and `PHASE_ROW`): every grid row y has a phase step `inc[y]`
+(its frequency: `2³² · S / λ`), a 16-bit phase offset `off[y]` and a gain
+`gain[y]` (1.0 = 4096, up to ×16, multiplied after the slot's amplitude and
+saturated to the field width: one more DSP block). Source cells in row y run
+at `acc[y] + off[y] · 2¹⁶`, where the accumulator `acc[y]` is 0 after a
+clear and gains `inc[y]` every time step, so retuning a row continues its
+wave instead of jumping. The table has two banks, 4 rows per 256-bit word
+(M10K): the host writes every row into the back bank and commits
+(`SRC_COMMIT`, `hostproto.src_frames`), and the banks swap between passes.
+The accumulators live in two more M10K banks. A pass reads `acc[y]` from one
+bank, gives engine t the phase `acc[y] + t · inc[y] + off[y]` (5 shifted adds,
+no DSP), and when it serves the pass's last engine writes `acc[y] + k · inc[y]`
+into the other bank; the core swaps them after the pass. That engine is the
+furthest behind, so nothing reads the row again in that pass.
+
+The server groups the running map's source rows into blocks (runs of adjacent
+rows with source cells). Each block can have its own wavelength, phase and
+amplitude factor (longer waves radiate more strongly from the same drive);
+the other rows use the global wavelength, and the peak angle θ adds
+`−360° · sin θ · y / λ[y]` to row y. It also checks every wavelength in use
+for numerical dispersion (`scripts/dispersion.py`): the 2D Yee dispersion
+relation is solved from the Courant number `S` and the cells per wavelength,
+in vacuum and in the densest glass on the map, rather than assuming the
+current steps. The page shows a warning, without blocking anything, when the
+worst-direction speed error passes the level of 12 cells per wavelength at
+S = 0.5 (0.88%). `python3 scripts/dispersion.py 8 16 64` prints the numbers.
 
 `make serve` starts the web UI in [`tools/fdtd2d-server`](../../tools/fdtd2d-server): pick any scene, move its knobs (the
 preview updates as you go), then *Swap in live*, *Swap in + restart* or *Edit
 running slot*. Only words that differ from what the slot already holds are
-sent, plus the slot's `DIMS` when the size changes. The Source and Run panels change the wavelength, amplitude, steps per
+sent, plus the slot's `DIMS` when the size changes. The Source and Run panels change the wavelength, source blocks, amplitude, steps per
 frame, pause and gain immediately. The server keeps one `quartus_stp` child
 open and locks the cable only per command, so `make status` still works
 alongside it.
@@ -223,9 +246,14 @@ board holds. So after editing a material in `params.py`, restart the server
 instead of rebuilding. Frame and register formats: `rtl/host_if.sv` and
 `scripts/hostproto.py`. `make test-live` plays `scripts/live_scenario.py`
 (clear, full upload + live swap, amplitude, wavelength, partial in-place edit,
-upload to the idle slot, swap, material table swaps, a steered phased array, a
-384×384 upload and swap) through the real JTAG
-shift register in Verilator and checks the fields bit for bit against the model.
+upload to the idle slot, swap, material table swaps, a phased array at two
+wavelengths, steered, then retuned mid-run with an uncommitted table in
+between, a 384×384 upload and swap) through the real JTAG shift register in
+Verilator and checks the fields bit for bit against the model (row gains,
+one of them saturating, included), at step 716 with long DDR stalls
+(`+ddr_stalls`: the engines must take each row's source value even when the
+chain stalls on a row's first word, which the board's bridge does)
+(before the size change clears the fields) and at step 800.
 
 ## Live view
 

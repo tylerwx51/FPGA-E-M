@@ -4,6 +4,9 @@
 // data. Waitrequest, read latency and gaps in readdatavalid are pseudo-random,
 // so the core's flow control gets exercised. ENABLE_AT holds both ports in
 // waitrequest for that many clocks first (the bridge before U-Boot enables it).
+// With +ddr_stalls on the command line both ports also go quiet (waitrequest,
+// no read data) for 150 of every 2048 clocks, long stalls like the real
+// bridge's, which the chain must ride out mid-row.
 module ddr_model
     import fdtd_pkg::*;
 #(
@@ -43,6 +46,9 @@ module ddr_model
         cyc  <= rst ? '0 : cyc + 1;
     end
     wire on = (cyc >= ENABLE_AT);
+    bit  long_stalls;
+    initial long_stalls = $test$plusargs("ddr_stalls");
+    wire hold = long_stalls && cyc[10:0] < 11'd150;
 
     // ---------------- read port ----------------
     localparam int QN = 16;
@@ -51,10 +57,10 @@ module ddr_model
     logic [31:0] q_due  [QN];
     logic [4:0]  q_wp, q_rp, q_n;
     logic [7:0]  beat;
-    assign rd_waitrequest = !on || q_n >= 5'(QN) || lfsr[3:2] == 2'b00;
+    assign rd_waitrequest = !on || hold || q_n >= 5'(QN) || lfsr[3:2] == 2'b00;
     wire take = rd_read && !rd_waitrequest;
     wire head_ready = q_n != 0 && cyc >= q_due[q_rp[3:0]];
-    wire give = head_ready && lfsr[7:5] != 3'b000;
+    wire give = head_ready && !hold && lfsr[7:5] != 3'b000;
     always_ff @(posedge clk) begin
         rd_readdatavalid <= 1'b0;
         if (rst) begin
@@ -84,7 +90,7 @@ module ddr_model
     // ---------------- write port ----------------
     logic [26:0] w_addr;
     logic [7:0]  w_left;
-    assign wr_waitrequest = !on || lfsr[17:16] == 2'b00;
+    assign wr_waitrequest = !on || hold || lfsr[17:16] == 2'b00;
     always_ff @(posedge clk) begin
         if (rst) begin
             w_left <= '0;

@@ -297,14 +297,21 @@ module fdtd_engine
 
     // Source value: one per row. fdtd_srcgen keeps src_nxt loaded with the
     // value for the row after the one at S11; it becomes current when that
-    // row's first word reaches S11.
+    // row's first word reaches S11. It is taken in the cycle right after the
+    // word arrives (new11), stalled or not: once S11 shows the new row,
+    // fdtd_srcgen starts writing the value for the row after it, so a stall
+    // longer than its latency would otherwise hand this row its neighbour's
+    // value (invisible when all rows share one value, wrong once they don't).
     field_t src_nxt, src_cur;
+    logic   new11;                    // tag11 was loaded on the last clock
     wire    row_start11 = (t_xw(tag11) == 8'd0);
+    wire    take11 = row_start11 && new11;
     field_t src_v;
-    assign src_v = row_start11 ? src_nxt : src_cur;
+    assign src_v = take11 ? src_nxt : src_cur;
     always_ff @(posedge clk) begin
+        new11 <= ce;
         if (src_we) src_nxt <= field_t'(src_wd);
-        if (ce && row_start11) src_cur <= src_nxt;
+        if (take11) src_cur <= src_nxt;
     end
     assign src_y = t_y(tag11);
 

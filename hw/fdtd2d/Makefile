@@ -29,7 +29,7 @@ PORT   ?= 8000
 
 RTL  := gen/fdtd_pkg.sv rtl/host_if.sv rtl/snap.sv rtl/ram_tdp.sv rtl/rom.sv rtl/fifo.sv \
         rtl/fdtd_engine.sv rtl/fdtd_srcgen.sv rtl/fdtd_core.sv rtl/video.sv
-GEN  := gen/fdtd_pkg.sv $(foreach r,map_rle mat_lut sine ramp pal,gen/$(r).hex gen/$(r).mif)
+GEN  := gen/fdtd_pkg.sv $(foreach r,map_rle mat_lut srctab sine ramp pal,gen/$(r).hex gen/$(r).mif)
 BID  := gen/build_id.hex
 
 .PHONY: gen test test-live model sim lint qsys pins build fit rbf sdcard program status turbo serve clean qfit-base
@@ -59,9 +59,15 @@ build/events.txt: scripts/live_scenario.py scripts/hostproto.py scripts/scenes/*
 	mkdir -p build
 	cd scripts && python3 live_scenario.py ../build/events.txt
 
-# The scenario's last events (phased array steering) are at steps 600 and 680.
+# Two stops: step 716 checks the phased array's per-row source table (two
+# wavelengths, steering, gains, an uncommitted table, a mid-run retune: steps
+# 600-716) before the size change at 720 clears the fields, with long DDR
+# stalls (+ddr_stalls, sim/ddr_model.sv) so the engines' row-start source
+# capture is exercised the way the board's bridge does; step 800 checks the rest.
 test-live: STEPS := 800
 test-live: build/obj/Vsim_top build/events.txt
+	./build/obj/Vsim_top 716 $(BRIGHT) 0 build/events.txt +ddr_stalls
+	cd scripts && python3 compare.py 716 $(BRIGHT) 0 ../build/events.txt
 	./build/obj/Vsim_top $(STEPS) $(BRIGHT) 0 build/events.txt
 	cd scripts && python3 compare.py $(STEPS) $(BRIGHT) 0 ../build/events.txt
 

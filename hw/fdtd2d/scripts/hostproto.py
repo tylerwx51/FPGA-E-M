@@ -12,15 +12,16 @@ import params as P
 FRAME_W = 288
 STATUS_W = 168
 MAGIC = 0xFD2D
-VERSION = 7            # host-link protocol (rtl/host_if.sv host_pkg::VERSION); 4 adds rtl/snap.sv, 5 the material table,
-                       # 6 PHASE_ROW, 7 grids in DDR: per-slot DIMS, 28-bit addresses, display-frame snapshots
+VERSION = 8            # host-link protocol (rtl/host_if.sv host_pkg::VERSION); 4 adds rtl/snap.sv, 5 the material table,
+                       # 6 PHASE_ROW, 7 grids in DDR: per-slot DIMS, 28-bit addresses, display-frame snapshots,
+                       # 8 the per-row source table (SRC, SRC_COMMIT) in place of PHASE_INC and PHASE_ROW
 SYNC = 0xB5E7          # starts the frames in every scan (rtl/host_if.sv)
 SYNC_W = 16
 PAD_W = 32             # trailing zeros: push the last frame through the hub's TDI delay
 
 OP_NOP, OP_MAP, OP_REG = 0, 1, 2
-REG_SCENE, REG_CLEAR, REG_PHASE_INC, REG_CTRL, REG_MAT_COMMIT, REG_PHASE_ROW, REG_AMP, REG_MAT, REG_DIMS = \
-    0, 1, 2, 3, 4, 5, 16, 32, 48
+REG_SCENE, REG_CLEAR, REG_CTRL, REG_MAT_COMMIT, REG_SRC_COMMIT, REG_AMP, REG_MAT, REG_DIMS, REG_SRC = \
+    0, 1, 3, 4, 6, 16, 32, 48, 256      # 2 and 5 (PHASE_INC, PHASE_ROW) are retired
 MAX_SLOTS = 8
 SLOT_SHIFT = 13            # map write address: {slot, word}, word < MAX_CELLS / MAP_CELLS
 
@@ -63,18 +64,50 @@ def phase_inc_for(wavelength):
     return round(2**32 * P.S / wavelength) & 0xFFFFFFFF
 
 
-def phase_inc(wavelength):
-    return reg(REG_PHASE_INC, phase_inc_for(wavelength))
+def phase_for(degrees):
+    """16-bit source table phase offset for an angle in degrees (the top half of a 32-bit phase)."""
+    return round(2**16 * degrees / 360) & 0xFFFF
 
 
-def phase_row_for(degrees):
-    """Per-row phase offset for a source phase step of `degrees` between adjacent grid rows."""
-    return round(2**32 * degrees / 360) & 0xFFFFFFFF
+def gain_for(g):
+    """Source table gain for an amplitude factor (1.0 = the slot's amplitude), clamped to 16 bits."""
+    return max(0, min(0xFFFF, round(g * P.SRC_GAIN_ONE)))
 
 
-def phase_row(degrees):
-    """REG_PHASE_ROW frame: row y's source runs `degrees` * y ahead (0 = all rows in phase)."""
-    return reg(REG_PHASE_ROW, phase_row_for(degrees))
+def src_table(wavelengths, phases, gains=1.0, rows=P.MAX_NY):
+    """Source table entries [(inc, off, gain)] for `rows` grid rows.
+
+    wavelengths, phases, gains: a number for every row, a list, or a function
+    of the row y (cells, degrees, amplitude factor). Rows past a list repeat
+    its last entry."""
+    def at(v, y):
+        if callable(v):
+            return v(y)
+        if isinstance(v, (list, tuple)):
+            return v[min(y, len(v) - 1)]
+        return v
+    return [(phase_inc_for(at(wavelengths, y)), phase_for(at(phases, y)), gain_for(at(gains, y)))
+            for y in range(rows)]
+
+
+def src_frames(entries, commit=True):
+    """Source table frames: (inc, off, gain) per grid row from row 0, 4 rows per frame,
+    into the back bank, then a commit (between two passes the generator swaps
+    banks). Send every row the grid uses each time: the back bank holds the
+    table from two commits ago. With commit=False, only the writes."""
+    entries = list(entries)
+    assert len(entries) <= P.SRC_ROWS
+    while len(entries) % P.SRC_PER_WORD:
+        entries.append(entries[-1])
+    out = [reg(REG_SRC + w, P.src_word(entries[w * P.SRC_PER_WORD:(w + 1) * P.SRC_PER_WORD]))
+           for w in range(len(entries) // P.SRC_PER_WORD)]
+    return out + ([reg(REG_SRC_COMMIT, 1)] if commit else [])
+
+
+def uniform_src(wavelength=P.WAVELENGTH, steer_step=0.0):
+    """Every row at one wavelength, row y `steer_step` * y degrees ahead (the old
+    PHASE_INC + PHASE_ROW behaviour)."""
+    return src_frames(src_table(wavelength, lambda y: steer_step * y))
 
 
 def ctrl(override=True, steps=32, pause=False, bright=False):

@@ -63,6 +63,15 @@ button:disabled { opacity: .5; cursor: default; }
 #conn.busy > div { border-left-color: var(--accent); }
 #conn p { margin: 0; } #conn .sub { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
 main.offline section { opacity: .55; pointer-events: none; }
+.blocks { max-height: 14em; overflow: auto; margin: 6px 0 0; }
+.blk { display: grid; grid-template-columns: minmax(0, 1fr) 58px 58px 58px; gap: 6px; align-items: center; padding: 3px 0; }
+.blk.head { color: var(--muted); font-size: 12px; position: sticky; top: 0; background: var(--panel); }
+.blk span { font-size: 13px; font-variant-numeric: tabular-nums; }
+.blk input { width: 100%; font: inherit; padding: 3px 5px; border: 1px solid var(--line); border-radius: 5px;
+             background: var(--panel); color: inherit; }
+#disp { margin-top: 10px; font-size: 12.5px; }
+#disp .w { border-left: 3px solid var(--warn); padding: 4px 8px; margin: 4px 0; color: var(--ink); }
+#disp .ok { color: var(--muted); }
 .col { display: grid; gap: 16px; align-content: start; min-width: 0; }
 .live-head { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; justify-content: space-between; }
 .live-head h2 { margin: 0; }
@@ -132,14 +141,19 @@ main.offline section { opacity: .55; pointer-events: none; }
     <section>
       <h2>Source</h2>
       <div class="row"><label for="wl">wavelength</label>
-        <input type="range" id="wl" min="8" max="40" step="0.5"><output id="wl-v"></output></div>
+        <input type="range" id="wl" min="8" max="64" step="0.5"><output id="wl-v"></output></div>
       <div class="row"><label for="ramp">amplitude now</label>
         <input type="range" id="ramp" min="0" max="262144" step="512"><output id="ramp-v"></output></div>
       <div class="row"><label for="steer">peak angle</label>
         <input type="range" id="steer" min="-80" max="80" step="1"><output id="steer-v"></output></div>
-      <p class="hint">All apply to the running simulation at once. The absorber is tuned for 16 cells; much shorter waves disperse on the grid.
+      <p class="hint">All apply to the running simulation at once. The absorber is tuned for 16 cells; much longer waves reflect a little off it.
         <em>Peak angle</em> runs each grid row's source a little ahead of the row above, so a column of sources
         (the phased array scene) sends its beam off at that angle; + turns it down the screen. 0 is all in phase.</p>
+      <h2 style="margin-top:14px">Source blocks</h2>
+      <p class="hint" id="blk-hint">Runs of grid rows holding source cells. Each can have its own wavelength (blank: the one above), phase and amplitude (× the slot's, up to 16; long waves radiate more, so they may want less).</p>
+      <div class="blocks" id="blocks"></div>
+      <div class="buttons" id="blk-btns" style="display:none"><button id="b-blk-reset">Reset all blocks</button></div>
+      <div id="disp"></div>
     </section>
     <section>
       <h2>Run</h2>
@@ -254,7 +268,8 @@ async function apply(mode) {
   try {
     const r = await api("/api/apply", { scene: cur.id, params: knobs(), amp: +$("amp").value, mode });
     log(`${cur.name} → slot ${r.slot}: ${r.map_words} changed words, ${r.frames} frames in ${r.ms} ms` +
-        (mode === "edit" ? " (in place)" : mode === "restart" ? ", fields cleared" : ", swapped live"));
+        (mode === "edit" ? " (in place)" : mode === "restart" ? ", fields cleared" : ", swapped live") +
+        (r.warnings && r.warnings.length ? ` (dispersion warning: ${r.warnings.length})` : ""));
     $("ramp").value = $("amp").value; $("ramp-v").textContent = $("amp").value;
     poll();
   } catch (e) { log(e.message, true); }
@@ -263,8 +278,11 @@ async function apply(mode) {
 }
 
 async function settings(body, what) {
-  try { await api("/api/settings", body); if (what) log(what); poll(); }
-  catch (e) { log(e.message, true); }
+  try {
+    const r = await api("/api/settings", body);
+    if (what) log(what + (r.warnings && r.warnings.length ? ` (dispersion warning: ${r.warnings.length})` : ""));
+    poll();
+  } catch (e) { log(e.message, true); }
 }
 
 function ctrlFromUi(extra) {
@@ -309,6 +327,7 @@ function renderStatus(st) {
     $("steer").value = st.steer; $("steer-v").textContent = `${st.steer}°`;
     if ($("p-angle")) { $("p-angle").value = st.steer; $("o-angle").textContent = `${st.steer}°`; }
   }
+  renderSources(st);
   $("ovr").checked = st.override; $("pause").checked = st.pause; $("bright").checked = st.bright;
   document.querySelectorAll("#steps button").forEach((b) => b.classList.toggle("on", +b.dataset.v === st.steps));
   const ul = $("slots"); ul.innerHTML = "";
@@ -320,6 +339,50 @@ function renderStatus(st) {
   });
   ul.querySelectorAll("button").forEach((b) => b.onclick = () =>
     settings({ slot: +b.dataset.slot }, `swapped to slot ${b.dataset.slot}`));
+}
+
+// Source blocks: one row per block with wavelength and phase inputs (the server
+// keeps the settings; inputs being edited are left alone).
+let blocksKey = "";
+function renderSources(st) {
+  const box = $("blocks"), list = st.sources;
+  const key = JSON.stringify(list);
+  if (key !== blocksKey && !box.contains(document.activeElement)) {
+    blocksKey = key;
+    box.innerHTML = "";
+    if (!list) {
+      box.innerHTML = `<p class="hint">The running slot's map is unknown (upload it again to set blocks).</p>`;
+    } else if (!list.length) {
+      box.innerHTML = `<p class="hint">No source cells on the running map.</p>`;
+    } else {
+      box.insertAdjacentHTML("beforeend", `<div class="blk head"><span>rows</span><span>λ cells</span><span>phase °</span><span>amp ×</span></div>`);
+      for (const b of list) {
+        const row = document.createElement("div"); row.className = "blk";
+        const rows = b.y0 === b.y1 ? `${b.y0}` : `${b.y0}–${b.y1}`;
+        row.innerHTML = `<span title="effective wavelength ${b.effective} cells">${rows}</span>
+          <input type="number" min="4" max="256" step="0.5" placeholder="${st.wavelength}" value="${b.wavelength ?? ""}">
+          <input type="number" step="5" value="${b.phase || 0}">
+          <input type="number" min="0" max="15.99" step="0.05" value="${b.gain ?? 1}">`;
+        const [wl, ph, gn] = row.querySelectorAll("input");
+        const gain = () => gn.value === "" ? 1 : +gn.value;
+        const send = () => settings({ block: { y0: b.y0, y1: b.y1, wavelength: wl.value === "" ? null : +wl.value,
+                                                phase: +ph.value || 0, gain: gain() } },
+                                    `rows ${rows}: ` + (wl.value === "" ? "global wavelength" : `λ ${wl.value}`) +
+                                    `, phase ${+ph.value || 0}°, amp ×${gain()}`);
+        wl.onchange = send; ph.onchange = send; gn.onchange = send;
+        box.appendChild(row);
+      }
+    }
+  }
+  $("blk-btns").style.display = list && list.some((b) => b.wavelength != null || b.phase || b.gain !== 1) ? "" : "none";
+  const d = st.dispersion, out = $("disp");
+  if (!d) { out.innerHTML = ""; return; }
+  const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+  const warn = d.items.filter((i) => i.warn);
+  out.innerHTML = warn.map((i) => `<div class="w">Dispersion: ${esc(i.msg)}</div>`).join("") +
+    `<div class="ok">Grid dispersion checked for ${[...new Set(d.items.map((i) => i.wavelength))].join(", ")} cells ` +
+    `(S = ${d.S}${d.map_known ? "" : ", map unknown: vacuum only"}); warns above ${d.threshold_pct}% speed error, ` +
+    `the level at ${d.ref_cells} cells per wavelength.</div>`;
 }
 
 async function poll() {
@@ -423,6 +486,7 @@ async function init() {
   $("b-edit").onclick = () => apply("edit");
   $("b-reset").onclick = () => { buildParams(true); preview(); };
   $("b-clear").onclick = () => settings({ restart: true }, "fields cleared");
+  $("b-blk-reset").onclick = () => settings({ blocks_reset: true }, "source blocks back to the global wavelength");
   $("b-program").onclick = async () => {
     $("b-program").disabled = true;
     try { await api("/api/program", {}); poll(); } catch (e) { $("conn-sub").textContent = e.message; }

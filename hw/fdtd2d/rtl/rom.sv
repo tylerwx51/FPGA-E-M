@@ -62,3 +62,26 @@ module ram_sdp_init #(
         q <= r;
     end
 endmodule
+
+// Uninitialised simple dual-port RAM, 2-cycle read latency (state the design
+// writes before it reads, e.g. fdtd_srcgen's phase accumulators).
+module ram_sdp #(
+    parameter int W  = 8,
+    parameter int AW = 8
+) (
+    input  logic          clk,
+    input  logic          we,
+    input  logic [AW-1:0] waddr,
+    input  logic [W-1:0]  wd,
+    input  logic [AW-1:0] raddr,
+    output logic [W-1:0]  q
+);
+    (* ramstyle = "M10K, no_rw_check" *) logic [W-1:0] mem [0:(1<<AW)-1];
+
+    logic [W-1:0] r;
+    always_ff @(posedge clk) begin
+        if (we) mem[waddr] <= wd;
+        r <= mem[raddr];
+        q <= r;
+    end
+endmodule

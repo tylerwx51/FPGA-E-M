@@ -13,16 +13,18 @@ Per time step n (all integer; acc is the new field scaled by 2^17):
   E pass:  c  = (Hy[y][x]-Hy[y][x-1]) - (Hx[y][x]-Hx[y-1][x])
            Ez = sat(rnd(Ez*2^17 + c*2^16 - ke * (op(4*Ez + c) if lossy else sat18(c >> 1))))
            Ez = 0 at PEC cells;  Ez = sat(Ez + f(n, y)) at source cells, f's amplitude per slot
-  f(n, y) = round(round(sine[phase + y * phase_row] * ramp[n]) * amp): each grid row
-           can run at its own phase (beam steering; phase_row = 0 is the plain source)
+  f(n, y) = sat(round(round(round(sine[acc[y] + off[y] * 2^16] * ramp[n]) * amp) * gain[y])):
+           each grid row has its own phase step inc[y] (frequency), offset off[y]
+           and gain[y] (source table, gain 1.0 = 2^12), and acc[y] = 0 after a
+           clear, + inc[y] after every step
   op(v)  = sat18(v >> 3)  (the multiplier's 18-bit data operand)
   rnd(v) = v / 2^17 rounded half-to-even, sat = clamp to signed 20 bits.
 Fields outside the grid read as 0 (a PEC box behind the absorber).
 
 Host frames (hostproto.py) are applied between steps with apply(), with the
 same meaning the hardware gives them: map slots with their own grid size, a
-source amplitude per slot, a phase step (wavelength), a per-row phase offset
-and clears. A slot's map is a flat run of cells in DDR that its NX x NY
+source amplitude per slot, the per-row source table (phase step and offset,
+two banks with a commit) and clears. A slot's map is a flat run of cells in DDR that its NX x NY
 reinterprets, so a size change without a new upload reads it differently, as
 the hardware does. Running a grid of a different size clears the fields.
 """
@@ -68,8 +70,10 @@ class Model:
             self.maps.append(flat)
             self.dims.append(scenes.dims(m))
         self.amps = [s.SRC_AMP for s in scenes.SCENES]
-        self.inc = P.PHASE_INC
-        self.row = 0
+        # Source table: two banks, both all rows at the default wavelength.
+        self.srct = [(np.full(P.SRC_ROWS, P.PHASE_INC, dtype=np.int64), np.zeros(P.SRC_ROWS, dtype=np.int64),
+                      np.full(P.SRC_ROWS, P.SRC_GAIN_ONE, dtype=np.int64)) for _ in range(2)]
+        self.sbank = 0
         self.scene = scene
         self.live_dims = self.dims[scene]
         self.sine = P.sine_table()
@@ -89,7 +93,7 @@ class Model:
         self.hx = np.zeros_like(self.ez)
         self.hy = np.zeros_like(self.ez)
         self.n = 0
-        self.phase = 0
+        self.acc = np.zeros(P.SRC_ROWS, dtype=np.int64)
 
     def _materials(self):
         """Per-cell coefficient arrays for the running slot's map."""
@@ -124,12 +128,17 @@ class Model:
                     self.clear()
             elif addr == H.REG_CLEAR:
                 self.clear()
-            elif addr == H.REG_PHASE_INC:
-                self.inc = data & 0xFFFFFFFF
-            elif addr == H.REG_PHASE_ROW:
-                self.row = data & 0xFFFFFFFF
             elif addr == H.REG_MAT_COMMIT:
                 self.bank ^= 1
+            elif addr == H.REG_SRC_COMMIT:
+                self.sbank ^= 1
+            elif H.REG_SRC <= addr < H.REG_SRC + P.SRC_WORDS:
+                inc, off, gain = self.srct[self.sbank ^ 1]
+                for i in range(P.SRC_PER_WORD):
+                    y = (addr - H.REG_SRC) * P.SRC_PER_WORD + i
+                    inc[y] = (data >> (64 * i)) & 0xFFFFFFFF
+                    off[y] = (data >> (64 * i + 32)) & 0xFFFF
+                    gain[y] = (data >> (64 * i + 48)) & 0xFFFF
             elif H.REG_AMP <= addr < H.REG_AMP + len(self.amps):
                 self.amps[addr - H.REG_AMP] = data & 0xFFFFF
             elif H.REG_DIMS <= addr < H.REG_DIMS + len(self.dims):
@@ -140,12 +149,14 @@ class Model:
 
     def f(self, n):
         """Source value per grid row: an (N, 1) column that broadcasts across x."""
-        y = np.arange(self.ny, dtype=np.int64)
-        idx = ((self.phase + y * self.row) & 0xFFFFFFFF) >> (32 - P.SINE_BITS)
+        _, off, gain = (a[:self.ny] for a in self.srct[self.sbank])
+        idx = ((self.acc[:self.ny] + (off << 16)) & 0xFFFFFFFF) >> (32 - P.SINE_BITS)
         s = np.array(self.sine, dtype=np.int64)[idx]
         env = self.ramp[min(n, P.RAMP_LEN - 1)]
         t1 = (s * env + (1 << 15)) >> 16
-        return ((t1 * self.amps[self.scene] + (1 << 15)) >> 16)[:, None]
+        t2 = (t1 * self.amps[self.scene] + (1 << 15)) >> 16
+        half = 1 << (P.SRC_GAIN_FRAC - 1)
+        return sat((t2 * gain + half) >> P.SRC_GAIN_FRAC)[:, None]
 
     def step(self):
         self._materials()
@@ -165,7 +176,7 @@ class Model:
         ez = np.where(self.src, sat(ez + self.f(self.n)), ez)
         self.ez, self.hx, self.hy = ez, hx, hy
         self.n += 1
-        self.phase = (self.phase + self.inc) & 0xFFFFFFFF
+        self.acc = (self.acc + self.srct[self.sbank][0]) & 0xFFFFFFFF
 
     def display_bytes(self, shift):
         """Display frame byte per cell, as the RTL writes it to DDR:

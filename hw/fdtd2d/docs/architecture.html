@@ -80,7 +80,7 @@
 
   <rect class="box" x="205" y="315" width="150" height="60" rx="6"/>
   <text class="t" x="217" y="336">Source f(n)</text>
-  <text class="s" x="217" y="352">phase acc → sine ROM</text>
+  <text class="s" x="217" y="352">row table + acc → sine ROM</text>
   <text class="s" x="217" y="366">× ramp ROM × amplitude</text>
 
   <rect class="box" x="205" y="390" width="150" height="62" rx="6"/>
@@ -261,7 +261,7 @@
   <tr><td>Fields</td><td>signed 20-bit, peak ≈ 90k of ±524k</td><td>×20 is a native M10K width, so the extra 2 bits over 18 cost nothing</td></tr>
   <tr><td>Coefficients</td><td>unsigned 18-bit, 1.0 = 2<sup>17</sup></td><td>Ca, Cb, Da, Db ≤ 1; 16-entry LUT indexed by the 4-bit material ID</td></tr>
   <tr><td>Rounding</td><td>half-to-even</td><td>with S = 0.5, half-up rounding hits exact halves and makes H drift (measured in the model)</td></tr>
-  <tr><td>Source</td><td>λ = 16 cells, period 32 steps</td><td>phase accumulator + 1024-entry sine ROM, 256-step raised-cosine ramp</td></tr>
+  <tr><td>Source</td><td>λ = 16 cells by default; per grid row: own λ and phase</td><td>per-row source table (phase step, offset) and phase accumulators + 1024-entry sine ROM, 256-step raised-cosine ramp</td></tr>
   <tr><td>Absorber</td><td>24 cells, 12 graded IDs (4–15)</td><td>matched electric + magnetic loss (σ*/μ₀ = σ/ε₀), cubic grading</td></tr>
   <tr><td>Double slit</td><td>4-cell PEC wall at x = 90, slits 6 cells wide, 40 apart</td><td>fringe angle sin θ = λ/d = 0.4 → θ ≈ 24°</td></tr>
 </table>

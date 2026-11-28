@@ -17,22 +17,26 @@
 // Registers (host_regs):
 //   0  SCENE      [7:0] slot, [8] clear the fields as well
 //   1  CLEAR      any write: zero the fields and restart the source
-//   2  PHASE_INC  [31:0] source phase step per time step (sets the wavelength)
+//   2  (retired: PHASE_INC, now per row in the source table)
 //   3  CTRL       [0] host overrides SW3:0, [2:1] steps/frame 1,4,32,unlimited,
 //                 [3] pause, [4] display gain x4
 //   4  MAT_COMMIT any write: swap material table banks
-//   5  PHASE_ROW  [31:0] source phase offset per grid row: row y gets
-//                 phase + y * PHASE_ROW, which tilts the wave a column of
-//                 sources sends out (beam steering); 0 = all in phase
+//   5  (retired: PHASE_ROW, now per row in the source table)
+//   6  SRC_COMMIT any write: swap source table banks
 //   16+s AMP[s]   [19:0] source amplitude used while slot s runs
 //   48+s DIMS[s]  [9:0] NX, [25:16] NY of slot s (NX a multiple of 64 in
 //                 128..512, NY even, <= 704); when the running grid's size
 //                 changes the fields are cleared
 //   32+i MAT[i]   [40:0] material i: {cls[1:0], src, pec, lossy, kh[17:0], ke[17:0]}
 //                 (params.pack_mat), written into the back bank
+//   256+w SRC[w]  source table rows 4w..4w+3, row 4w+i at [64i +: 64] =
+//                 {gain[15:0], off[15:0], inc[31:0]}: gain (1.0 = 2^12, on top
+//                 of AMP), phase offset (top 16 bits of the phase) and phase
+//                 step per time step of grid row y's source cells
+//                 (params.pack_src, rtl/fdtd_srcgen.sv), into the back bank
 //
-// SCENE, PHASE_INC, PHASE_ROW, AMP and DIMS are double buffered: the core picks them
-// up only between passes, so a swap to a freshly written idle slot is tear free.
+// SCENE, AMP and DIMS are double buffered: the core picks them up only between
+// passes, so a swap to a freshly written idle slot is tear free.
 // Map words go straight to the slot's region in DDR.
 //
 // The material table (what each 4-bit cell ID means) has two banks of 16
@@ -42,6 +46,11 @@
 // least one step before starting another table. At reset a loader copies
 // gen/mat_lut (params.material_table) into both banks, before the core's first
 // step: the 1024-cycle reset clear covers the 34 cycles it takes.
+//
+// The source table works the same way (SRC writes to the back bank, SRC_COMMIT
+// swaps between passes; hostproto.src_frames sends every row then a commit).
+// Both banks start out as gen/srctab: every row at the default wavelength,
+// all in phase.
 //
 // Capturing the data register (start of every DR shift) loads a 168-bit status
 // word that shifts out first:
@@ -58,11 +67,12 @@ package host_pkg;
     localparam int STATUS_W = 168;
     localparam logic [15:0] SYNC = 16'hB5E7;
     localparam logic [3:0] OP_MAP = 4'd1, OP_REG = 4'd2;
-    localparam int REG_SCENE = 0, REG_CLEAR = 1, REG_PHASE_INC = 2, REG_CTRL = 3,
-                   REG_MAT_COMMIT = 4, REG_PHASE_ROW = 5, REG_AMP = 16, REG_MAT = 32, REG_DIMS = 48;
+    localparam int REG_SCENE = 0, REG_CLEAR = 1, REG_CTRL = 3, REG_MAT_COMMIT = 4,
+                   REG_SRC_COMMIT = 6, REG_AMP = 16, REG_MAT = 32, REG_DIMS = 48, REG_SRC = 256;
     localparam logic [15:0] MAGIC   = 16'hFD2D;
-    localparam logic [7:0]  VERSION = 8'd7;     // 4: rtl/snap.sv present, 5: writable material table, 6: PHASE_ROW,
-                                                // 7: grids in DDR (DIMS, wider frames, frame snapshots)
+    localparam logic [7:0]  VERSION = 8'd8;     // 4: rtl/snap.sv present, 5: writable material table, 6: PHASE_ROW,
+                                                // 7: grids in DDR (DIMS, wider frames, frame snapshots),
+                                                // 8: per-row source table (SRC, SRC_COMMIT) replaces PHASE_INC/PHASE_ROW
 endpackage
 
 // TCK-domain shift register and the handoff of whole frames to clk.
@@ -158,8 +168,6 @@ module host_regs
     // to the core
     output logic [SCENE_W-1:0]  scene,
     output logic [19:0]         amp,
-    output logic [31:0]         phase_inc,
-    output logic [31:0]         phase_row,
     output logic [9:0]          nx,           // running grid size
     output logic [9:0]          ny,
     output logic                clr_owed,     // clear request (held until the core is idle)
@@ -172,6 +180,10 @@ module host_regs
     output logic [MAT_W-1:0]    mat_wd,
     output logic                mat_bank,     // bank the core reads (moves only while idle)
     output logic                mat_flip,     // 1-cycle pulse when mat_bank moves
+    output logic                srct_we,      // source table write: {bank, word}
+    output logic [8:0]          srct_waddr,
+    output logic [255:0]        srct_wd,
+    output logic                srct_bank,    // bank the source generator reads (moves only while idle)
     // to the board top
     output logic [4:0]          ctrl
 );
@@ -183,9 +195,8 @@ module host_regs
     logic [SCENE_W-1:0] s_scene;
     logic [19:0]        s_amp [N_SCENES];
     logic [19:0]        s_dims [N_SCENES];    // {ny, nx}
-    logic [31:0]        s_inc;
-    logic [31:0]        s_row;
     logic               s_bank;               // front bank after the pending commits
+    logic               s_tbank;              // same for the source table
 
     // Reset loader: ROM entry ld[3:0] into bank ld[4], for ld = 0..31. The ROM
     // has 2 cycles of latency, so the write trails the address by two.
@@ -197,6 +208,7 @@ module host_regs
         .clk, .addr(ld[3:0]), .q(rom_q));
 
     wire mat_reg = wr && addr[27:4] == 24'(REG_MAT >> 4);
+    wire src_reg = wr && addr[27:8] == 20'(REG_SRC >> 8);
 
     function automatic logic [19:0] dims20(input logic [31:0] d);   // {ny, nx} 16-bit fields -> 10-bit
         return {d[25:16], d[9:0]};
@@ -220,11 +232,12 @@ module host_regs
         mat_waddr <= ld_v2 ? ld_a2 : {~s_bank, addr[3:0]};
         mat_wd    <= ld_v2 ? rom_q : data[MAT_W-1:0];
         mat_flip  <= 1'b0;
+        srct_we    <= src_reg;
+        srct_waddr <= {~s_tbank, addr[7:0]};
+        srct_wd    <= data;
 
         if (rst) begin
             s_scene  <= '0;
-            s_inc    <= PHASE_INC;
-            s_row    <= '0;
             for (int s = 0; s < N_SCENES; s++) begin
                 s_amp[s]  <= src_amp(SCENE_W'(s));
                 s_dims[s] <= dims20(scene_dims(SCENE_W'(s)));
@@ -234,10 +247,10 @@ module host_regs
             clr_owed <= 1'b0;
             s_bank   <= 1'b0;
             mat_bank <= 1'b0;
+            s_tbank   <= 1'b0;
+            srct_bank <= 1'b0;
             scene     <= '0;
             amp       <= src_amp('0);
-            phase_inc <= PHASE_INC;
-            phase_row <= '0;
         end else begin
             // The core takes clear_req on the first idle cycle, so the debt is
             // paid there (a request arriving in that same cycle wins).
@@ -251,10 +264,9 @@ module host_regs
                     if (data[8]) clr_owed <= 1'b1;
                 end
                 if (addr == 28'(REG_CLEAR))     clr_owed <= 1'b1;
-                if (addr == 28'(REG_PHASE_INC)) s_inc <= data[31:0];
-                if (addr == 28'(REG_PHASE_ROW)) s_row <= data[31:0];
                 if (addr == 28'(REG_CTRL))      ctrl  <= data[4:0];
                 if (addr == 28'(REG_MAT_COMMIT)) s_bank <= ~s_bank;
+                if (addr == 28'(REG_SRC_COMMIT)) s_tbank <= ~s_tbank;
                 for (int s = 0; s < N_SCENES; s++) begin
                     if (addr == 28'(REG_AMP + s))  s_amp[s]  <= data[19:0];
                     if (addr == 28'(REG_DIMS + s)) s_dims[s] <= {data[25:16], data[9:0]};
@@ -267,8 +279,7 @@ module host_regs
                 nx        <= s_dims[s_scene][9:0];
                 ny        <= s_dims[s_scene][19:10];
                 if (s_dims[s_scene] != {ny, nx}) clr_owed <= 1'b1;
-                phase_inc <= s_inc;
-                phase_row <= s_row;
+                srct_bank <= s_tbank;
                 mat_bank  <= s_bank;
                 mat_flip  <= mat_bank != s_bank;
             end

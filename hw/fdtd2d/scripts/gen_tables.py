@@ -1,7 +1,7 @@
 """Write the ROM init files and the SV parameter package from params.py.
 
 Usage: python3 gen_tables.py <out_dir>
-Writes: map_rle.hex, mat_lut.hex, sine.hex, ramp.hex, pal.hex (and .mif of each), fdtd_pkg.sv
+Writes: map_rle.hex, mat_lut.hex, srctab.hex, sine.hex, ramp.hex, pal.hex (and .mif of each), fdtd_pkg.sv
 """
 import os
 import sys
@@ -108,6 +108,11 @@ def main(out):
     # Material table loaded at reset (rtl/host_if.sv); the host can rewrite it.
     write_hex(f"{out}/mat_lut.hex", [P.pack_mat(e) for e in P.material_table()], P.MAT_W)
 
+    # Source table, both banks (rtl/fdtd_srcgen.sv): every row at the default
+    # wavelength, all in phase, gain 1. The host replaces it at run time.
+    write_hex(f"{out}/srctab.hex", [P.src_word([(P.PHASE_INC, 0, P.SRC_GAIN_ONE)] * P.SRC_PER_WORD)] * (2 * P.SRC_WORDS),
+              64 * P.SRC_PER_WORD)
+
     sw = max(1, (len(scenes.SCENES) - 1).bit_length())
     snap = [f"      8'h{v:02x}: return 6'h{P.snap_code(v):02x};" for v in range(256)]
     amps = [f"      {sw}'d{i}: return 20'd{s.SRC_AMP};" for i, s in enumerate(scenes.SCENES)]
@@ -130,6 +135,8 @@ package fdtd_pkg;
   localparam int SINE_BITS = {P.SINE_BITS};
   localparam int RAMP_LEN  = {P.RAMP_LEN};
   localparam logic [31:0] PHASE_INC = 32'd{P.PHASE_INC};
+  localparam int SRC_ROWS  = {P.SRC_ROWS};
+  localparam int SRC_WORDS = {P.SRC_WORDS};
   localparam int N_SCENES  = {len(scenes.SCENES)};
   localparam int MAT_W     = {P.MAT_W};
   localparam int SCENE_W   = {sw};

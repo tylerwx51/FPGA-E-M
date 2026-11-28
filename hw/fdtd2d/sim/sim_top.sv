@@ -41,7 +41,7 @@ module sim_top (
     logic [host_pkg::FRAME_W-1:0] hf_frame;
     logic [SCENE_W-1:0]           scene;
     logic [19:0]                  amp;
-    logic [31:0]                  phase_inc, phase_row, step_gray;
+    logic [31:0]                  step_gray;
     logic [9:0]                   nx, ny;
     logic                         clr_owed, map_we;
     logic [2:0]                   map_slot;
@@ -50,6 +50,9 @@ module sim_top (
     logic                         mat_we, mat_bank, mat_flip;
     logic [4:0]                   mat_waddr;
     logic [MAT_W-1:0]             mat_wd;
+    logic                         srct_we, srct_bank;
+    logic [8:0]                   srct_waddr;
+    logic [255:0]                 srct_wd;
     logic [4:0]                   ctrl;
     logic [7:0]                   map_writes;
     logic                         pass_start;
@@ -66,9 +69,10 @@ module sim_top (
         .clk, .rst,
         .frame_valid(hf_valid), .frame(hf_frame),
         .next_scene(1'b0), .core_idle(idle),
-        .scene, .amp, .phase_inc, .phase_row, .nx, .ny, .clr_owed,
+        .scene, .amp, .nx, .ny, .clr_owed,
         .map_we, .map_slot, .map_word, .map_wd,
-        .mat_we, .mat_waddr, .mat_wd, .mat_bank, .mat_flip, .ctrl);
+        .mat_we, .mat_waddr, .mat_wd, .mat_bank, .mat_flip,
+        .srct_we, .srct_waddr, .srct_wd, .srct_bank, .ctrl);
 
     always_ff @(posedge clk)
         if (rst)             budget <= '0;
@@ -101,8 +105,9 @@ module sim_top (
     fdtd_core u_core (
         .clk, .rst,
         .clear_req(clr_owed), .steps_max, .disp_bright,
-        .scene, .nx, .ny, .amp, .phase_inc, .phase_row, .map_writes,
+        .scene, .nx, .ny, .amp, .map_writes,
         .mat_we, .mat_waddr, .mat_wd, .mat_bank,
+        .srct_we, .srct_waddr, .srct_wd, .srct_bank,
         .map_we, .map_slot, .map_word, .map_wd,
         .idle, .pass_start, .pass_steps, .step_count, .ddr_status, .passes, .stall_cycles,
         .vbuf, .sbuf, .latest, .latest_meta,

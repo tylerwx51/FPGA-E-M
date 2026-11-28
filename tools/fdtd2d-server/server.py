@@ -30,6 +30,17 @@ at 512 x 512) and streams them to the page from /api/live.
 Grids live in the board's DDR, so every slot has its own size; an upload
 that changes a slot's size sends its DIMS register first, and swapping to a
 grid of another size restarts the fields.
+
+Sources: the board has a phase step (frequency) and phase offset for every
+grid row, plus a gain on top of the slot's amplitude (hostproto.src_frames).
+The server groups the running map's source rows into blocks (runs of
+adjacent rows with source cells); each block can have its own wavelength,
+phase and amplitude factor, the rest follow the global wavelength, and
+the peak angle adds a steering slope on top. Every change resends the table.
+For each wavelength in use it also computes the grid's numerical dispersion
+(scripts/dispersion.py: from the Courant number and the cells per
+wavelength, in vacuum and in the densest glass on the map) and reports a
+warning past the error level of 12 cells per wavelength. It never refuses.
 """
 import argparse
 import base64
@@ -54,6 +65,7 @@ HW = os.path.normpath(os.path.join(HERE, "..", "..", "hw", "fdtd2d"))
 sys.path.insert(0, os.path.join(HW, "scripts"))
 
 import build_id  # noqa: E402  (hw/fdtd2d/scripts)
+import dispersion as D  # noqa: E402
 import hostproto as H  # noqa: E402
 import params as P  # noqa: E402
 import scenes  # noqa: E402
@@ -367,11 +379,18 @@ class Board:
         self.slot_words = [None] * N_SLOTS      # what each map slot holds, if known
         self.slot_label = ["?"] * N_SLOTS
         self.slot_dims = [None] * N_SLOTS       # each slot's grid size, if known
+        self.slot_maps = [None] * N_SLOTS       # each slot's map (rows of IDs), if known
         self.snap_dims = (P.N, P.N)             # full size of the last display frame read
         self.expect = None                      # expected link frame counter
         self.mat = None                         # material table on the board, if known
         self.wavelength = P.WAVELENGTH
-        self.steer = 0.0                        # beam steering angle in degrees (PHASE_ROW)
+        self.steer = 0.0                        # beam steering angle in degrees (a per-row phase slope)
+        self.over = {}                          # (y0, y1) source block -> dict(wavelength or None, phase, gain)
+        self.src_sent = None                    # source table on the board, if known
+        self.disp = None                        # dispersion report for the running slot
+        self.disp_slot = None                   # ...and which slot that was
+        self.disp_logged = None
+        self._layouts = {}                      # (slot, id(map)) -> (blocks, max eps_r)
         self.last = None                        # (time, step_count) for steps/s
         self.rate = 0.0
         self.state, self.detail = "searching", ""
@@ -444,8 +463,11 @@ class Board:
             # nobody else wrote to the board meanwhile (_status checks it).
             self.last = None
             self.tried = None                   # a later power cycle may load it again
-            self._status()
+            st = self._status()
             self._sync_mat()
+            frames = self._src_frames(st["scene"])
+            if frames:
+                self._send(frames)
             self._set("connected", f"{self.cable}, build {st['build_id']:08x}")
             return
         self.link.disconnect()
@@ -522,10 +544,14 @@ class Board:
                 m = scenes.SCENES[s].build()
                 self.slot_words[s] = H.pack_words(m) if fresh else None
                 self.slot_dims[s] = scenes.dims(m) if fresh else None
+                self.slot_maps[s] = m if fresh else None
                 self.slot_label[s] = scenes.SCENES[s].NAME + " (built in)" if fresh else "?"
             if fresh:
                 self.wavelength = P.WAVELENGTH
                 self.steer = 0.0
+                self.over = {}
+            self.src_sent = None                # resent on the next change (or connect)
+            self.disp = None
             self.mat = None                     # the bitstream's reset table may be older
             self.expect = st["frames"]
         now = time.time()
@@ -554,6 +580,91 @@ class Board:
         self.link.send(frames)
         self.expect = (self.expect or 0) + len(frames)
 
+    # -- sources --------------------------------------------------------------
+    def _layout(self, slot):
+        """(source blocks [(y0, y1)], densest eps_r on the map) of a slot, or
+        (None, None) if its map is unknown. Uses params.py's material table,
+        which _sync_mat keeps on the board."""
+        m = self.slot_maps[slot]
+        if m is None:
+            return None, None
+        key = (slot, id(m))
+        if key not in self._layouts:
+            table = P.material_table()
+            src = [bool(e["src"]) for e in table]
+            eps = [P.glass_eps_of(e) for e in table]
+            blocks, start, emax = [], None, 1.0
+            for y, row in enumerate(m):
+                ids = set(row)
+                emax = max([emax] + [eps[i] for i in ids])
+                has = any(src[i] for i in ids)
+                if has and start is None:
+                    start = y
+                elif not has and start is not None:
+                    blocks.append((start, y - 1))
+                    start = None
+            if start is not None:
+                blocks.append((start, len(m) - 1))
+            self._layouts = {k: v for k, v in self._layouts.items() if k[0] != slot}
+            self._layouts[key] = (blocks, emax)
+        return self._layouts[key]
+
+    def _block_lambda(self, b):
+        o = self.over.get(b)
+        return (o and o.get("wavelength")) or self.wavelength
+
+    def _src_table(self, slot):
+        """Source table entries for every row: the block settings, the global
+        wavelength elsewhere, plus the steering slope."""
+        lam = [self.wavelength] * P.MAX_NY
+        ph = [0.0] * P.MAX_NY
+        gain = [1.0] * P.MAX_NY
+        for b in self._layout(slot)[0] or []:
+            o = self.over.get(b)
+            if o:
+                for y in range(b[0], min(b[1] + 1, P.MAX_NY)):
+                    lam[y], ph[y], gain[y] = self._block_lambda(b), o.get("phase", 0.0), o.get("gain", 1.0)
+        return H.src_table(lam, [ph[y] + steer_phase(self.steer, lam[y]) * y for y in range(P.MAX_NY)], gain)
+
+    def _dispersion(self, slot):
+        """Dispersion check of every wavelength the slot's sources run at, in
+        vacuum and in the densest glass on its map (never blocks anything)."""
+        blocks, emax = self._layout(slot)
+        lams = sorted({self._block_lambda(b) for b in blocks} if blocks else {self.wavelength})
+        dims = self.slot_dims[slot] or (P.N, P.N)
+        items = []
+        for lam in lams:
+            for eps in [1.0] + ([emax] if emax and emax > 1.0 else []):
+                r = D.check(lam, eps, span=max(dims))
+                items.append(dict(wavelength=lam, eps=round(eps, 3), cells=round(r["cells"], 2),
+                                  error_pct=None if r["worst"] is None else round(r["worst"] * 100, 3),
+                                  warn=r["warn"], msg=r["msg"]))
+        return dict(threshold_pct=round(D.threshold() * 100, 3), S=P.S, ref_cells=D.WARN_REF_CELLS,
+                    map_known=emax is not None, items=items,
+                    warnings=[i["msg"] for i in items if i["warn"]])
+
+    def _src_frames(self, slot):
+        """Frames that bring the board's source table up to date for `slot`
+        running (or []), and the dispersion report with it."""
+        self.disp, self.disp_slot = self._dispersion(slot), slot
+        if self.disp["warnings"] != self.disp_logged:
+            self.disp_logged = self.disp["warnings"]
+            for w in self.disp_logged:
+                print(f"dispersion warning: {w}", file=sys.stderr)
+        entries = self._src_table(slot)
+        if entries == self.src_sent:
+            return []
+        self.src_sent = entries
+        return H.src_frames(entries)
+
+    def _sources(self, slot):
+        blocks = self._layout(slot)[0]
+        return None if blocks is None else [
+            dict(y0=b[0], y1=b[1], wavelength=(self.over.get(b) or {}).get("wavelength"),
+                 phase=(self.over.get(b) or {}).get("phase", 0.0), gain=(self.over.get(b) or {}).get("gain", 1.0),
+                 effective=self._block_lambda(b))
+            for b in blocks]
+
     def _guarded(self, fn):
         """Run fn under the lock while connected; a link failure drops the connection."""
         with self.lock:
@@ -570,7 +681,10 @@ class Board:
 
         def run():
             st = self._status()
+            if self.disp is None or self.disp_slot != st["scene"]:   # e.g. KEY1 swapped slots
+                self.disp, self.disp_slot = self._dispersion(st["scene"]), st["scene"]
             st.update(connected=True, slots=self.slot_label, wavelength=self.wavelength, steer=self.steer,
+                      sources=self._sources(st["scene"]), dispersion=self.disp,
                       steps_per_s=round(self.rate), link=self.link.info,
                       ddr=H.DDR_STATES[st["ddr_state"]] if st["ddr_state"] < len(H.DDR_STATES) else "?")
             return st
@@ -614,29 +728,42 @@ class Board:
             n_map = len(frames)
             frames += self._mat_frames()
             frames.append(H.amp(target, amp))
+            self.slot_words[target] = words
+            self.slot_dims[target] = dims
+            self.slot_maps[target] = m
+            frames += self._src_frames(target)     # the new map's source blocks
             if mode != "edit":
                 frames.append(H.scene(target, clear=(mode == "restart")))
             t = time.time()
             self._send(frames)
-            self.slot_words[target] = words
-            self.slot_dims[target] = dims
             self.slot_label[target] = f"{mod.NAME} ({dims[0]}x{dims[1]})"
             return dict(slot=target, map_words=n_map, frames=len(frames),
-                        ms=round((time.time() - t) * 1000))
+                        ms=round((time.time() - t) * 1000), warnings=self.disp["warnings"])
         return self._guarded(run)
 
     def settings(self, req):
         def run():
             st = self._status()
             frames = []
+            running = int(req["slot"]) % N_SLOTS if "slot" in req else st["scene"]
             if "wavelength" in req:
-                self.wavelength = max(4.0, float(req["wavelength"]))
-                frames.append(H.phase_inc(self.wavelength))
+                self.wavelength = clamp_wavelength(req["wavelength"])
             if "steer" in req:
                 self.steer = max(-90.0, min(90.0, float(req["steer"])))
-            if "steer" in req or "wavelength" in req:
-                # The per-row phase step for an angle depends on the wavelength.
-                frames.append(H.phase_row(steer_phase(self.steer, self.wavelength)))
+            if "block" in req:
+                b = req["block"]
+                key = (int(b["y0"]), int(b["y1"]))
+                wl = b.get("wavelength")
+                g = b.get("gain")
+                o = dict(wavelength=None if wl in (None, "") else clamp_wavelength(wl),
+                         phase=float(b.get("phase") or 0.0) % 360.0,
+                         gain=1.0 if g in (None, "") else max(0.0, min(15.99, float(g))))
+                if o["wavelength"] is None and o["phase"] == 0.0 and o["gain"] == 1.0:
+                    self.over.pop(key, None)
+                else:
+                    self.over[key] = o
+            if req.get("blocks_reset"):
+                self.over = {}
             if "amp" in req:
                 frames.append(H.amp(st["scene"], clamp_amp(req["amp"])))
             if "ctrl" in req:
@@ -646,10 +773,13 @@ class Board:
                                      bool(c["pause"]), bool(c["bright"])))
             if req.get("restart"):
                 frames.append(H.clear())
+            # Wavelength, steering, block settings or a slot swap: the table
+            # follows (the swap and the table commit land between the same two passes).
+            frames += self._src_frames(running)
             if "slot" in req:
-                frames.append(H.scene(int(req["slot"]) % N_SLOTS, clear=bool(req.get("clear"))))
+                frames.append(H.scene(running, clear=bool(req.get("clear"))))
             self._send(frames)
-            return dict(frames=len(frames))
+            return dict(frames=len(frames), warnings=self.disp["warnings"])
         return self._guarded(run)
 
 
@@ -751,6 +881,10 @@ def steer_phase(degrees, wavelength):
     `degrees` off +x (+ toward larger y): sin(theta) = -dphi * lambda / (360 * d)
     for sources d rows apart, and dphi = d * the per-row step."""
     return -360.0 * math.sin(math.radians(degrees)) / wavelength
+
+
+def clamp_wavelength(v):
+    return max(4.0, min(256.0, float(v)))
 
 
 def clamp_amp(v):

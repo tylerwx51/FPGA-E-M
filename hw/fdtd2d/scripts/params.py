@@ -65,6 +65,40 @@ RAMP_ONE = 1 << 16
 PHASE_INC = round(2**32 / PERIOD)   # phase accumulator step per time step
 # The source amplitude is per scene: SRC_AMP in each scenes/*.py module.
 
+# Source table (rtl/fdtd_srcgen.sv): every grid row y has its own phase step
+# inc[y] (frequency), phase offset off[y] and gain[y] (amplitude, on top of the
+# slot's). Its source cells run at phase acc[y] + off[y] * 2^16, where acc[y]
+# starts at 0 on a clear and gains inc[y] every time step, so a frequency
+# change continues the wave without a jump. Two banks like the material
+# table: the host fills the back one, then commits.
+SRC_ROWS = 1024            # table rows (>= MAX_NY), 4 per 256-bit word
+SRC_PER_WORD = 4
+SRC_WORDS = SRC_ROWS // SRC_PER_WORD
+assert SRC_ROWS >= MAX_NY and SRC_ROWS & (SRC_ROWS - 1) == 0
+SRC_GAIN_FRAC = 12         # gain: unsigned 16-bit, 1.0 == 1 << 12 (up to x16)
+SRC_GAIN_ONE = 1 << SRC_GAIN_FRAC
+
+
+def pack_src(inc, off, gain=SRC_GAIN_ONE):
+    """One source table entry, 64 bits: [31:0] phase step, [47:32] phase
+    offset (the top 16 bits of a 32-bit phase), [63:48] gain."""
+    return (inc & 0xFFFFFFFF) | ((off & 0xFFFF) << 32) | ((gain & 0xFFFF) << 48)
+
+
+def src_word(entries):
+    """SRC_PER_WORD (inc, off, gain) entries -> one 256-bit table word, row 4w + i at bits [64i +: 64]."""
+    assert len(entries) == SRC_PER_WORD
+    return sum(pack_src(*e) << (64 * k) for k, e in enumerate(entries))
+
+
+def glass_eps_of(e):
+    """eps_r of a material_table() entry: 1 unless it is a lossless dielectric
+    (ke holds m = (1 - 1/eps_r) / 2, see material_table)."""
+    if e["lossy"] or e["pec"] or e["ke"] == 0:
+        return 1.0
+    m = e["ke"] / (1 << K_FRAC)
+    return 1.0 / (1.0 - 2.0 * m)
+
 # --- Display ----------------------------------------------------------------
 DISP_SHIFT = (8, 6)        # round(Ez / 2^shift) -> 8-bit display value; (SW3=0, SW3=1)
 

@@ -39,14 +39,17 @@ module fdtd_core
     input  logic [9:0]            nx,
     input  logic [9:0]            ny,
     input  logic [19:0]           amp,
-    input  logic [31:0]           phase_inc,
-    input  logic [31:0]           phase_row,
     input  logic [7:0]            map_writes,   // recorded with each display frame
     // material table write port and front bank
     input  logic                  mat_we,
     input  logic [4:0]            mat_waddr,
     input  logic [MAT_W-1:0]      mat_wd,
     input  logic                  mat_bank,
+    // source table write port (back bank) and front bank (fdtd_srcgen)
+    input  logic                  srct_we,
+    input  logic [8:0]            srct_waddr,
+    input  logic [255:0]          srct_wd,
+    input  logic                  srct_bank,
     // host map writes (one 64-cv word into a slot's DDR region)
     input  logic                  map_we,
     input  logic [2:0]            map_slot,
@@ -125,10 +128,9 @@ module fdtd_core
     logic [2:0]  p_slot;
     logic [13:0] p_blocks;            // 64-cv blocks in the grid (<= 5632)
     logic [1:0]  wbuf;
-    logic [31:0] p_n0, p_phase0, p_inc, p_row;
+    logic [31:0] p_n0;
     logic [19:0] p_amp;
-    logic [31:0] phase, phase_end;
-    logic [5:0]  ph_cnt;
+    logic        acc_bank, acc_fresh;   // fdtd_srcgen's phase accumulators: bank to read, or all 0
     logic        p_after_clear;       // a clear pass has run since the maps were loaded
     logic [8:0]  guard;
     logic [7:0]  retries;
@@ -168,19 +170,15 @@ module fdtd_core
         drst_p       <= 1'b0;
         if (rst) begin
             cs <= C_PROBE_W;
-            step_count <= '0;  phase <= '0;  passes <= '0;
+            step_count <= '0;  passes <= '0;
+            acc_bank <= 1'b0;  acc_fresh <= 1'b1;
             retries <= '0;  ddr_ok <= 1'b0;  maps_loaded <= 1'b0;
             p_bit <= 1'b0;  latest <= 2'd0;  p_after_clear <= 1'b0;
-            p_clear <= 1'b1;  p_k <= '0;  ph_cnt <= '0;
+            p_clear <= 1'b1;  p_k <= '0;
             tmo <= '0;  guard <= '0;
             probe_pat <= {8{32'hFD2D_0000}};
             for (int i = 0; i < 4; i++) meta[i] <= '0;
         end else begin
-            // phase at the end of the pass: phase0 + k * phase_inc, one add per clock
-            if (ph_cnt != 0) begin
-                phase_end <= phase_end + p_inc;
-                ph_cnt    <= ph_cnt - 6'd1;
-            end
             unique case (cs)
                 // ---- DDR probe: write a word, read it back, compare ----
                 C_PROBE_W: begin
@@ -226,7 +224,6 @@ module fdtd_core
                     cs       <= C_RUN;
                     p_clear  <= start_clear;
                     p_k      <= start_clear ? 6'd0 : steps_max;
-                    ph_cnt   <= start_clear ? 6'd0 : steps_max;
                     pass_start <= !start_clear;
                     pass_steps <= steps_max;
                     p_bright <= disp_bright;
@@ -237,12 +234,8 @@ module fdtd_core
                     p_slot   <= 3'(scene);
                     p_blocks <= blocks_of(nx, ny);
                     p_n0     <= step_count;
-                    p_phase0 <= phase;
-                    p_inc    <= phase_inc;
-                    p_row    <= phase_row;
                     p_amp    <= amp;
                     wbuf     <= free_buf(latest, vbuf, sbuf);
-                    phase_end <= phase;
                 end
                 C_RUN: if (pass_done) begin
                     guard  <= '0;
@@ -251,12 +244,13 @@ module fdtd_core
                     latest <= wbuf;
                     if (p_clear) begin
                         step_count    <= '0;
-                        phase         <= '0;
+                        acc_fresh     <= 1'b1;
                         p_after_clear <= 1'b1;
                         meta[wbuf]    <= {p_ny, p_nx, 1'b0, p_slot, map_writes, 32'd0};
                     end else begin
                         step_count <= step_count + 32'(p_k);
-                        phase      <= phase_end;
+                        acc_bank   <= ~acc_bank;      // the pass wrote the accumulators there
+                        acc_fresh  <= 1'b0;
                         meta[wbuf] <= {p_ny, p_nx, 1'b0, p_slot, map_writes, step_count + 32'(p_k)};
                     end
                 end
@@ -482,7 +476,9 @@ module fdtd_core
     endgenerate
 
     fdtd_srcgen u_src (
-        .clk, .phase0(p_phase0), .phase_inc(p_inc), .phase_row(p_row), .n0(p_n0), .amp(p_amp),
+        .clk, .n0(p_n0), .k(p_k), .amp(p_amp),
+        .wb_en(cs == C_RUN && !p_clear), .abank(acc_bank), .fresh(acc_fresh), .tbank(srct_bank),
+        .st_we(srct_we), .st_waddr(srct_waddr), .st_wd(srct_wd),
         .eng_y, .we(src_we), .wd(src_wd));
 
     // ==================================================================

@@ -7,9 +7,11 @@ uses: a scene change with clear, a full upload into the idle slot and a
 tear-free swap without clearing, a per-slot amplitude, a wavelength change,
 a partial (changed words only) edit of the running slot, and material table
 swaps (including entries written to the back bank but not yet committed),
-a phased array whose beam is steered with PHASE_ROW, and finally a grid of
-another size (384 x 384) uploaded into a slot and swapped in, which restarts
-the fields.
+a phased array whose rows run at two wavelengths and are steered through the
+per-row source table (then retuned mid-run, which the phase accumulators must
+continue without a jump, with an uncommitted table in between that must not
+show), and finally a grid of another size (384 x 384) uploaded into a slot and
+swapped in, which restarts the fields.
 """
 import sys
 
@@ -31,8 +33,8 @@ def main(path):
     # 2. Fill idle slot 0 with a three-slit layout, give it its own amplitude, swap live.
     new0 = H.pack_words(scenes.double_slit.build(slits=3, separation=36, slit_w=8, wall_x=80))
     at(180, H.map_frames(0, new0) + [H.amp(0, 30000), H.scene(0)])
-    # 3. Change the wavelength while it runs.
-    at(260, [H.phase_inc(20)])
+    # 3. Change the wavelength while it runs (every row of the source table).
+    at(260, H.uniform_src(20))
     # 4. Edit the running slot in place: only the changed words (close the middle slit).
     closed = [row[:] for row in scenes.double_slit.build(slits=3, separation=36, slit_w=8, wall_x=80)]
     for y in range(124, 132):
@@ -58,17 +60,28 @@ def main(path):
     at(550, H.mat_frames(P.material_table())[:-1])
     # 9. ...until this commit.
     at(580, [H.reg(H.REG_MAT_COMMIT, 1)])
-    # 10. Phased array into idle slot 0, swap with a clear, steered 30 degrees
-    #    (every row of the grid gets its own source phase)...
+    # 10. Phased array into idle slot 0, swap with a clear: the upper half of the
+    #    rows at wavelength 16, the lower half at 24 and half the amplitude,
+    #    every row with its own phase (a steering slope)...
     arr = H.pack_words(scenes.phased_array.build())
     at(600, H.map_frames(0, arr, old=edit0)
-        + [H.amp(0, scenes.phased_array.SRC_AMP), H.phase_inc(16), H.phase_row(-11.25), H.scene(0, clear=True)])
-    # 11. ...then swung to the other side mid-run (a negative step wraps the 32 bits).
-    at(680, [H.phase_row(17.5)])
-    # 12. A 384 x 384 two-fiber layout into slot 1 (size, then map) while slot 0
+        + [H.amp(0, scenes.phased_array.SRC_AMP)]
+        + H.src_frames(H.src_table(lambda y: 16 if y < 128 else 24, lambda y: -11.25 * y,
+                                   lambda y: 1.0 if y < 128 else 0.5))
+        + [H.scene(0, clear=True)])
+    # 11. A whole table into the back bank without a commit: must not show...
+    at(640, H.src_frames(H.src_table(8, 45), commit=False))
+    # 12. ...then retuned mid-run: the slope swung the other way (negative
+    #    offsets wrap), the lower half to wavelength 12 and a quarter-period
+    #    jump on rows 96..127, which also get gain 12 (enough to saturate the
+    #    source value). The accumulators carry on.
+    at(680, H.src_frames(H.src_table(lambda y: 16 if y < 128 else 12,
+                                     lambda y: 17.5 * y + (90 if 96 <= y < 128 else 0),
+                                     lambda y: 12.0 if 96 <= y < 128 else 1.0)))
+    # 13. A 384 x 384 two-fiber layout into slot 1 (size, then map) while slot 0
     #     runs, and a swap to it: a new grid size, so the fields restart.
     big = scenes.two_fibers.build(size=384)
-    at(700, H.upload_frames(1, big) + [H.amp(1, 30000), H.phase_row(0)])
+    at(700, H.upload_frames(1, big) + [H.amp(1, 30000)] + H.uniform_src(16))
     at(720, [H.scene(1)])
 
     with open(path, "w") as f:
