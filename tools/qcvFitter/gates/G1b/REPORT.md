@@ -100,7 +100,9 @@ it. Mapping (`synth/m10k_qcv_map.v`; full table in docs/m10k.md 5.4):
 Changes to what libmap may build, so that it builds only what the encoder
 takes: both ports of a block the same width (`widths ... global`), no 8192 x 1
 (its RAM form has no Quartus sample), true dual port on one clock only. No
-commit's M10K count changed (479, 505, 544 x3, 545 x2, 357 x2, 377).
+commit's M10K count changed (479, 505, 544 x3, 545 x2, 357 x2, 377). Netlist
+simulations rerun with the new cell: 464b3d3 and d204602, `make test` and
+`make test-live` PASS.
 
 ### Write-enable polarity
 
