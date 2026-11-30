@@ -43,5 +43,11 @@ int32_t port_inverter(const Netlist &nl, uint32_t soc, int k);
 // soc_system cell: the DDR3 pads, which the shell configures.
 std::vector<uint32_t> ddr_pads(const Netlist &nl, uint32_t soc);
 
+// Where the recorded shells live: $QCV_SRC/shell, else tools/qcvFitter/shell
+// beside the binary's build directory ("" if neither can be found).
+std::string default_shell_dir();
+// The first *.shell file in a directory (by name), "" if none.
+std::string first_shell_in(const std::string &dir);
+
 } // namespace hps
 } // namespace qcv

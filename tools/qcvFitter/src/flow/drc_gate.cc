@@ -4,6 +4,7 @@
 #include "asm/devextra.h"
 #include "asm/drc.h"
 #include "asm/periph.h"
+#include "blocks/hps/shell.h"
 #include "device/device.h"
 #include "flow/padpack.h"
 #include "netlist/netlist.h"
@@ -185,7 +186,7 @@ std::map<std::string, std::string> read_quartus_pins(const std::string &path) {
 
 std::vector<DrcRule> run_drc(Device &dev, const DrcInput &in) {
   std::vector<DrcRule> R;
-  R.reserve(16); // rules are filled through references
+  R.reserve(24); // rules are filled through references
   auto rule = [&](const char *id, const char *title) -> DrcRule & {
     DrcRule r;
     r.id = id;
@@ -448,6 +449,15 @@ std::vector<DrcRule> run_drc(Device &dev, const DrcInput &in) {
       if (!ok && e.second.kind == 2)
         d8.errors.push_back("port " + e.second.port + ": cannot build the output-register reference");
     }
+    // F2c: the shell's pads (DDR3, reference voltages) are the shell's, D15/D17.
+    std::set<pos_t> shell_pad_blocks;
+    if (!in.shell_path.empty()) {
+      hps::Shell sh = hps::read_shell(in.shell_path);
+      for (pos_t g : sh.gpio)
+        shell_pad_blocks.insert(g);
+      for (const auto &p : sh.pins)
+        shell_pad_blocks.insert(CV::xy2pos(p.x, p.y));
+    }
     PadPorts PP = pad_ports(dev, PH);
     PadIndex A = pad_index(cv, PH, PP), B = pad_index(ref, PHr, PP);
     // Routing into pad inputs.
@@ -455,6 +465,8 @@ std::vector<DrcRule> run_drc(Device &dev, const DrcInput &in) {
     pn.extract(cv);
     for (const Site &s : dev.sites(CV::GPIO)) {
       auto key = std::make_pair(CV::xy2pos(s.x, s.y), s.z);
+      if (shell_pad_blocks.count(key.first))
+        continue;
       std::string lab = pad_label(cv, key.first, key.second);
       const CV::pin_info_t *pi = cv.pin_find_pos(key.first, key.second);
       std::string ball = pi ? pi->name : "";
@@ -530,6 +542,7 @@ std::vector<DrcRule> run_drc(Device &dev, const DrcInput &in) {
   }
 
   drc_blocks(dev, in, R); // F2a: D12-D14 (flow/drc_blocks.cc)
+  drc_hps(dev, in, R);    // F2c: D15-D17 (flow/drc_hps.cc)
 
   // ---- D11: timing ----------------------------------------------------------
   DrcRule &d11 = rule("D11", "no failing constrained setup path in the timing report (.sta)");

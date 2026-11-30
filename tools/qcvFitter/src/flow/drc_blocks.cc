@@ -7,6 +7,7 @@
 #include "asm/periph.h"
 #include "asm/unfit.h"
 #include "blocks/dsp/dsp.h"
+#include "blocks/hps/hps_map.h"
 #include "blocks/pll/pll.h"
 #include "blocks/pll/pll_place.h"
 #include "device/device.h"
@@ -54,7 +55,8 @@ void drc_blocks(Device &dev, const DrcInput &in, std::vector<DrcRule> &R) {
   };
   CV &cv = dev.cv();
   Periph PH(cv);
-  DrcRule &d12 = rule("D12", "every M10K, DSP, FPLL and JTAG block decodes into cells, as many as the netlist has");
+  DrcRule &d12 = rule("D12", "every M10K, DSP, FPLL, JTAG block and memory LAB decodes into cells, as many as the "
+                             "netlist has");
   DrcRule &d13 = rule("D13", "every block clock input (LAB, M10K, DSP global, I/O register, PLL feedback) is on a "
                              "global clock network");
   DrcRule &d14 = rule("D14", "every FPLL setting is computed, fitted or copied (docs/pll.md), the PLL implements the "
@@ -74,7 +76,7 @@ void drc_blocks(Device &dev, const DrcInput &in, std::vector<DrcRule> &R) {
       d12.errors.push_back(std::string("the blocks cannot be decoded: ") + e.what());
       u = UnfitResult();
     }
-    static const char *const kinds[] = {"M10K", "DSP", "FPLL", "CTRL"};
+    static const char *const kinds[] = {"M10K", "DSP", "FPLL", "CTRL", "MLAB"}; // MLAB: memory LABs (F2c)
     for (const auto &b : u.pack.blocks) {
       if (!b.get("x.opaque"))
         continue;
@@ -104,13 +106,14 @@ void drc_blocks(Device &dev, const DrcInput &in, std::vector<DrcRule> &R) {
       d12.notes.push_back("no netlist: block counts not compared");
     else {
       const Netlist &nl = *in.netlist;
-      size_t m10k = 0, mul = 0, pll = 0, jtag = 0;
+      size_t m10k = 0, mul = 0, pll = 0, jtag = 0, mlab = 0;
       for (const auto &c : nl.cells) {
         const std::string &t = nl.type_name(c);
         m10k += c.kind == CellKind::M10K || t == "QCV_M10K";
         mul += c.kind == CellKind::MUL9X9 || c.kind == CellKind::MUL18X18 || c.kind == CellKind::MUL27X27;
         pll += t.find("altera_pll") != std::string::npos;
         jtag += t == "cyclonev_jtag";
+        mlab += c.kind == CellKind::MLAB;
       }
       size_t dm10k = count_type(u.json, "MISTRAL_M10K") + count_type(u.json, "QCV_M10K");
       size_t dmul = count_type(u.json, "MISTRAL_MUL9X9") + count_type(u.json, "MISTRAL_MUL18X18") +
@@ -126,6 +129,7 @@ void drc_blocks(Device &dev, const DrcInput &in, std::vector<DrcRule> &R) {
       cmp("multipliers", mul, dmul);
       cmp("PLLs", pll, dpll);
       cmp("JTAG blocks", jtag, djtag);
+      cmp("MLAB memory bits", mlab, count_type(u.json, "MISTRAL_MLAB")); // F2c
     }
   }
 
@@ -264,6 +268,8 @@ void drc_blocks(Device &dev, const DrcInput &in, std::vector<DrcRule> &R) {
             continue;
           d14.checked++;
           pnode_t src = PH.p2p_source(CV::pnode(bt, pos, CV::PLLIN, -1, int16_t(n)));
+          if (src && src == hps::port_map().h2f_reset_src)
+            continue; // F2c: h2f_reset from the HPS, not a PLL counter (D16 checks it)
           std::string w = std::string(CV::block_type_names[bt]) + "(" + std::to_string(CV::pos2x(pos)) + "," +
                           std::to_string(CV::pos2y(pos)) + ") output " + std::to_string(k);
           auto u = src ? used.find(CV::pn2p(src)) : used.end();

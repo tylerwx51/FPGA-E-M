@@ -3,7 +3,10 @@
 #include "blocks/hps/hps_map.h"
 #include "util/text.h"
 
+#include <algorithm>
+#include <dirent.h>
 #include <set>
+#include <unistd.h>
 #include <unordered_set>
 
 namespace qcv {
@@ -189,6 +192,31 @@ std::vector<uint32_t> ddr_pads(const Netlist &nl, uint32_t soc) {
       }
   }
   return out;
+}
+
+std::string default_shell_dir() {
+  if (const char *e = getenv("QCV_SRC"))
+    return std::string(e) + "/shell";
+  char b[4096];
+  ssize_t n = readlink("/proc/self/exe", b, sizeof b - 1);
+  if (n <= 0)
+    return "";
+  std::string exe(b, size_t(n));
+  return exe.substr(0, exe.rfind('/')) + "/../shell";
+}
+
+std::string first_shell_in(const std::string &dir) {
+  std::vector<std::string> v;
+  if (DIR *d = opendir(dir.c_str())) {
+    while (dirent *e = readdir(d)) {
+      std::string f = e->d_name;
+      if (f.size() > 6 && f.substr(f.size() - 6) == ".shell")
+        v.push_back(dir + "/" + f);
+    }
+    closedir(d);
+  }
+  std::sort(v.begin(), v.end());
+  return v.empty() ? "" : v[0];
 }
 
 } // namespace hps

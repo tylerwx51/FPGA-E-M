@@ -509,11 +509,25 @@ void asm_begin(AsmState &S, const Netlist &nl, const PackedNetlist &pk, const As
       errors.push_back("soc_system " + p.port + " is not connected (the shell drives pin " + p.ball + ")");
       continue;
     }
+    // The top-level port: on the net itself (unfit's netlists), or behind the
+    // MISTRAL_IB/OB/IO pad cell Yosys puts in front of it (F2c).
+    std::vector<int32_t> cands{n};
+    for (uint32_t c = 0; c < nl.cells.size(); c++) {
+      CellKind k = nl.cells[c].kind;
+      if (k != CellKind::IB && k != CellKind::OB && k != CellKind::IO)
+        continue;
+      bool on = false;
+      for (uint32_t i = nl.cells[c].pin_begin; i < nl.cells[c].pin_end; i++)
+        on |= nl.port_names[nl.pins[i].port] != "PAD" && nl.pins[i].net == n;
+      if (on && nl.pin_net(c, "PAD") >= NET_FIRST_REAL)
+        cands.push_back(nl.pin_net(c, "PAD"));
+    }
     std::string top;
     for (auto &tp : nl.ports)
       for (size_t b = 0; b < tp.nets.size(); b++)
-        if (tp.nets[b] == n)
-          top = tp.nets.size() > 1 ? tp.name + "[" + std::to_string(b) + "]" : tp.name;
+        for (int32_t cn : cands)
+          if (tp.nets[b] == cn)
+            top = tp.nets.size() > 1 ? tp.name + "[" + std::to_string(b) + "]" : tp.name;
     if (top.empty()) {
       errors.push_back("soc_system " + p.port + " does not reach a top-level port (the shell's pin " + p.ball + ")");
       continue;
