@@ -14,9 +14,9 @@
 // bits above them name a node for instruction 3):
 //   0  hub ROM: 32-bit hub info word, one 32-bit word per node, 4 bits per
 //      USER0 capture (the SLD enumeration), then a zero nibble
-//   1  enter "shadow" mode: virtual IR writes go to shadow registers and no
-//      node is enabled; 2 copies the shadows into the nodes' IRs (and leaves
-//      the mode), as do 5 and 6 (leave without copying)
+//   1  enter "shadow" mode: no node is enabled, and (more than one node)
+//      virtual IR writes go to shadow registers; 2 copies the shadows into
+//      the nodes' IRs and leaves the mode; 4, 5 and 6 leave it too
 //   3  the next USER1 capture returns the IR (ir_out) of the named node
 //   4  a 4-bit register that captures 5 (the hub's minor version)
 //   5  identity ROM: the op6 register, 11 zero nibbles, the 80-bit design hash
@@ -151,7 +151,7 @@ module qcv_sld_hub #(
         end else if (usr1 && to_udr) begin
             capmode <= hub_sel && op == 3;
             if (hub_sel && op == 1) shmode <= 1;
-            else if (hub_sel && (op == 2 || op == 5 || op == 6)) shmode <= 0;
+            else if (hub_sel && (op == 2 || op == 4 || op == 5 || op == 6)) shmode <= 0;
         end
 
     // clear: armed by instruction 7, then applied while in Run-Test/Idle
@@ -190,7 +190,9 @@ module qcv_sld_hub #(
                 end else if (usr1) begin
                     if (s == CDR && !shmode) shadow[O +: W] <= ir_in[O +: W];
                     if (to_udr && addr == g + 1) begin
-                        if (shmode) shadow[O +: W] <= irsr[W-1:0];
+                        // One node: no shadow registers (as Quartus's hub in
+                        // ddr_test.rbf); the IR is written in either mode.
+                        if (shmode && N > 1) shadow[O +: W] <= irsr[W-1:0];
                         else ir_in[O +: W] <= irsr[W-1:0];
                     end
                     if (to_udr && shmode && hub_sel && op == 2) ir_in[O +: W] <= shadow[O +: W];

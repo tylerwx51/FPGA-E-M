@@ -686,13 +686,16 @@ UnfitResult unfit(const CV &cv, const UnfitOptions &opt) {
           if (!F.used)
             continue;
           st.ffs++;
+          // sig_net may add NOT cells: take the nets before holding a cell reference.
+          int32_t s_clk = sig_net(pos, F.clk), s_ena = sig_net(pos, F.ena), s_aclr = sig_net(pos, F.aclr),
+                  s_sclr = sig_net(pos, F.sclr), s_sload = sig_net(pos, F.sload);
           auto &c = NL.add_cell(hb + ".ff" + std::to_string(f), "MISTRAL_FF");
           c.conn("DATAIN", lit(F.d));
-          c.conn("CLK", sig_net(pos, F.clk));
-          c.conn("ENA", sig_net(pos, F.ena));
-          c.conn("ACLR", sig_net(pos, F.aclr));
-          c.conn("SCLR", sig_net(pos, F.sclr));
-          c.conn("SLOAD", sig_net(pos, F.sload));
+          c.conn("CLK", s_clk);
+          c.conn("ENA", s_ena);
+          c.conn("ACLR", s_aclr);
+          c.conn("SCLR", s_sclr);
+          c.conn("SLOAD", s_sload);
           c.conn("SDATA", lit(F.sdata));
           c.conn("Q", F.q, true);
           PA.cell[h ? (f ? SLOT_B_FF1 : SLOT_B_FF0) : (f ? SLOT_T_FF1 : SLOT_T_FF0)] = c.name;

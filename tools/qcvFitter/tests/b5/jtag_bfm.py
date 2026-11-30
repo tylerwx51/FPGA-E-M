@@ -286,6 +286,42 @@ def scenario_full(tap, cfg):
     tap.idle(4)
 
 
+def scenario_random(tap, cfg, seed, n):
+    """n random operations: virtual IR/DR scans of random value and length
+    (through Pause-DR at times), hub instructions, other TAP instructions
+    (IDCODE, BYPASS), Run-Test/Idle stretches and TAP resets."""
+    import random
+    rnd = random.Random(seed)
+    W = cfg["addr_bits"] + cfg["vir_ir_bits"]
+    for i in range(n):
+        r = rnd.random()
+        lab = f"rnd{seed}.{i}"
+        if r < 0.35:
+            v = rnd.getrandbits(W)
+            tap.vir(v, W, lab + f".vir:{v:x}")
+        elif r < 0.75:
+            k = rnd.choice([1, 2, 3, 4, 4, 4, 5, 8, 13, 31, 64, 129])
+            v = rnd.getrandbits(k)
+            p = k > 2 and rnd.random() < 0.3
+            tap.vdr(v, k, lab + f".vdr{'p' if p else ''}:{k}:{v:x}", pause=p)
+        elif r < 0.85:
+            v = rnd.choice([0x006, 0x3FF, 0x00C, 0x00E, rnd.getrandbits(10)])
+            tap.ir(v, lab + f".ir:{v:x}")
+            if rnd.random() < 0.5:
+                k = rnd.choice([1, 8, 32])
+                v = rnd.getrandbits(k)
+                tap.dr(v, k, lab + f".dr:{k}:{v:x}")
+            tap.ir_now = None
+        elif r < 0.95:
+            k = rnd.randint(1, 4)
+            tap.idle(k)
+            tap.reads.append((lab + f".idle:{k}", []))
+        else:
+            tap.reset()
+            tap.idle(1)
+            tap.reads.append((lab + ".reset", []))
+
+
 def cfg_from_enum(words):
     hub = hub_info_fields(words[0])
     n = hub["n"]
@@ -369,6 +405,10 @@ def cmd_compare(args):
         ignore = args[args.index("--ignore") + 1].split(",")
     tap = Tap()
     scenario_full(tap, cfg)
+    if "--random" in args:
+        seed, n = (int(x) for x in args[args.index("--random") + 1].split(","))
+        scenario_random(tap, cfg, seed, n)
+        enumerate_hub(tap, 1 + cfg["n_nodes"], cfg["addr_bits"] + cfg["vir_ir_bits"])
     ta = simulate(a, tap.v, work, "a")
     tb = simulate(b, tap.v, work, "b")
     ra, rb = decode(ta, tap.reads), decode(tb, tap.reads)
@@ -390,7 +430,7 @@ def cmd_compare(args):
     xs = sum(1 for i, x in enumerate(ta) if x not in (0, 1) and i not in skip_idx)
     if "--dump" in args:
         for label, _ in tap.reads:
-            print(f"  {label:24s} {ra[label][2]}  {'' if ra[label][2] == rb[label][2] else 'DIFF ' + rb[label][2]}")
+            print(f"  {label:32s} {ra[label][2]}  {'' if ra[label][2] == rb[label][2] else 'DIFF ' + rb[label][2]}")
     for label in bad[:20]:
         print(f"  differs: {label}\n    a {ra[label][2]}\n    b {rb[label][2]}")
     print(f"tck cycles {len(tap.v)}, scans {len(tap.reads)} ({shifted} bits shifted), scans compared "
