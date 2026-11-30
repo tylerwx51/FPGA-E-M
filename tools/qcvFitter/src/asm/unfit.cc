@@ -887,6 +887,13 @@ UnfitResult unfit(const CV &cv, const UnfitOptions &opt) {
       continue;
     if (lab_decoded(p))
       continue;
+    if (CV::pn2bt(p) == CV::GPIO && CV::pn2pt(p) == CV::DATAIN && CV::pn2pi(p) == 0) {
+      // A decoded pad's input in a GPIO tile that is opaque for another pad
+      // (e.g. an unused input next to it): the pad cell drives the net (INT).
+      auto pi = pads.find({CV::pn2p(p), CV::pn2bi(p)});
+      if (pi != pads.end() && pi->second.in && !pi->second.complex)
+        continue;
+    }
     oout[key].push_back({p, phys_net[i]});
   }
   // Dedicated PLL outputs used by clock buffers.

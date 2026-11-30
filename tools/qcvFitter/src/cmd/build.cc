@@ -1,0 +1,248 @@
+// qcvfitter build -- the whole flow for one design (work package INT,
+// docs/flow.md): prepack, place, clock buffers, route, sta, asm, drc.
+//
+//   qcvfitter build <netlist.json> --qsf f --sdc f -o <outdir> [--name N]
+//                   [--seed N] [--threads N] [--pins quartus.pin] [--io-banks B,..]
+//                   [--place-opt "ARGS"] [--route-opt "ARGS"] [--allow-timing-fail]
+//
+// Writes <outdir>/<name>.{pack,place,route,sta,sta.rpt,rbf,pin,drc} and
+// <outdir>/report.txt. Stops at the first stage that fails, with that stage's
+// exit code, and says which one it was.
+#include "cmd/commands.h"
+#include "alm/alm.h"
+#include "device/device.h"
+#include "flow/physmap.h"
+#include "formats/pack.h"
+#include "formats/place.h"
+#include "netlist/netlist.h"
+#include "util/text.h"
+
+#include <cstdio>
+#include <cstring>
+#include <sstream>
+#include <sys/stat.h>
+
+namespace qcv {
+
+namespace {
+
+const char *kUsage =
+    "usage: qcvfitter build <netlist.json> --qsf f --sdc f -o <outdir> [--name N] [--seed N] [--threads N]\n"
+    "                       [--pins quartus.pin] [--io-banks B,..] [--place-opt \"ARGS\"] [--route-opt \"ARGS\"]\n"
+    "                       [--lab-inputs N] [--allow-timing-fail]\n";
+
+std::vector<std::string> split_args(const std::string &s) {
+  std::vector<std::string> v;
+  std::istringstream is(s);
+  std::string a;
+  while (is >> a)
+    v.push_back(a);
+  return v;
+}
+
+struct Stage {
+  std::string name;
+  int rc = 0;
+  double secs = 0, rss = 0;
+};
+
+int run_cmd(int (*fn)(int, char **), const std::string &name, std::vector<std::string> args, std::vector<Stage> &log) {
+  std::vector<char *> av;
+  for (auto &a : args)
+    av.push_back(a.data());
+  av.push_back(nullptr);
+  printf("\n== build: %s\n", name.c_str());
+  fflush(stdout);
+  Timer t;
+  int rc;
+  try {
+    rc = fn(int(args.size()), av.data());
+  } catch (const Error &e) {
+    fprintf(stderr, "qcvfitter %s: %s\n", name.c_str(), e.what());
+    rc = 1;
+  }
+  fflush(stdout);
+  log.push_back({name, rc, t.secs(), peak_rss_mib()});
+  return rc;
+}
+
+} // namespace
+
+int cmd_build(int argc, char **argv) {
+  std::string json, qsf, sdc, out, name = "design", pins, banks, place_opt, route_opt;
+  int seed = 1, threads = 4, lab_inputs = 36;
+  bool allow_timing_fail = false;
+  for (int i = 0; i < argc; i++) {
+    std::string a = argv[i];
+    auto val = [&]() -> std::string {
+      if (i + 1 >= argc)
+        throw Error("build: " + a + " needs a value");
+      return argv[++i];
+    };
+    if (a == "--qsf")
+      qsf = val();
+    else if (a == "--sdc")
+      sdc = val();
+    else if (a == "-o")
+      out = val();
+    else if (a == "--name")
+      name = val();
+    else if (a == "--seed")
+      seed = atoi(val().c_str());
+    else if (a == "--threads")
+      threads = atoi(val().c_str());
+    else if (a == "--pins")
+      pins = val();
+    else if (a == "--io-banks")
+      banks = val();
+    else if (a == "--place-opt")
+      place_opt = val();
+    else if (a == "--route-opt")
+      route_opt = val();
+    else if (a == "--lab-inputs")
+      lab_inputs = atoi(val().c_str());
+    else if (a == "--allow-timing-fail")
+      allow_timing_fail = true;
+    else if (a[0] != '-' && json.empty())
+      json = a;
+    else {
+      fputs(kUsage, stderr);
+      return 1;
+    }
+  }
+  if (json.empty() || qsf.empty() || sdc.empty() || out.empty()) {
+    fputs(kUsage, stderr);
+    return 1;
+  }
+  mkdir(out.c_str(), 0755);
+  alm::set_default_ext_inputs(lab_inputs); // prepack and place run in this process
+  alm::set_local_drives_only(true);         // only FFx1/FFx1L reach the LAB's own inputs without a TD
+  std::string P = out + "/" + name;
+  std::string th = std::to_string(threads);
+  std::vector<Stage> log;
+  Timer total;
+  std::string failed;
+  auto finish = [&](int rc) {
+    std::string r = "qcvfitter build report\nnetlist " + json + "\nqsf " + qsf + "\nsdc " + sdc + "\nseed " +
+                    std::to_string(seed) + "\nlab-inputs " + std::to_string(lab_inputs) + "\n";
+    for (auto &s : log) {
+      char b[160];
+      snprintf(b, sizeof b, "stage %-8s rc %d  %7.2f s  peak %6.0f MiB\n", s.name.c_str(), s.rc, s.secs, s.rss);
+      r += b;
+    }
+    char b[160];
+    snprintf(b, sizeof b, "total %.2f s\nresult %s\n", total.secs(), rc == 0 ? "PASS" : ("FAIL at " + failed).c_str());
+    r += b;
+    write_file(out + "/report.txt", r);
+    printf("\n%s", r.c_str());
+    return rc;
+  };
+
+  // 1. prepack
+  if (int rc = run_cmd(cmd_prepack, "prepack", {json, "--qsf", qsf, "-o", P + ".pack"}, log)) {
+    failed = "prepack";
+    return finish(rc);
+  }
+  // 2. place
+  {
+    // Clock buffers are left to step 3, which puts each on the clock mux its
+    // pad (or logic) can reach.
+    std::vector<std::string> a = {json, P + ".pack", "-o", P + ".place", "--qsf", qsf, "--seed", std::to_string(seed),
+                                  "--threads", th, "--skip-type", "CMUXHG,CMUXVG"};
+    if (!pins.empty())
+      a.insert(a.end(), {"--pins", pins});
+    if (!banks.empty())
+      a.insert(a.end(), {"--io-banks", banks});
+    for (auto &x : split_args(place_opt))
+      a.push_back(x);
+    if (int rc = run_cmd(cmd_place, "place", a, log)) {
+      failed = "place";
+      return finish(rc);
+    }
+  }
+  // 3. clock buffers onto the global clock mux their pad reaches; pin file
+  {
+    printf("\n== build: clocks\n");
+    Timer t;
+    Netlist nl = read_yosys_json(json);
+    PackedNetlist pk = read_pack(P + ".pack");
+    PlaceFile pl = read_place(P + ".place");
+    Device dev;
+    std::vector<std::string> errs;
+    for (auto &m : flow::place_clock_buffers(dev, nl, pk, pl, errs))
+      printf("%s\n", m.c_str());
+    for (auto &e : errs)
+      fprintf(stderr, "build: %s\n", e.c_str());
+    if (errs.empty()) {
+      write_file(P + ".pack", write_pack(pk));
+      write_file(P + ".place", write_place(pl));
+      // Quartus-style .pin file (ports by ball), so unfit names the ports.
+      std::string pf = "-- written by qcvfitter build\n";
+      for (const auto &B : pk.blocks) {
+        const std::string *pc = B.get("pad");
+        const Placement *p = pl.find(B.name);
+        if (!pc || !p || !p->placed || p->site.bt != CV::GPIO)
+          continue;
+        int32_t c = nl.find_cell(*pc);
+        if (c < 0)
+          continue;
+        CellKind k = nl.cells[size_t(c)].kind;
+        int32_t pn = nl.pin_net(uint32_t(c), "PAD");
+        if (pn < 0)
+          continue;
+        const CV::pin_info_t *pi = dev.cv().pin_find_pos(CV::xy2pos(p->site.x, p->site.y), p->site.z);
+        if (!pi)
+          continue;
+        pf += nl.nets[size_t(pn)].name + " : " + pi->name + " : " +
+              (k == CellKind::IB ? "input" : k == CellKind::OB ? "output" : "bidir") + " : 3.3-V LVTTL : : : Y\n";
+      }
+      write_file(P + ".pin", pf);
+    }
+    log.push_back({"clocks", errs.empty() ? 0 : 1, t.secs(), peak_rss_mib()});
+    if (!errs.empty()) {
+      failed = "clocks";
+      return finish(1);
+    }
+  }
+  // 4. route
+  {
+    std::vector<std::string> a = {json, P + ".pack", P + ".place", "-o", P + ".route", "--threads", th, "--check",
+                                  "--hot", "1"};
+    for (auto &x : split_args(route_opt))
+      a.push_back(x);
+    if (int rc = run_cmd(cmd_route, "route", a, log)) {
+      failed = "route";
+      return finish(rc);
+    }
+  }
+  // 5. sta
+  if (int rc = run_cmd(cmd_sta, "sta",
+                       {json, P + ".pack", P + ".place", P + ".route", "--sdc", sdc, "-o", P + ".sta", "--report",
+                        P + ".sta.rpt", "--threads", th},
+                       log)) {
+    failed = "sta";
+    return finish(rc);
+  }
+  // 6. asm
+  if (int rc = run_cmd(cmd_asm, "asm", {json, P + ".pack", P + ".place", P + ".route", "--qsf", qsf, "-o", P + ".rbf"},
+                       log)) {
+    failed = "asm";
+    return finish(rc);
+  }
+  // 7. drc
+  {
+    std::vector<std::string> a = {P + ".rbf", "--qsf", qsf, "--netlist", json, "--sta", P + ".sta", "--route",
+                                  P + ".route", "-o", P + ".drc"};
+    if (!pins.empty())
+      a.insert(a.end(), {"--pins", pins});
+    if (allow_timing_fail)
+      a.push_back("--allow-timing-fail");
+    if (int rc = run_cmd(cmd_drc, "drc", a, log)) {
+      failed = "drc";
+      return finish(rc);
+    }
+  }
+  return finish(0);
+}
+
+} // namespace qcv

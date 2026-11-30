@@ -157,6 +157,10 @@ CheckReport check_route(const CV &cv, const RouteFile &in, const RouteFile &out,
     for (const PortNode &p : on.pins) {
       rep.pins++;
       rnode_t r = cv.pnode_to_rnode(p.pnode());
+      if (!r && on.locked && on.nodes.empty()) {
+        got.insert(pin_key(p, o.permute_alm));
+        continue; // a dedicated connection (formats.md 5: a net without nodes, e.g. CMUX..:CLKPIN.n)
+      }
       if (!r || !tree.count(r))
         err("net " + on.name + ": pin " + portnode_name(p) + " is not reached by the tree");
       sink_nodes.insert(r);

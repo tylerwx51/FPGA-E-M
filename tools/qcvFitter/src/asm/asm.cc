@@ -92,6 +92,7 @@ struct Ctx {
   // Roots: output port pnode -> net.
   std::unordered_map<pnode_t, int32_t> root_net;
   std::map<std::string, Site> site_of;
+  std::set<int32_t> absorbed; // cells some ALM lists as absorbed= (folded inverters)
   Ctx(CV &c, const Netlist &n, AsmResult &r) : cv(c), nl(n), R(r), PH(c) {}
   void err(const std::string &s) { R.errors.push_back(s); }
   void warn(const std::string &s) { R.warnings.push_back(s); }
@@ -113,12 +114,13 @@ struct Ctx {
   }
 };
 
-// A control-signal pin as (net, inverted): through a MISTRAL_NOT if one drives it.
+// A control-signal pin as (net, inverted): through a MISTRAL_NOT the .pack
+// absorbed (a LAB line inversion). A NOT that is its own LUT drives the line.
 Sig control(const Ctx &C, int32_t net) {
   if (net == NONE)
     return Sig{K0, false};
   int32_t d = C.driver_cell(net);
-  if (d >= 0 && C.nl.cells[size_t(d)].kind == CellKind::NOT)
+  if (d >= 0 && C.nl.cells[size_t(d)].kind == CellKind::NOT && C.absorbed.count(d))
     return Sig{C.cnet(uint32_t(d), "A"), true};
   return Sig{net, false};
 }
@@ -238,6 +240,8 @@ bool alm_logic(Ctx &C, const PackedAlm &PA, AlmLogic &AL, int alm_index, const L
       return false;
     }
     H.out = C.cnet(uint32_t(c), "Q");
+    if (const std::string *o = PA.get_ext(h ? "x.bout" : "x.tout")) // prepack: inverter folded on the output
+      H.out = C.nl.find_net(unescape_name(*o));
     if (!PA.mask[size_t(h)].empty()) {
       uint64_t m = std::stoull(PA.mask[size_t(h)], nullptr, 16);
       H.lut.tt[0] = m;
@@ -294,6 +298,21 @@ bool alm_logic(Ctx &C, const PackedAlm &PA, AlmLogic &AL, int alm_index, const L
     }
     H.lut0 = uint16_t(C.nl.param_bits(uint32_t(c), "LUT0"));
     H.lut1 = uint16_t(C.nl.param_bits(uint32_t(c), "LUT1"));
+    // prepack's masks and inputs after inverter folding (alm.md: LUT0 in bits
+    // 0-15, LUT1 in 16-31, inputs A B C D0 D1, "-" for constants).
+    if (!PA.mask[size_t(h)].empty() && PA.in[size_t(h)].size() == 5) {
+      uint64_t m = std::stoull(PA.mask[size_t(h)], nullptr, 16);
+      H.lut0 = uint16_t(m & 0xffff);
+      H.lut1 = uint16_t(m >> 16 & 0xffff);
+      for (int k = 0; k < 5; k++) {
+        const std::string &n = PA.in[size_t(h)][size_t(k)];
+        H.ain[k] = n == "-" ? K1 : C.nl.find_net(n);
+        if (H.ain[k] < 0) {
+          C.err("ALM " + PA.name + ": adder input " + n + " not in the netlist");
+          H.ain[k] = K1;
+        }
+      }
+    }
     H.ci = C.cnet(uint32_t(c), "CI");
     H.co = C.cnet(uint32_t(c), "CO");
     H.out = C.cnet(uint32_t(c), "SO");
@@ -367,6 +386,44 @@ bool alm_logic(Ctx &C, const PackedAlm &PA, AlmLogic &AL, int alm_index, const L
         if (s->net == NONE)
           *s = Sig{K0, s->inv};
     }
+  // Route-through halves (prepack: a mask and inputs without a cell): a LUT
+  // whose output is the D of the half's LUT-fed register (x.reg L). Its
+  // output has no netlist net of its own; it takes the register's D net,
+  // which is the one input of the identity it computes.
+  const std::string *xr = PA.get_ext("x.reg");
+  for (int h = 0; h < 2; h++) {
+    if (AL.h[h].kind != HK_NONE || PA.mask[size_t(h)].empty() || !PA.cell[SLOT_LUT6].empty())
+      continue;
+    HalfLogic &H = AL.h[h];
+    H.kind = HK_LUT;
+    H.lut = Fn();
+    for (auto &n : PA.in[size_t(h)])
+      H.lut.in.push_back(n == "-" ? K0 : C.nl.find_net(n));
+    H.lut.tt[0] = std::stoull(PA.mask[size_t(h)], nullptr, 16);
+    H.lut.reduce();
+    for (int f = 0; f < 2 && H.out == NONE; f++)
+      if (H.ff[f].used && xr && xr->size() == 4 && (*xr)[size_t(h * 2 + f)] == 'L')
+        H.out = H.ff[f].d;
+    // A constant D (no inputs) is a constant LUT.
+    bool ok = H.lut.in.empty() ? (H.out == K0 && !H.lut.bit(0)) || (H.out == K1 && H.lut.bit(0))
+                               : H.out != NONE && H.lut.is_identity() && H.lut.in[0] == H.out;
+    if (!ok)
+      C.err("ALM " + PA.name + ": route-through half " + std::to_string(h) + " does not feed its register's D");
+  }
+  // Prepack's register choices (x.reg: L = D from the half's LUT/adder, P =
+  // from the E/F pin path) must be what the encoder derives from the cells
+  // (D is the half's output or not), or the packer and the bits disagree.
+  if (xr && xr->size() == 4) {
+    C.R.stats.xreg_checked++;
+    for (int i = 0; i < 4; i++) {
+      const HalfLogic &H = AL.h[i / 2];
+      const FF &F = H.ff[i % 2];
+      char want = (*xr)[size_t(i)];
+      char got = !F.used ? '-' : (H.kind != HK_NONE && F.d == H.out) ? 'L' : 'P';
+      if (want != got)
+        C.err("ALM " + PA.name + ": x.reg slot " + std::to_string(i) + " is " + want + " but the cells give " + got);
+    }
+  }
   return true;
 }
 
@@ -397,6 +454,11 @@ AsmResult assemble(CV &cv, const Netlist &nl, const PackedNetlist &pk, const Pla
   if (bits && bits->has_oram)
     for (int s = 0; s < 32; s++)
       set_oram_strip(cv, s, bits->oram[s]);
+
+  for (const auto &a : pk.alms)
+    for (const auto &c : a.absorbed)
+      if (int32_t ci = nl.find_cell(c); ci >= 0)
+        C.absorbed.insert(ci);
 
   // ---- placement ------------------------------------------------------------
   for (const auto &p : pl.objs)

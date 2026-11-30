@@ -337,6 +337,29 @@ DecodeResult decode_lab(const Lab &L, const LabPins &P, DecodeNets &nets, int32_
             if (lut_out(al.mask, 32 * h + 16 + (15 ^ i)))
               H.share_lut |= 1 << i;
         }
+        // Inputs no sub-LUT reads are tied to a constant: whatever net sits
+        // on that pin is not part of the function, and naming it can make a
+        // false combinational loop (a carry generator's D0 on its own ALM's
+        // sum, INT; Yosys's adder model then holds X forever).
+        auto dep = [](uint16_t lut, int var) {
+          for (int i = 0; i < 16; i++)
+            if (!(i >> var & 1) && ((lut >> i) & 1) != ((lut >> (i | 1 << var)) & 1))
+              return true;
+          return false;
+        };
+        for (int k = 0; k < 5; k++) {
+          if (k == 4 && H.share)
+            continue; // the share-in
+          bool d = false;
+          if (k < 3)
+            d = dep(H.lut0, k) || (H.share ? dep(H.share_lut, k) : dep(H.lut1, k));
+          else if (k == 3)
+            d = dep(H.lut0, 3) || (H.share && dep(H.share_lut, 3));
+          else
+            d = dep(H.lut1, 3);
+          if (!d)
+            H.ain[k] = K1;
+        }
       } else if (used[a][h][0]) {
         H.kind = HK_LUT;
         H.out = nets.source(a, h, 0);
@@ -395,6 +418,8 @@ DecodeResult decode_lab(const Lab &L, const LabPins &P, DecodeNets &nets, int32_
         // active-low ACLR is line ^ ACLRj_INV. Calibrated by B5 on the SLD
         // hub in base.rbf (docs/jtag.md): with the opposite polarity the
         // decoded hub stays in reset.
+        // INT reached the same result on ddr_test's rst_sr registers
+        // (cleared by !locked; nextpnr-mistral agrees; docs/flow.md).
         F.aclr = asrc == NONE ? Sig{K1, false} : Sig{asrc, L.aclr_inv[cl]};
       }
   }
@@ -867,12 +892,26 @@ EncodeResult encode_lab(block_type_t bt, pos_t pos, const AlmLogic alm[ALMS_PER_
       }
       if (pinneed != NONE && pinneed != K1) {
         int pe = h ? P_E1 : P_E0, pf = h ? P_F0 : P_F1;
+        if (P.pin[a][pe] == pinneed && P.pin[a][pf] == pinneed)
+          freeset(h ? CV::BEF_SEL : CV::TEF_SEL, a); // both pins carry it (ddr_test): either will do
         if (P.pin[a][pe] == pinneed)
           hh.ef_f = false;
         else if (P.pin[a][pf] == pinneed)
           hh.ef_f = true;
         else {
           snprintf(buf, sizeof buf, "ALM %d half %d: register data not on %s or %s", a, h, pin_names[pe], pin_names[pf]);
+          err(buf);
+        }
+      } else if (pinneed == K1) {
+        // Constant 1 on the pin path: an unrouted E/F pin (reads logical 1).
+        int pe = h ? P_E1 : P_E0, pf = h ? P_F0 : P_F1;
+        if (P.pin[a][pe] == NONE && P.pin[a][pf] == NONE)
+          freeset(h ? CV::BEF_SEL : CV::TEF_SEL, a);
+        else if (P.pin[a][pe] != NONE && P.pin[a][pf] == NONE)
+          hh.ef_f = true;
+        else if (P.pin[a][pe] != NONE) {
+          snprintf(buf, sizeof buf, "ALM %d half %d: constant register data needs %s or %s unrouted", a, h,
+                   pin_names[pe], pin_names[pf]);
           err(buf);
         }
       } else
@@ -1104,6 +1143,7 @@ EncodeResult encode_lab(block_type_t bt, pos_t pos, const AlmLogic alm[ALMS_PER_
           aclr[nclr++] = F.aclr;
         }
       }
+  bool line_used[2] = {false, false};
   for (int j = 0; j < nclr; j++) {
     int jj = j;
     // The clear's line follows the router's pin: ACLR.j, or DATAIN.3 (line 0) / DATAIN.2 (line 1).
@@ -1111,6 +1151,7 @@ EncodeResult encode_lab(block_type_t bt, pos_t pos, const AlmLogic alm[ALMS_PER_
       jj = 0;
     else if (P.aclr[1] == aclr[j].net || P.din[2] == aclr[j].net)
       jj = 1;
+    line_used[jj] = true;
     L.aclr_glob[jj] = P.aclr[jj] == aclr[j].net;
     L.aclr_inv[jj] = aclr[j].inv;
     for (int a = 0; a < ALMS_PER_LAB; a++)
@@ -1126,9 +1167,22 @@ EncodeResult encode_lab(block_type_t bt, pos_t pos, const AlmLogic alm[ALMS_PER_
     for (int h = 0; h < 2; h++)
       any_ff |= alm[a].h[h].ff[0].used || alm[a].h[h].ff[1].used;
   (void)any_used;
-  if (any_ff && nclr == 0)
-    L.aclr_glob[0] = true; // Quartus: registers without a clear -> ACLR0_SEL = aclr0 (global line, unused)
-  for (int j = nclr; j < 2; j++) {
+  if (any_ff && !line_used[0])
+    L.aclr_glob[0] = true; // Quartus: line 0 not used by a clear -> ACLR0_SEL = aclr0 (global line, unused; ddr_test)
+  // The pairing of xCLR_SEL with registers is not calibrated (ctl_half or per
+  // half, docs/flow.md): a half without registers of its own pairing takes the
+  // other half's line, so the ALM is right under both readings when all its
+  // registers share one clear (alm::check_alm requires that).
+  for (int a = 0; a < ALMS_PER_LAB; a++)
+    for (int g = 0; g < 2; g++) {
+      bool own = alm[a].h[g].ff[0].used || alm[a].h[1 - g].ff[1].used;
+      bool other = alm[a].h[1 - g].ff[0].used || alm[a].h[g].ff[1].used;
+      if (!own && other)
+        L.a[a].h[g].clr = L.a[a].h[1 - g].clr;
+    }
+  for (int j = 0; j < 2; j++) {
+    if (line_used[j])
+      continue;
     freeset(j ? CV::ACLR1_SEL : CV::ACLR0_SEL, -1);
     freeset(j ? CV::ACLR1_INV : CV::ACLR0_INV, -1);
   }

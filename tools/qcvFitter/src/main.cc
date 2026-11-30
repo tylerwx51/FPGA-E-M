@@ -16,6 +16,7 @@ struct Command {
 
 const Command commands[] = {
     {"info", qcv::cmd_info, "netlist, constraint and device summary"},
+    {"build", qcv::cmd_build, "netlist + .qsf + .sdc -> every stage, .rbf, drc (docs/flow.md)"},
     {"prepack", qcv::cmd_prepack, "netlist -> packed netlist (.pack)        [K2, stub]"},
     {"place", qcv::cmd_place, "packed netlist -> placement (.place)      [K3, stub]"},
     {"route", qcv::cmd_route, "placement -> routing (.route)             [K4, stub]"},

@@ -27,6 +27,10 @@ reproduce Quartus bitstreams bit for bit ([docs/asm.md](docs/asm.md)). B5:
 the JTAG debug IP (SLD hub, `sld_virtual_jtag`, `altsource_probe`, the hard
 JTAG block) in the synthesis flow and the fitter ([docs/jtag.md](docs/jtag.md)).
 The other stage commands are stubs.
+of Quartus on its own fits ([docs/sta.md](docs/sta.md)). INT: `qcvfitter
+build` runs the whole flow, `drc` is the gate before the board, `bitsim`
+simulates the decoded bitstream against the RTL; LAB-only designs go from RTL
+to a checked bitstream ([docs/flow.md](docs/flow.md)).
 
 ## Build and test
 
@@ -69,6 +73,7 @@ Tests (`tests/`):
 | `k6_*` (`tests/k6.cmake`) | K6 round trips of the Quartus reference bitstreams, simulation of the decoded netlists against the RTL, a LUT edit through asm, the hand-written design simulated (skipped without `/tmp/fitlab` and `base.rbf`) |
 | `hps`, `h1_*` (`tests/h1.cmake`) | H1/H2: port map, shell format, both reference designs against the map, soc_system-only assembly; round trips with the shell as a file, the stitch both ways, the recorded shell, the no-HPS blank state, refusals, the simulation hook's elaboration |
 | `bs_*` (`tests/bs.cmake`) | BS: the decoded Quartus bitstream simulated at the pins against the RTL and the NumPy model (`make test`/`test-live`/`status` equivalents; opt-in `QCV_BS=1` for the long ones), unfit's input pads ([docs/bitsim.md](docs/bitsim.md)) |
+| `int`, `int_*` (`tests/int.cmake`) | INT: six small designs and the calibration designs (3 seeds) RTL -> Yosys -> `build` -> drc -> bitsim (2000 cycles) -> byte-exact round trip; drc negative tests; drc on Quartus's calibration files; round trips of ddr_test and the two fits unfit was reported to crash on (docs/flow.md) |
 | `route`, `route_calib*` (K4) | router and independent checker: Quartus's routing of the calibration designs reduced to endpoints (`data/route/`), rerouted from scratch, with LUT input permutation, locked clocks, 90% locked, a region, boundary pins; the checker is shown to catch corrupted results |
 
 ## Commands
@@ -86,9 +91,10 @@ qcvfitter shell extract|check|blank|show|map ...     HPS/DDR shell image, soc_sy
 qcvfitter route ...                                     negotiated-congestion router (K4, docs/router.md)
 qcvfitter place <json> <pack> -o <out.place> [--qsf f] [--fixed f] [--region ..] [--mode e1|e2] ...
                                                         ALM-level placer (K3, docs/placer.md); --check, --measure
-qcvfitter sta | drc | bitsim                            stubs
+qcvfitter build <json> --qsf f --sdc f -o <dir> [--seed N] [--pins f] ...   the whole flow (docs/flow.md)
+qcvfitter drc <in.rbf> --qsf f [--netlist j] [--route f] [--sta f]   the gate before the board (docs/flow.md 4)
+qcvfitter bitsim <in.rbf> --rtl <dir> --sdc f [--pins f.pin]     decoded bitstream against the RTL (docs/flow.md 5)
 qcvfitter sta <json> <pack> <place> [<route>] --sdc f -o <out.sta> [--report f]   timing (K5, docs/sta.md)
-qcvfitter place | drc | bitsim                          stubs
 ```
 
 `info` prints the load time and peak memory, cell counts by type (the
@@ -123,6 +129,7 @@ src/asm/              K6: LAB model and codec, unfit, asm, bit classes, peripher
 src/blocks/jtag/      B5: hard JTAG block (CTRL) <-> cyclonev_jtag cell
 ip/jtag/              B5: sld_virtual_jtag, altsource_probe, SLD hub (Verilog library for the flow)
 bitsim/               BS: pin-level harness (run.py, prep.py, tb.cpp, models/, commits/) for decoded bitstreams and the RTL
+src/flow/             INT: physical endpoints (ports per net, for route and asm), drc rules
 tests/                unit tests, synth.sh, designs/, data/
 ```
 

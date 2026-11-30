@@ -29,6 +29,7 @@ struct AsmOptions {
 
 struct AsmStats {
   size_t labs = 0, alms = 0, nets = 0, links = 0, pads = 0, clkbufs = 0, opaque = 0, hints = 0;
+  size_t xreg_checked = 0; // ALMs whose prepack x.reg was checked against the cells (INT)
 };
 
 struct AsmResult {

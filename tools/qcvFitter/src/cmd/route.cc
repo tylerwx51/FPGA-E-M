@@ -292,7 +292,7 @@ int cmd_route(int argc, char **argv) {
   if (check) {
     Timer tc;
     route::CheckOptions co;
-    co.permute_alm = fo.permute_alm;
+    co.permute_alm = fo.permute_alm || from_route.empty(); // netlist mode: pins of an ALM may be exchanged (flow/physmap.h)
     // Locked-by-flag clock nets count as locked in the reference.
     RouteFile ref = in;
     for (size_t i = 0; i < ref.nets.size() && i < prob.nets.size(); i++)

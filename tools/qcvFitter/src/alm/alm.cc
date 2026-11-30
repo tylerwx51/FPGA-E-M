@@ -8,6 +8,17 @@ namespace qcv::alm {
 
 const char *const pin_names[NPIN] = {"A", "B", "C", "D", "E0", "F0", "E1", "F1"};
 
+namespace {
+int g_ext_inputs = 46;
+}
+int default_ext_inputs() { return g_ext_inputs; }
+void set_default_ext_inputs(int n) { g_ext_inputs = n; }
+namespace {
+bool g_local_drives = false;
+}
+bool local_drives_only() { return g_local_drives; }
+void set_local_drives_only(bool on) { g_local_drives = on; }
+
 uint32_t lut_support(uint64_t mask, int n) {
   uint32_t s = 0;
   int size = 1 << n;
@@ -237,6 +248,13 @@ bool check_alm(const AlmReq &req, AlmResult &res) {
     if (r0.used && r1.used && r0.ctl.aclr != r1.ctl.aclr)
       return fail("registers of one half need different async clears (xCLR_SEL is per half)");
   }
+  // xCLR_SEL pairs registers per half (Mistral, nextpnr) or like xCLK_SEL
+  // (K6's assumption); neither is calibrated, so all registers of an ALM
+  // share their async clear, which is right under both (docs/flow.md).
+  for (int i = 0; i < 4 && req.aclr_shared; i++)
+    for (int j = i + 1; j < 4; j++)
+      if (req.r[i].used && req.r[j].used && req.r[i].ctl.aclr != req.r[j].ctl.aclr)
+        return fail("registers of one ALM need different async clears (xCLR_SEL pairing not calibrated)");
   // xCLK_SEL: TCLK_SEL drives t.ff0 and b.ff1, BCLK_SEL t.ff1 and b.ff0.
   static const int group[2][2] = {{0, 3}, {1, 2}};
   for (auto &g : group) {

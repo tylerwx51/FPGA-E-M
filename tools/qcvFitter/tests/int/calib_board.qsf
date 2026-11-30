@@ -1,0 +1,26 @@
+# Board pins for the calibration designs (work package INT, docs/flow.md 3).
+# Quartus's calib.pin puts four q_out outputs on the slide switches SW0-SW3,
+# which drc rule D10 refuses; these locations are outputs in the board's own
+# projects: LED[0..7] and HDMI_TX_D[0..7] (hw/fdtd2d/fdtd2d.qsf).
+set_global_assignment -name FAMILY "Cyclone V"
+set_global_assignment -name DEVICE 5CSEBA6U23I7
+set_global_assignment -name TOP_LEVEL_ENTITY calib
+set_location_assignment PIN_V11 -to clk
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to clk
+set_location_assignment PIN_W15 -to q_out[0]
+set_location_assignment PIN_AA24 -to q_out[1]
+set_location_assignment PIN_V16 -to q_out[2]
+set_location_assignment PIN_V15 -to q_out[3]
+set_location_assignment PIN_AF26 -to q_out[4]
+set_location_assignment PIN_AE26 -to q_out[5]
+set_location_assignment PIN_Y16 -to q_out[6]
+set_location_assignment PIN_AA23 -to q_out[7]
+set_location_assignment PIN_AD12 -to q_out[8]
+set_location_assignment PIN_AE12 -to q_out[9]
+set_location_assignment PIN_W8 -to q_out[10]
+set_location_assignment PIN_Y8 -to q_out[11]
+set_location_assignment PIN_AD11 -to q_out[12]
+set_location_assignment PIN_AD10 -to q_out[13]
+set_location_assignment PIN_AE11 -to q_out[14]
+set_location_assignment PIN_Y5 -to q_out[15]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to q_out[*]

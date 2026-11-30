@@ -8,6 +8,7 @@
 namespace qcv {
 
 int cmd_info(int argc, char **argv);
+int cmd_build(int argc, char **argv);   // INT: the whole flow (docs/flow.md)
 int cmd_prepack(int argc, char **argv);
 int cmd_place(int argc, char **argv);
 int cmd_route(int argc, char **argv);
