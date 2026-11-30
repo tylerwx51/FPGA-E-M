@@ -15,6 +15,10 @@ stage commands are stubs.
 route` routes ([docs/router.md](docs/router.md)). K3: `qcvfitter place`,
 ALM-level annealing with the LAB rules as legality check
 ([docs/placer.md](docs/placer.md)). The other stage commands are stubs.
+`altera_pll` cell, solver and codec ([docs/pll.md](docs/pll.md)). K5:
+`qcvfitter sta`, timing analysis with Mistral's routing delays, within 10 %
+of Quartus on its own fits ([docs/sta.md](docs/sta.md)). The other stage
+commands are stubs.
 
 ## Build and test
 
@@ -51,6 +55,7 @@ Tests (`tests/`):
 | `alm_quartus_*` | the legality model accepts every ALM and LAB of the Quartus bitstreams in `/tmp/fitlab` and `hw/fdtd2d/build/qfit-base` (skipped when absent) |
 | `asm`, `asm_handmade` | K6: LAB encoder against decoder on synthetic logic, side file, DQS16 slots, design rules; a hand-written counter routed, assembled and decoded |
 | `pll`, `b4_*` (`tests/b4.cmake`) | B4: PLL solver against Quartus's reports, FPLL bits from parameters against both reference bitstreams, round trip with the PLL as a cell, stand-in simulation |
+| `sta`, `k5_*` (`tests/k5.cmake`) | K5: a hand-checked circuit, exceptions, the delay model; against Quartus on the unfit reference fits (within 10 %), incremental update against a full analysis, placement-only analysis (skipped without the reference data) |
 | `k6_*` (`tests/k6.cmake`) | K6 round trips of the Quartus reference bitstreams, simulation of the decoded netlists against the RTL, a LUT edit through asm, the hand-written design simulated (skipped without `/tmp/fitlab` and `base.rbf`) |
 | `route`, `route_calib*` (K4) | router and independent checker: Quartus's routing of the calibration designs reduced to endpoints (`data/route/`), rerouted from scratch, with LUT input permutation, locked clocks, 90% locked, a region, boundary pins; the checker is shown to catch corrupted results |
 
@@ -69,6 +74,8 @@ qcvfitter route ...                                     negotiated-congestion ro
 qcvfitter place <json> <pack> -o <out.place> [--qsf f] [--fixed f] [--region ..] [--mode e1|e2] ...
                                                         ALM-level placer (K3, docs/placer.md); --check, --measure
 qcvfitter sta | drc | bitsim                            stubs
+qcvfitter sta <json> <pack> <place> [<route>] --sdc f -o <out.sta> [--report f]   timing (K5, docs/sta.md)
+qcvfitter place | drc | bitsim                          stubs
 ```
 
 `info` prints the load time and peak memory, cell counts by type (the
