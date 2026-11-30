@@ -41,7 +41,7 @@ struct Context;
 
 namespace qcv::tile {
 
-constexpr const char *KERNEL_VERSION = "d3-5"; // bump when the tile fit's result changes for the same inputs
+constexpr const char *KERNEL_VERSION = "d3-7"; // bump when the tile fit's result changes for the same inputs
 
 struct TileFitOptions {
   int seed = 1;

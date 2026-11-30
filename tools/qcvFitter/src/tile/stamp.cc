@@ -240,6 +240,11 @@ GlueResult route_glue(const Device &dev, route::Context &ctx, const Netlist &nl,
     if (!n)
       break;
     repaired_parts += n;
+    std::string names;
+    for (const auto &x : bad)
+      if (names.size() < 300)
+        names += " " + x;
+    printf("route (tiles): repaired nets:%s\n", names.c_str());
     printf("route (tiles): pass %d: %zu nets not completed through their boundary pins; %zu stamped parts rerouted by "
            "the glue\n",
            pass + 1, bad.size(), n);
@@ -356,22 +361,6 @@ GlueResult route_glue_once(const Device &dev, route::Context &ctx, const Netlist
         sk.constraints.bpins.push_back({N.name, sn.bpin, false, true});
         break;
       }
-      if (sn.role == PortRole::IN || sn.role == PortRole::OUT || sn.role == PortRole::INTERNAL) {
-        // The stamped tree without its boundary node blocks its nodes for every other net.
-        RoutedNet L;
-        L.name = N.name + "$tile:" + fp.insts[size_t(stamps[size_t(pt.stamp)].inst)].path;
-        L.locked = true;
-        rnode_t b = (sn.role == PortRole::INTERNAL) ? 0 : sn.bpin.rnode();
-        std::vector<int32_t> map(sn.net.nodes.size(), -1);
-        for (size_t k = 0; k < sn.net.nodes.size(); k++) {
-          if (b && sn.net.nodes[k].rnode() == b)
-            continue;
-          int32_t p = sn.net.parent[k] >= 0 ? map[size_t(sn.net.parent[k])] : -1;
-          map[k] = L.add(sn.net.nodes[k], p);
-        }
-        if (!L.nodes.empty())
-          locked.push_back(std::move(L));
-      }
     }
     for (int o : tile_pins_at)
       if (!covered.count(o))
@@ -390,6 +379,27 @@ GlueResult route_glue_once(const Device &dev, route::Context &ctx, const Netlist
     if (glue_needed && (!G.nodes.empty() || outs || !G.pins.empty())) {
       F.glue = sk.nets.size();
       sk.nets.push_back(std::move(G));
+    }
+    // The stamped trees block their nodes for every other net; a boundary
+    // node goes to the glue's part of the net only when there is one (an
+    // output nothing outside reads keeps its pin node in the tile's tree).
+    for (const Part &pt : F.parts) {
+      const StampedNet &sn = stamps[size_t(pt.stamp)].nets[pt.net];
+      if (sn.role == PortRole::CLOCK)
+        continue;
+      RoutedNet L;
+      L.name = N.name + "$tile:" + fp.insts[size_t(stamps[size_t(pt.stamp)].inst)].path;
+      L.locked = true;
+      rnode_t b = (sn.role == PortRole::INTERNAL || F.glue == SIZE_MAX) ? 0 : sn.bpin.rnode();
+      std::vector<int32_t> map(sn.net.nodes.size(), -1);
+      for (size_t k = 0; k < sn.net.nodes.size(); k++) {
+        if (b && sn.net.nodes[k].rnode() == b)
+          continue;
+        int32_t p = sn.net.parent[k] >= 0 ? map[size_t(sn.net.parent[k])] : -1;
+        map[k] = L.add(sn.net.nodes[k], p);
+      }
+      if (!L.nodes.empty())
+        locked.push_back(std::move(L));
     }
     finals.push_back(std::move(F));
   }

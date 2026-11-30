@@ -220,11 +220,13 @@ TileResult fit_tile(Device &dev, route::Context &ctx, const Netlist &def, const 
       const uint32_t *b = in ? g.fi_begin(v) : g.fo_begin(v), *e = in ? g.fi_end(v) : g.fo_end(v);
       for (const uint32_t *p = b; p != e; p++) {
         uint32_t u = *p;
-        if (seen[u] == seen_gen || route::is_clock_type(g.type(u)) || in_any_tile(g.x(u), g.y(u)))
+        int d = std::abs(g.x(u) - x0) + std::abs(g.y(u) - y0);
+        // within the router's reach (its search box is the net's box plus a margin)
+        if (seen[u] == seen_gen || d > 8 || route::is_clock_type(g.type(u)) || in_any_tile(g.x(u), g.y(u)))
           continue;
         seen[u] = seen_gen;
         bq.push_back(u);
-        far += general_wire(g.type(u)) && std::abs(g.x(u) - x0) + std::abs(g.y(u) - y0) >= 4;
+        far += general_wire(g.type(u)) && d >= 3;
       }
     }
     return far >= 8;
@@ -277,96 +279,148 @@ TileResult fit_tile(Device &dev, route::Context &ctx, const Netlist &def, const 
       loc[i] = uint32_t(locid.size());
       locid.push_back(i);
     }
+  // Nodes the router cannot pass through for a given net: other nets'
+  // sources (block outputs, input pins) and the boundary pins already given.
+  std::vector<uint8_t> fixed(locid.size(), 0);
+  for (const RoutedNet &n : sk.nets)
+    for (size_t k = 0; k < n.nodes.size(); k++)
+      if (n.parent[k] < 0) {
+        auto it = loc.find(g.id(n.nodes[k].rnode()));
+        if (it != loc.end())
+          fixed[it->second] = 1;
+      }
   std::vector<uint16_t> cnt(locid.size());
   std::vector<uint32_t> stamp(locid.size(), 0), q;
   uint32_t gen = 0;
-  auto bfs = [&](uint32_t start, bool forward) {
-    gen++;
-    q.clear();
-    auto it = loc.find(start);
-    if (it == loc.end())
-      return;
-    stamp[it->second] = gen;
-    q.push_back(it->second);
-    for (size_t h = 0; h < q.size(); h++) {
-      uint32_t v = locid[q[h]];
-      cnt[q[h]]++;
-      const uint32_t *b = forward ? g.fo_begin(v) : g.fi_begin(v), *e = forward ? g.fo_end(v) : g.fi_end(v);
-      for (const uint32_t *p = b; p != e; p++) {
-        auto jt = loc.find(*p);
-        if (jt == loc.end() || stamp[jt->second] == gen)
-          continue;
-        stamp[jt->second] = gen;
-        q.push_back(jt->second);
-      }
-    }
-  };
-  size_t unreachable = 0;
-  for (const PortNet &pn : ports) {
-    const RoutedNet &rn = sk.nets[pn.idx];
+  // From `starts` (one search, or one per start with `each`), forwards or
+  // backwards, avoiding fixed nodes; cnt counts how many searches reached a node.
+  auto search = [&](const std::vector<uint32_t> &starts, bool forward, bool each) {
     std::fill(cnt.begin(), cnt.end(), 0);
-    uint16_t need = 0;
-    if (pn.in) {
-      size_t n = rn.pins.size(), step = std::max<size_t>(1, (n + 23) / 24);
-      for (size_t k = 0; k < n; k += step) {
-        rnode_t r = cv.pnode_to_rnode(rn.pins[k].pnode());
-        if (!r)
-          continue;
-        bfs(g.id(r), false);
-        need++;
+    for (size_t s0 = 0; s0 < starts.size(); s0++) {
+      if (each || s0 == 0) {
+        gen++;
+        q.clear();
       }
-    } else {
-      gen++;
-      // one forward search from all roots together
-      q.clear();
-      for (size_t k = 0; k < rn.nodes.size(); k++)
-        if (rn.parent[k] < 0) {
-          auto it = loc.find(g.id(rn.nodes[k].rnode()));
-          if (it != loc.end() && stamp[it->second] != gen) {
-            stamp[it->second] = gen;
-            q.push_back(it->second);
-          }
-        }
+      auto it = loc.find(starts[s0]);
+      if (it != loc.end() && stamp[it->second] != gen) {
+        stamp[it->second] = gen;
+        q.push_back(it->second);
+      }
+      if (!each && s0 + 1 < starts.size())
+        continue;
       for (size_t h = 0; h < q.size(); h++) {
         uint32_t v = locid[q[h]];
-        cnt[q[h]] = 1;
-        for (const uint32_t *p = g.fo_begin(v); p != g.fo_end(v); p++) {
+        cnt[q[h]]++;
+        const uint32_t *b = forward ? g.fo_begin(v) : g.fi_begin(v), *e = forward ? g.fo_end(v) : g.fi_end(v);
+        for (const uint32_t *p = b; p != e; p++) {
           auto jt = loc.find(*p);
           if (jt == loc.end() || stamp[jt->second] == gen)
             continue;
           stamp[jt->second] = gen;
+          if (fixed[jt->second])
+            continue; // reached (it may be this net's own pin) but not passed through
           q.push_back(jt->second);
         }
       }
-      need = 1;
     }
-    int best = -1;
-    double bd = 1e18;
-    for (size_t k = 0; k < cands.size(); k++) {
-      const Cand &c = cands[k];
-      if (taken[k] || !(pn.in ? c.in_ok : c.out_ok) || busy.count(g.rnode(c.id)))
-        continue;
-      auto lt = loc.find(c.id);
-      if (lt == loc.end() || cnt[lt->second] < need)
-        continue;
-      auto pt = per_tile.find({c.x, c.y});
-      double d = std::fabs(c.x - pn.cx) + std::fabs(c.y - pn.cy) + 0.01 * c.rank +
-                 0.5 * (pt == per_tile.end() ? 0 : pt->second);
-      if (d < bd) {
-        bd = d;
-        best = int(k);
+  };
+  // Inputs: their pin must reach every sampled sink; outputs: be reached from the drivers.
+  auto reach = [&](const PortNet &pn) -> uint16_t {
+    const RoutedNet &rn = sk.nets[pn.idx];
+    std::vector<uint32_t> st;
+    if (pn.in) {
+      size_t n = rn.pins.size(), step = std::max<size_t>(1, (n + 23) / 24);
+      for (size_t k = 0; k < n; k += step)
+        if (rnode_t r = cv.pnode_to_rnode(rn.pins[k].pnode()))
+          st.push_back(g.id(r));
+      search(st, false, true);
+      return uint16_t(st.size());
+    }
+    for (size_t k = 0; k < rn.nodes.size(); k++)
+      if (rn.parent[k] < 0) {
+        st.push_back(g.id(rn.nodes[k].rnode()));
+        auto it = loc.find(st.back());
+        if (it != loc.end())
+          fixed[it->second] = 0; // its own sources
       }
+    search(st, true, false);
+    for (uint32_t x : st) {
+      auto it = loc.find(x);
+      if (it != loc.end())
+        fixed[it->second] = 1;
     }
-    if (best < 0) {
-      T.error = "no boundary pin left for net " + sk.nets[pn.idx].name + " (none reachable inside the region)";
-      unreachable++;
+    return 1;
+  };
+  std::vector<int> assign(ports.size(), -1);
+  auto set_fixed = [&](int k, uint8_t v) {
+    auto it = loc.find(cands[size_t(k)].id);
+    if (it != loc.end())
+      fixed[it->second] = v;
+  };
+  int rounds = 0;
+  for (; rounds < 4; rounds++) {
+    for (size_t pi = 0; pi < ports.size(); pi++) {
+      if (assign[pi] >= 0)
+        continue;
+      const PortNet &pn = ports[pi];
+      uint16_t need = reach(pn);
+      int best = -1;
+      double bd = 1e18;
+      for (size_t k = 0; k < cands.size(); k++) {
+        const Cand &c = cands[k];
+        if (taken[k] || !(pn.in ? c.in_ok : c.out_ok) || busy.count(g.rnode(c.id)))
+          continue;
+        auto lt = loc.find(c.id);
+        if (lt == loc.end() || cnt[lt->second] < need)
+          continue;
+        auto pt = per_tile.find({c.x, c.y});
+        double d = std::fabs(c.x - pn.cx) + std::fabs(c.y - pn.cy) + 0.01 * c.rank +
+                   0.5 * (pt == per_tile.end() ? 0 : pt->second);
+        if (d < bd) {
+          bd = d;
+          best = int(k);
+        }
+      }
+      if (best < 0) {
+        T.error = "no boundary pin left for net " + sk.nets[pn.idx].name + " (none reachable inside the region)";
+        return T;
+      }
+      assign[pi] = best;
+      taken[size_t(best)] = 1;
+      set_fixed(best, 1);
+      per_tile[{cands[size_t(best)].x, cands[size_t(best)].y}]++;
+    }
+    // Later pins may have cut earlier nets' paths: check all, give back the broken ones.
+    size_t broken = 0;
+    for (size_t pi = 0; pi < ports.size(); pi++) {
+      int k = assign[pi];
+      set_fixed(k, 0);
+      uint16_t need = reach(ports[pi]);
+      auto lt = loc.find(cands[size_t(k)].id);
+      bool ok = lt != loc.end() && cnt[lt->second] >= need;
+      if (ok) {
+        set_fixed(k, 1);
+        continue;
+      }
+      taken[size_t(k)] = 0;
+      per_tile[{cands[size_t(k)].x, cands[size_t(k)].y}]--;
+      assign[pi] = -1;
+      broken++;
+    }
+    if (!broken)
+      break;
+  }
+  for (size_t pi = 0; pi < ports.size(); pi++) {
+    if (assign[pi] < 0) {
+      T.error = "boundary pins: net " + sk.nets[ports[pi].idx].name + " has no reachable pin after 4 rounds";
       return T;
     }
-    taken[size_t(best)] = 1;
-    per_tile[{cands[size_t(best)].x, cands[size_t(best)].y}]++;
-    sk.constraints.bpins.push_back({sk.nets[pn.idx].name, Node::from(g.rnode(cands[size_t(best)].id)), !pn.in, true});
+    const PortNet &pn = ports[pi];
+    sk.constraints.bpins.push_back(
+        {sk.nets[pn.idx].name, Node::from(g.rnode(cands[size_t(assign[pi])].id)), !pn.in, true});
     (pn.in ? n_in : n_out)++;
   }
+  T.info["bpin_rounds"] = std::to_string(rounds + 1);
   T.info["bpins_in"] = std::to_string(n_in);
   T.info["bpins_out"] = std::to_string(n_out);
   T.info["bpin_candidates"] = std::to_string(cands.size());

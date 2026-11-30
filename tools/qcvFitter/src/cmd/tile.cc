@@ -27,6 +27,7 @@
 #include <cstring>
 #include <map>
 #include <set>
+#include <unordered_map>
 
 namespace qcv {
 
@@ -39,6 +40,7 @@ const char *kUsage =
     "       qcvfitter tile fit <netlist.json> --floorplan f --class K -o <dir> [--key K] [--seed N] [--threads N]\n"
     "                          [--lab-inputs N] [--max-iters N] [--period ps] [--budget F] [--module-local on|off]\n"
     "       qcvfitter tile compare <dec.json> <dec.pack> <dec.place> <dec.route> --a x0,y0,x1,y1 --b x0,y0,x1,y1\n"
+    "                              [--tile <tile cache entry>]   (routing: the tile's own nodes, decoded at A and B)\n"
     "       qcvfitter tile check <x0> <y0> <x1> <y1> <dx> <dy> [--timing]\n"
     "       qcvfitter tile route <netlist.json> <build prefix> [--threads N]   (build --tiles' routing step)\n";
 
@@ -210,9 +212,12 @@ int cmd_compare(int argc, char **argv) {
   std::vector<std::string> pos;
   Rect A{0, 0, 0, 0}, B{0, 0, 0, 0};
   bool ha = false, hb = false;
+  std::string tile_dir;
   for (int i = 0; i < argc; i++) {
     std::string a = argv[i];
-    if (a == "--a" && i + 1 < argc) {
+    if (a == "--tile" && i + 1 < argc)
+      tile_dir = argv[++i];
+    else if (a == "--a" && i + 1 < argc) {
       A = parse_rect(argv[++i]);
       ha = true;
     } else if (a == "--b" && i + 1 < argc) {
@@ -231,24 +236,32 @@ int cmd_compare(int argc, char **argv) {
   PlaceFile pl = read_place(pos[2]);
   RouteFile rt = read_route(pos[3]);
   // Routing: (node, parent) for nodes owned in the box, translated to A's frame.
+  // Only nets with a pin in the box (wires of other nets may pass through
+  // free nodes of a tile), and no clock-network nodes (the global clock
+  // routing is the glue's, docs/tiles.md 4).
   auto edges = [&](const Rect &R, int ox, int oy) {
     std::set<std::string> s;
     for (const RoutedNet &n : rt.nets) {
+      bool mine = false;
+      for (const PortNode &p : n.pins)
+        mine |= R.contains(p.x, p.y);
+      if (!mine)
+        continue;
       for (size_t k = 0; k < n.nodes.size(); k++) {
         const Node &x = n.nodes[k];
-        if (!R.contains(x.x, x.y))
+        if (!R.contains(x.x, x.y) || route::is_clock_type(x.type))
           continue;
         Node a = x;
         a.x -= ox;
         a.y -= oy;
         std::string e = node_name(a) + " <- ";
-        if (n.parent[k] >= 0) {
+        if (n.parent[k] >= 0 && R.contains(n.nodes[size_t(n.parent[k])].x, n.nodes[size_t(n.parent[k])].y)) {
           Node p = n.nodes[size_t(n.parent[k])];
           p.x -= ox;
           p.y -= oy;
           e += node_name(p);
         } else
-          e += "root";
+          e += n.parent[k] >= 0 ? "outside" : "root"; // the glue's side of a boundary pin
         s.insert(e);
       }
       for (const PortNode &p : n.pins)
@@ -261,7 +274,58 @@ int cmd_compare(int argc, char **argv) {
     }
     return s;
   };
-  std::set<std::string> ea = edges(A, 0, 0), eb = edges(B, dx, dy);
+  std::set<std::string> ea, eb;
+  if (!tile_dir.empty()) {
+    // The stamped routing, known from the tile itself: for each node of the
+    // tile's nets (clock nets are the glue's), the parent the bitstream
+    // selects, decoded, at A and at B; and each tile pin's presence.
+    tile::TileResult tr = tile::read_tile(tile_dir);
+    std::unordered_map<rnode_t, rnode_t> par;
+    std::set<pnode_t> pins;
+    for (const RoutedNet &n : rt.nets) {
+      for (size_t k = 0; k < n.nodes.size(); k++)
+        par[n.nodes[k].rnode()] = n.parent[k] >= 0 ? n.nodes[size_t(n.parent[k])].rnode() : 0;
+      for (const PortNode &p : n.pins)
+        pins.insert(p.pnode());
+    }
+    std::set<std::string> bp;
+    for (const BoundaryPin &b : tr.route.constraints.bpins)
+      bp.insert(node_name(b.node));
+    auto side = [&](const Rect &R, std::set<std::string> &out) {
+      for (const RoutedNet &n : tr.route.nets) {
+        for (size_t k = 0; k < n.nodes.size(); k++) {
+          Node x = n.nodes[k];
+          std::string rel = node_name(x);
+          x.x += R.x0;
+          x.y += R.y0;
+          auto it = par.find(x.rnode());
+          std::string e = n.name + " " + rel + " <- ";
+          if (it == par.end())
+            e += "(not used)";
+          else if (bp.count(rel) && (n.parent[k] < 0))
+            e += "boundary"; // an input pin: its parent is the glue's
+          else if (!it->second)
+            e += "root";
+          else {
+            Node p = Node::from(it->second, R.x0, R.y0);
+            e += node_name(p);
+          }
+          out.insert(e);
+        }
+        for (const PortNode &p : n.pins) {
+          PortNode q = p;
+          q.x += R.x0;
+          q.y += R.y0;
+          out.insert(n.name + " pin " + portnode_name(p) + (pins.count(q.pnode()) ? "" : " (missing)"));
+        }
+      }
+    };
+    side(A, ea);
+    side(B, eb);
+  } else {
+    ea = edges(A, 0, 0);
+    eb = edges(B, dx, dy);
+  }
   std::vector<std::string> only_a, only_b;
   std::set_difference(ea.begin(), ea.end(), eb.begin(), eb.end(), std::back_inserter(only_a));
   std::set_difference(eb.begin(), eb.end(), ea.begin(), ea.end(), std::back_inserter(only_b));
