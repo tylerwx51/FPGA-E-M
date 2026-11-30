@@ -442,7 +442,10 @@ std::vector<DrcRule> run_drc(Device &dev, const DrcInput &in) {
         dir = cv.bmux_get(CV::GPIO, pos, CV::DRIVE_STRENGTH, z, ds) && !ds.def ? 1 : 0;
       }
       e.second.dir = dir;
-      if (!apply_pad_options(ref, PHr, pos, z, dir == 1, dir == 0, e.second.kind == 2 ? oreg_pad_keys() : KeyValues{}))
+      // A plain pad: as before F2a, an option the pad does not have (the
+      // dedicated JTAG pins of a Quartus .pin) is left out of the reference.
+      bool ok = apply_pad_options(ref, PHr, pos, z, dir == 1, dir == 0, e.second.kind == 2 ? oreg_pad_keys() : KeyValues{});
+      if (!ok && e.second.kind == 2)
         d8.errors.push_back("port " + e.second.port + ": cannot build the output-register reference");
     }
     PadPorts PP = pad_ports(dev, PH);

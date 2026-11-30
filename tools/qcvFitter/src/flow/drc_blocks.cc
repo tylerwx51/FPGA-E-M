@@ -65,8 +65,15 @@ void drc_blocks(Device &dev, const DrcInput &in, std::vector<DrcRule> &R) {
     d12.ran = true;
     UnfitOptions uo;
     uo.verify = false;
-    UnfitResult u = unfit(cv, uo);
-    BitsFile bf = parse_bits(u.bits, "unfit");
+    UnfitResult u;
+    BitsFile bf;
+    try {
+      u = unfit(cv, uo);
+      bf = parse_bits(u.bits, "unfit");
+    } catch (const std::exception &e) {
+      d12.errors.push_back(std::string("the blocks cannot be decoded: ") + e.what());
+      u = UnfitResult();
+    }
     static const char *const kinds[] = {"M10K", "DSP", "FPLL", "CTRL"};
     for (const auto &b : u.pack.blocks) {
       if (!b.get("x.opaque"))
@@ -91,7 +98,9 @@ void drc_blocks(Device &dev, const DrcInput &in, std::vector<DrcRule> &R) {
     }
     for (const auto &k : u.stats.decoded_kinds)
       d12.checked += k.second;
-    if (!in.netlist)
+    if (!d12.errors.empty() && u.json.empty())
+      ; // decoding failed: nothing to count
+    else if (!in.netlist)
       d12.notes.push_back("no netlist: block counts not compared");
     else {
       const Netlist &nl = *in.netlist;
@@ -194,7 +203,13 @@ void drc_blocks(Device &dev, const DrcInput &in, std::vector<DrcRule> &R) {
       pll::Config cfg;
       std::string why;
       std::string where = "FPLL(" + std::to_string(CV::pos2x(pos)) + "," + std::to_string(CV::pos2y(pos)) + ")";
-      if (!pll::decode(cv, pos, fref, cfg, why)) {
+      bool dec = false;
+      try {
+        dec = pll::decode(cv, pos, fref, cfg, why);
+      } catch (const std::exception &e) {
+        why = e.what();
+      }
+      if (!dec) {
         d14.errors.push_back(where + ": a setting outside the model: " + why);
         continue;
       }

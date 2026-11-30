@@ -36,7 +36,8 @@ exit code, and `report.txt` says which stage):
 7. `drc` (`<name>.drc`)
 
 Defaults that differ from the stages' own: `--lab-inputs 36` (section 3.2),
-router `--hot 1`. `report.txt` has run time and peak memory per stage.
+router `--hot 1 --max-iters 500` (section 8.4), prepack `--local on` (K3b;
+`--prepack-local off` turns it off). `report.txt` has run time and peak memory per stage.
 
 ## 1. What passes (30 Nov)
 
@@ -186,8 +187,9 @@ at 125-260 overused TD wires. Two changes:
   stand-alone commands keep the old count, because the placer's partial
   placements (`place_kept`) assume a kept subset of a legal LAB is legal,
   which the stricter count breaks (test `place_dense_calib1`: a kept half of
-  a LAB had 47 inputs once its other drivers were left out). That is the
-  placer's to fix (section 7).
+  a LAB had 47 inputs once its other drivers were left out). The placer
+  (K3b) now takes `--lab-inputs N --strict-inputs` to run under the same
+  count stand-alone.
 - `build` lowers the limit to 36 (`--lab-inputs`, `alm::set_default_ext_inputs`
   for prepack and place in its process; the stand-alone commands keep 46).
   calib_arith at 40 converged after 104 router iterations, at 36 after 6.
@@ -347,13 +349,208 @@ stimulus raced falling-edge registers.
   inversion (`two_clocks`).
 - Adder ALMs keep fixed input pins; exchangeable sets for adders (A/B/own P
   for inputs both sub-LUTs read) would help routing.
-- Registered and bidirectional pads, I/O standards other than 3.3-V LVTTL.
+- I/O standards other than 3.3-V LVTTL; input and output-enable I/O
+  registers; bidirectional pads other than open drain (section 8).
 - Our bitstreams carry option-RAM strip 7 from fdtd2d's `base.rbf` (the
   device table asm starts from): it differs between every Quartus file and
   looks like a per-design checksum or JTAG user code. Harmless for loading as
   far as known; worth replacing with a value computed for the design.
-- Placer: `place_kept` refuses a partially kept LAB that exceeds the input
-  limit on its own; with the strict LAB input count (3.2) a kept subset of a
-  legal LAB can. Not changed in `src/place/` (placer package).
 - The xCLR_SEL pairing (section 6) needs a calibration design with registers
   of different clears in one ALM.
+
+## 8. Hard blocks (work package F2a, 30 Nov)
+
+F2a carries M10K, DSP, the PLL, the hard JTAG block, I/O output registers
+and open-drain pads through `physmap`, the router, `asm`, `drc` and
+`bitsim`, and builds the first fdtd2d commit, 8703173, from RTL to a
+bitstream that is proven at the pins.
+
+### 8.1 Result for commit 8703173
+
+`git archive 8703173 hw/fdtd2d`, `synth/run.sh` (106 s, 2.2 GB), then
+`qcvfitter build fdtd2d.json --qsf fdtd2d.qsf --sdc fdtd2d.sdc
+--allow-timing-fail` (all other options default):
+
+| | |
+|---|---|
+| build | **PASS**: every net routed, 0 overused, `route --check` OK (106,618 nets, 203,107 pins, 0 errors), drc 14 of 14 rules pass (D11 only by `--allow-timing-fail`) |
+| round trip | `asm(unfit(x))` = x, byte for byte (7,007,204 bytes) |
+| pin-level simulation | decoded bitstream in `bitsim/` (`tests/f2a/bs_8703173.sh fit`): Ez, Hx, Hy after 64 steps match the NumPy model bit for bit (`scripts/compare.py` of the commit), the HDMI frame matches the model render, the hub enumerates (0x08086E04, one source/probe node), the probe reads `init_ok 1, nack_count 0, reg42 0x60, reg3e 0x10, reg9e 0x10, step_count 64` over the simulated JTAG. The RTL control passes the same run, and `difflog.py` finds the two runs identical (log lines, fields, frame) |
+| resources | 34,228 ALMs of 41,910 (82 %) in 4,118 LABs (of 4,191 LAB/MLAB tiles); M10K 479 of 553; DSP 97 of 112 (193 multipliers); 1 FPLL (FPLL(0,14), as Quartus); 5 global clock buffers; 46 pads (27 with the output register, 2 open drain) |
+| routing | 916,136 nodes, 166 iterations. Overused nodes by iteration: 1: 73,235 (724k nodes), 2: 42,706, 3: 24,020, 4: 12,979, 5: 6,045, 6: 3,008, 20: 758, 40: 373, 60: 195, 80: 98, 100: 58, 120: 46, 140: 20, 155: 3, 157-165: 1-2, 166: 0 |
+| timing (our sta) | clk50: +8.085 ns (311 endpoints). Pixel clock u_pll\|outclk[0] (13.468 ns): **WNS −35.615 ns**, TNS −76,308 ns, 13,293 of 95,198 endpoints failing. Worst path: one 25.2 ns wire from a broadcast register (`u_core.m_w[0]`, LAB(42,34)) to LAB(17,71), then 12 LUT levels. TCK is not analysed: sta does not see the hub's clock behind the `cyclonev_jtag` cell (156 registers "without a defined clock") |
+
+Per stage (4 threads, shared desktop, `ulimit -v 8000000`):
+
+| Stage | Time | Peak memory (process) |
+|---|---:|---:|
+| yosys (`synth/run.sh`) | 106 s | 2.2 GB |
+| prepack | 2.6 s | 326 MiB |
+| place | 64.3 s | 670 MiB |
+| clocks | 1.9 s | 718 MiB |
+| route | 700.8 s | 1,314 MiB |
+| sta | 9.7 s | 1,314 MiB |
+| asm | 4.6 s | 1,314 MiB |
+| drc | 16.9 s | 1,543 MiB |
+| build total | 800.9 s | 1.58 GB |
+| unfit / asm of the decoded files | 7.3 s / 5.1 s | 1.8 GB / 0.7 GB |
+| bitsim: Verilator build (decoded) / 64-step run | 270 s / 336 s | — / 15 MB |
+
+**What it took to route.** With the placer as it was at the start of F2a,
+the design did not route: placement HPWL 2.19 M, every LAB tile in use
+(976 LABs with 1-3 ALMs), 214,545 overused nodes after the first iteration
+spread over every wire type (H6 68k, V4 36k, V2 30k, TD 29k, H3 19k), and
+iteration 2 worse (255,781, 702 s). Its existing knobs, each measured by one
+router iteration (`--lab-inputs 40`, needed then because a 22-ALM carry
+chain had a LAB over 36 inputs): `--chain-head 0,5` 213k, `--inner 4` 195k
+(HPWL 1.98 M), `--cong-weight 4 --cong-target 1.2` 217k, `--lab-inputs 46`
+203k. None close. What made it route is K3b's placement (merged into F2a):
+prepack `--local on` and the new placer defaults give HPWL 0.60 M, and the
+design then places at the default 36 inputs and routes as above. The other
+knob used: router iterations (the build default is now 500; one run of the
+same placement stopped at 200 with 1 overused node, the next converged at
+166; the router is not deterministic with 4 threads).
+
+### 8.2 The blocks in `physmap` (`src/flow/physmap.cc`)
+
+- **M10K**: `m10k::pin_uses` of the cell; inputs on every port listed
+  (replicated narrow-mode lanes), WE/RE/CE as exchangeable groups
+  (`WREN/RDEN/ENABLE.0` or `.1`, the router's choice; `route --check`
+  accepts either: `pin_key`); outputs as roots; clocks on `CLKIN.0/1` only
+  from a global clock (else an error).
+- **DSP**: `dsp::plan_block`'s DATAIN pins, a slot's clock on `CLKIN.k`
+  when it is a global clock, else `CLKIN.k+3`, its enable on `ENABLE.k`,
+  RESULT roots. The router writes the pins of the two top blocks (y = 79)
+  with `dsp::rnode_to_pnode` (dsp.md 2.3); before this fix 70 nets of
+  8703173 lost operand pins of those blocks in the `.route` (found by the
+  route checker: "pins differ from the input").
+- **FPLL**: placed by the clock step (not the placer) on a site its
+  reference pad reaches on a dedicated `CLKIN` with a feedback path, the
+  reference fits' site first (V11 → FPLL(0,14) CLKIN.0). The reference is a
+  dedicated pin line on the pad's net (also through the clock buffer the pad
+  feeds: `pll_hooks` follows it); `locked` is a root at `LOCK0`, `rst` a
+  pin on `NRESET0`; the feedback is routed as net `$pllfb:<block>` from the
+  mux's `CLKFBOUT` to `FBCLK_IN` (`pll::feedback_route`), a net of no
+  netlist net that asm and drc accept by name.
+- **Clock buffers**: pad-fed first, then PLL-fed (a free counter's `PLLIN`,
+  recorded as `x.pllin`; global muxes, counters from the highest), then
+  from logic (TCK, the hub's inverted TCK: routed `CLKIN`). A PLL output no
+  `MISTRAL_CLKBUF` reads (fdtd2d's `pclk_out` → HDMI_TX_CLK) gets a
+  cell-less buffer `<net>$gbuf` (role `x.net`): PLLCOUT reaches the fabric
+  only through a clock mux. Every buffer on a CMUXHG gets
+  `TESTSYN_ENOUT_SELECT = PRE_SYNENB` (copied from Quartus, pll.md 2). A net
+  may now have routed sinks and dedicated pin lines; the router's front end
+  carries the dedicated ones through.
+- **JTAG**: the CTRL ports of `jtag::ports()`, TDOUTAP a pin, the TAP
+  outputs roots.
+- **Pads** (`src/flow/padpack.cc`, called by prepack): a register whose
+  only sink is an output pad with `FAST_OUTPUT_REGISTER ON`, with no
+  enable, clear or load and a global clock, goes into the pad (role
+  `ff.out`): its data on the DATAOUT path, its clock on the pad's
+  `CLKOUT.0`, and exactly the DQS16 keys unfit reads from Quartus's HDMI
+  pads. Yosys's `assign pin = x ? 0 : 'z` (a `$_TBUF_` with A = 0 in front
+  of a `MISTRAL_IO` with OE = 1) becomes one open-drain pad (role `tbuf`,
+  `USE_OPEN_DRAIN = 1`, DATAOUT inverter), x routed to DATAOUT, as Quartus
+  encodes the I2C pins; Yosys connects the design's reads of the pin to the
+  tristate's output net, so that net is rooted at the pad's input. Other
+  tristates are refused.
+
+### 8.3 drc for blocks
+
+D8 is extended (I/O registers exactly as the `.qsf` says, open drain for
+inout ports) and D12-D14 are new (table in section 4). They decode the
+bitstream independently of what asm was given: D12 runs `unfit`, D13 the
+routing trees, D14 `pll::decode`. Negative tests (`test_f2a drc-negative`,
+ctest `f2a_drc_negative`, on the block designs' passing builds), 9 of 9
+caught: HDMI_TX_DE's output register removed (D8); the clean bitstream
+against a `.qsf` without `FAST_OUTPUT_REGISTER` (D8); HDMI_I2C_SDA made
+push-pull (D8); HDMI_I2C_SCL's DATAOUT inverter cleared (D8); an M10K
+setting outside the model, `A_ADDCLR_EN` (D12); the bitstream against
+another design's netlist (D12); an M10K clock input re-pointed off the
+clock network (D13); the PLL's M counter changed (D14); the counter of
+output 0 disabled (D14). The clean builds pass every rule.
+
+### 8.4 Small block designs (`tests/designs/blk_*`, ctest `f2a_*`)
+
+Synthesized with qcvFitter's own flow (`tests/f2a/synth_blocks.sh`: qcv_flow,
+vendor black boxes, JTAG library and hub), then `build`, `bitsim` 2,000
+cycles against the RTL (0 differing cycles required), round trip
+(`tests/f2a/e2e_blocks.sh`):
+
+| Design | Covers |
+|---|---|
+| `blk_ram` | M10K: 512 × 20 RAM with a write enable, 256 × 40 RAM, 1024 × 10 ROM with contents (the Yosys configurations, as in 8703173) |
+| `blk_mul` | DSP: two signed 18 × 18 with operand and product registers in one block, a signed 9 × 9, a product into an accumulator |
+| `blk_pll` | the fdtd2d PLL (50 → 74.25 MHz, 0° and 180°), a counter on output 0 cleared by `locked`, output 1 straight to HDMI_TX_CLK (cell-less buffer), HDMI_TX_DE through the pad's output register |
+| `blk_od` | two open-drain pins written as fdtd2d writes its I2C, read back through synchronisers (bitsim pulls inout ports up) |
+| `blk_jtag` | the SLD hub and a source/probe (80/4 bits); bitsim against the pre-fit netlist (`--ref-netlist`), plus the TCK side: `tests/b5/jtag_bfm.py` compares the TDO streams of the pre-fit netlist and the decoded bitstream (enumeration, source/probe reads and writes, 400 random operations): 843 scans, 0 differing |
+
+`qcvfitter bitsim` now runs the decoded netlist through `bitsim/prep.py`
+(pad keys, block models, opaque stubs), adds the M10K/DSP/MLAB models,
+`altera_pll_sim.v` and an idle hard JTAG block, pulls inout ports up and
+compares them, skips `.sdc` clocks on ports the design does not have, and
+prints both values of a differing output.
+
+Found on the way, outside the fitter: **Yosys maps an unsigned 9 × 9
+multiply to `MISTRAL_MUL9X9` without `A_SIGNED`/`B_SIGNED`**, i.e. signed,
+so the synthesized netlist differs from the RTL (`blk_mul` with unsigned
+operands: 1,468 of 2,000 cycles differ, and the decoded bitstream equals
+the netlist). 8703173's multipliers are signed 18 × 18; the test design
+uses a signed 9 × 9. The synthesis flow should be checked for unsigned
+multiplies (synth/, not changed here). Also: the decoded M10K read latch
+starts as X in the cell model (power-up value unknown, m10k.md 7), so
+`blk_ram` takes read data only from the third cycle. And
+`tests/b5/cut_tck.py` now follows a TCK inverter that is a one-input LUT
+(in a decoded qcvFitter bitstream it is packed into an ALM).
+
+### 8.5 The 8703173 harness (`bitsim/`)
+
+`commits/8703173.json`; `run.py --proj <tree>` (the commit's checkout),
+`--fit P --fit-netlist J` (the fit whose bitstream is decoded). No HPS
+(`BS_HPS` undefined: `bs_top` without DDR pins and trace), no virtual JTAG,
+probe of 80 bits. The fields are in M10K: `m10k_fields.py map` reads, from
+the pre-fit netlist, which read lane of which `MISTRAL_M10K` cell carries
+bit k of `u_core.u_ez.ra` (each cell holds the memory's full depth), and
+from the fit's `.pack`/`.place` the block's site, which is unfit's
+`M10K_<x>_<y>`; the generated `bs_dump` writes those 384 blocks' contents
+on `dump`, and `m10k_fields.py assemble` writes `build/sim_{ez,hx,hy}.hex`
+as the commit's `sim_top.sv` does. The RTL control dumps the memories
+directly. Stepping: 8703173's SW2 stops stepping at once (later commits
+finish the frame's budget), so the harness pauses only once the granted
+steps are done (`cfg idle count_stable`, which also takes "idle" as a step
+count that does not move over 3,000 pixel clocks). ctest:
+`f2a_bs_8703173_rtl` (opt-in `QCV_F2A_BS=1`); the decoded run by hand:
+`tests/f2a/bs_8703173.sh fit <work> <qcvfitter> <build dir>` (the build
+dir holds `fdtd2d.{rbf,pin,pack,place}` and `syn/fdtd2d.json`).
+
+### 8.6 First board test, and open points
+
+**First board test: the 8703173 bitstream of section 8.1**, with
+`make status` (`scripts/read_status.tcl` of the commit reads the probe).
+It has the probe, so the result is machine-readable: `init_ok = 1`,
+`nack_count = 0`, `reg42 = 0x60` with a monitor attached, `reg9e = 0x10`,
+and a `step_count` that advances by the switch setting. **Look first at**:
+the hub enumerating at all (`quartus_stp` accepting a hub whose design hash
+is 0, jtag.md 7), LED3 (PLL locked: the FPLL and its feedback route are
+ours), then the step count. **Expect the picture and possibly the stepping
+to be wrong**: the pixel-clock domain misses timing by 35.6 ns in our model
+(section 8.1); the 50 MHz domain (I2C, probe source side) and TCK are the
+parts most likely to work. A version with timing closure needs a
+timing-driven router in `build` and placement with `.sta` feedback.
+
+Not verified on hardware: the extrapolated Yosys M10K configurations
+(m10k.md 4.3; 8703173 uses only those), the open-drain and I/O-register
+encodings (copied from Quartus's decoded pads, modelled in bitsim from the
+keys), the cell-less PLL output buffer and the counter choice (C8 for
+outclk0, C7 for outclk1; Quartus used C7 and C5), TESTSYN on CMUXHG
+(copied), the inverted-TCK clock through a global buffer (Quartus uses the
+LAB clock inversion).
+
+Open:
+
+- Timing: pixel clock −35.6 ns (above); sta does not analyse TCK behind
+  `cyclonev_jtag`.
+- The router is not deterministic with threads (8.1).
+- Unsigned DSP multiplies in synthesis (8.4).
+- Input and output-enable I/O registers, other tristates, MLAB memory and
+  HPS in `physmap` (refused with an error).

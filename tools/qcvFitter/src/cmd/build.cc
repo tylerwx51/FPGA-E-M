@@ -216,8 +216,11 @@ int cmd_build(int argc, char **argv) {
   }
   // 4. route
   {
+    // 500 iterations: with threads the router is not deterministic, and the
+    // full 8703173 converged at 166 in one run and stopped at 200 with one
+    // overused node in another (docs/flow.md 8). --route-opt overrides.
     std::vector<std::string> a = {json, P + ".pack", P + ".place", "-o", P + ".route", "--threads", th, "--check",
-                                  "--hot", "1"};
+                                  "--hot", "1", "--max-iters", "500"};
     for (auto &x : split_args(route_opt))
       a.push_back(x);
     if (int rc = run_cmd(cmd_route, "route", a, log)) {
