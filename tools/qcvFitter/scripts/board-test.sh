@@ -97,7 +97,7 @@ else
       --route "$dir/$name.route" --sta "$dir/$name.sta" "${a[@]}" -o "$rep" ) > "$rep.out" 2>&1
   rc=$?
   set -e
-  cat "$rep.out" >> "$rep"; rm -f "$rep.out"
+  if [ -s "$rep" ]; then rm -f "$rep.out"; else mv "$rep.out" "$rep"; fi
   [ "$rc" = 0 ] || die "drc exit $rc (report $rep)"
   grep -q '^drc: PASS' "$rep" || die "drc did not print PASS (report $rep)"
   ! grep -qE '^rule D[0-9]+ +(FAIL|NOT RUN)' "$rep" || die "a drc rule failed or did not run (report $rep)"
