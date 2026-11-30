@@ -19,6 +19,7 @@ int cmd_bitsim(int argc, char **argv);
 int cmd_rbf2route(int argc, char **argv); // development helper
 int cmd_unfit(int argc, char **argv);     // development helper (K6)
 int cmd_shell(int argc, char **argv);     // HPS/DDR shell image (H1)
+int cmd_clocks(int argc, char **argv);    // build's clock-buffer step alone (M1)
 
 // For stubs: prints "<name>: not implemented yet (<package>)" and returns 2.
 int not_implemented(const char *name, const char *package, const char *usage);
