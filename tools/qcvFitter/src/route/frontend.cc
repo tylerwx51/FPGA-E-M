@@ -1,6 +1,7 @@
 #include "route/frontend.h"
 
 #include "route/check.h"
+#include "blocks/dsp/dsp.h"
 #include "route/graph.h"
 #include "util/text.h"
 
@@ -153,7 +154,7 @@ RouteFile to_route_file(const CV &cv, const RouteFile &in, const Problem &p, con
       for (size_t k = 0; k < nr.sink_nodes.size(); k++) {
         if (!nr.sink_nodes[k] || !m.sink_is_pin[i][k])
           continue;
-        pnode_t pn = cv.rnode_to_pnode(nr.sink_nodes[k]);
+        pnode_t pn = dsp::rnode_to_pnode(cv, nr.sink_nodes[k]); // with the DSP ports Mistral does not map back (dsp.md 2.3)
         if (pn)
           rn.pins.push_back(PortNode::from(pn));
       }

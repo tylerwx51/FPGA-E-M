@@ -72,9 +72,8 @@ Designs (`tests/designs/<name>/`, pins and I/O standards from
 | `comb_path` | combinational paths from pins (`SW`, `KEY`) to pins (`LED[5:0]`), plus a registered pair |
 | `calib1`, `calib_logic`, `calib_arith` | qfit's calibration designs (about 2,000 / 270 / 2,500 ALMs, long carry chains), on `tests/int/calib_board.qsf` |
 
-Not covered: a registered or bidirectional pad. asm configures pads as plain
-inputs or outputs only (no `OEIN` routing, no I/O registers); `physmap` and
-drc refuse `MISTRAL_IO` and I/O-register roles rather than guess.
+Block designs (M10K, DSP, PLL, JTAG, I/O registers, open drain) and commit
+8703173: section 8.
 
 ## 2. Quality against Quartus (calibration designs, same RTL)
 
@@ -168,8 +167,10 @@ assembler encodes (docs/asm.md section 3), and the router's netlist front end
   buffer → inverter → buffer) is routed into a `CLKIN.n` of a global mux.
   Quartus would use the LAB clock-line inversion instead; that is a quality
   gap, not a correctness one.
-- Anything else (M10K, DSP, MLAB memory, PLL, HPS, JTAG, I/O registers,
-  bidirectional pads) is an error, so nothing is silently left unrouted.
+- **Blocks** (F2a, section 8): M10K, DSP, FPLL, the hard JTAG block, I/O
+  output registers, open-drain pads, PLL-fed and cell-less clock buffers.
+  Anything else (MLAB memory, HPS, other bidirectional pads, other I/O
+  registers) is an error, so nothing is silently left unrouted.
 
 ### 3.2 LAB input limit
 
@@ -226,10 +227,13 @@ runs it with the netlist, `.route` and `.sta`.
 | D5 | no routing node driven twice or used by two nets (each wire in one tree of the configured muxes; the `.route` too) |
 | D6 | every used block input has exactly one driver, and it is a block output (no tree rooted at an undriven wire) |
 | D7 | the bitstream's routing is exactly the `.route` (no wire added or missing) |
-| D8 | every pin the `.qsf` assigns is configured with its port's direction and I/O standard: exactly the options asm gives a 3.3-V LVTTL input or output, nothing else; an input pad has no routing into its `DATAOUT`/`OEIN`; other standards and inout ports are refused |
+| D8 | every pin the `.qsf` assigns is configured with its port's direction and I/O standard: exactly the options asm gives a 3.3-V LVTTL input or output, nothing else; with `FAST_OUTPUT_REGISTER ON` exactly Quartus's I/O-register settings and a clock on `CLKOUT.0` (and without it, neither); an inout port exactly Quartus's open-drain I2C pad (no `OEIN` routing); an input pad has no routing into its `DATAOUT`/`OEIN`; other standards are refused |
 | D9 | no pad outside the `.qsf` is configured or reached by routing: every GPIO, DQS16-slot and inverter setting of the pad is the unused state of section 3.3 |
 | D10 | no output on a pin the board drives: `FPGA_CLK1_50` V11, `FPGA_CLK2_50` Y13, `FPGA_CLK3_50` E11, `KEY[0..1]` AH17 AH16, `SW[0..3]` Y24 W24 W21 W20, `HDMI_TX_INT` AF11 (from `hw/fdtd2d/fdtd2d.qsf`, `hw/hps_ddr/ddr_test.qsf`; Y13 and E11 from the DE10-Nano manual); such a pad must look unused or like an input |
 | D11 | the timing report has no failing constrained setup path (`--allow-timing-fail` turns failures into notes, printed) |
+| D12 | (F2a) every M10K, DSP, FPLL and CTRL block decodes into cells (unfit's decoders: no setting outside their model; FPLL(0,73)'s aux bit alone is allowed), and the bitstream has as many M10K blocks, multipliers, PLLs and JTAG blocks as the netlist |
+| D13 | (F2a) every block clock input in use (LAB `CLKIN`, M10K `CLKIN.0/1`, DSP `CLKIN.0-2`, the pad's `CLKOUT.0`) is fed by a global clock mux output, the PLL feedback input by a mux's `CLKFBOUT`; no M10K clock from local routing |
+| D14 | (F2a) every FPLL with settings decodes (`pll::decode`), each of its settings has a provenance in docs/pll.md (computed, fitted or copied), it implements an `altera_pll` request of the netlist (frequency, phase, duty of every output), and every clock mux output in use that selects a PLL counter selects an enabled one |
 
 HPS and configuration pins are dedicated and not fabric GPIO, so they are
 outside D8-D10. `--compressed-ok` is for reference files from Quartus only:

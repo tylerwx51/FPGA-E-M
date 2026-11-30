@@ -12,6 +12,7 @@
 #include "route/frontend.h"
 
 #include "device/device.h"
+#include "blocks/dsp/dsp.h"
 #include "flow/physmap.h"
 #include "formats/pack.h"
 #include "formats/place.h"
@@ -65,7 +66,7 @@ Problem from_netlist(const Device &dev, const Netlist &nl, const PackedNetlist &
     for (Sink &s : p.nets[i].sinks) {
       if (s.cands.size() != 1)
         continue;
-      auto g = ph.groups.find(cv.rnode_to_pnode(s.cands[0]));
+      auto g = ph.groups.find(dsp::rnode_to_pnode(cv, s.cands[0]));
       if (g == ph.groups.end())
         continue;
       std::vector<rnode_t> c;
