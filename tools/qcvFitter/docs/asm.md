@@ -233,7 +233,7 @@ two global clears `ACLR.0/1`.
 | enable of line 0 / 1 / 2 | DATAIN.2 / DATAIN.3 / DATAIN.0; always on when `ENk_EN` is clear | inverted when `ENk_NINV` is set |
 | synchronous clear | DATAIN.3 or DATAIN.1 (`SCLR_SEL`); off when `SCLR_DIS` | `SCLR_INV` |
 | synchronous load | DATAIN.1 or DATAIN.2 (`SLOAD_SEL`); never when `SLOAD_EN` is clear | `SLOAD_INV` |
-| async clear line 0 / 1 | DATAIN.3 / DATAIN.2, or global ACLR.0 / ACLR.1 (`ACLRj_SEL`) | `ACLRj_INV`; polarity not calibrated (no reference design uses an async clear) |
+| async clear line 0 / 1 | DATAIN.3 / DATAIN.2, or global ACLR.0 / ACLR.1 (`ACLRj_SEL`) | `ACLRj_INV`: clear while (line ^ INV) is 0 (calibrated on the SLD hub of base.rbf, docs/jtag.md) |
 
 So one LAB has at most three (clock, enable) combinations, at most two
 clock nets plus two from DATAIN.0/1, one synchronous clear and one
@@ -368,8 +368,9 @@ file, and a design with `soc_system` and no shell is refused.
 
 ## 7. Limits and open points
 
-- Async clears: decoded and encoded, but their polarity is not calibrated
-  (no reference design uses one).
+- Async clears: polarity calibrated by B5 on the SLD hub in base.rbf (the
+  only reference logic with clears); which line kinds (global ACLR or
+  DATAIN, inverted or not) the hub uses is in docs/jtag.md.
 - Pads with I/O registers (27 in fdtd2d) are carried as raw options; the
   netlist omits the I/O register.
 - MLAB memory, M10K, DSP, PLL: cells (B1-B4: [m10k.md](m10k.md),

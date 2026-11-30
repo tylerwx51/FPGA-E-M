@@ -833,6 +833,8 @@ PackedNetlist prepack(const Netlist &nl, const PrepackOptions &opt, PrepackStats
         b.type = "FPLL", b.roles = {{"pll", C.name}};
       else if (ty.find("soc_system") != std::string::npos)
         b = hps::prepack_block(C.name); // H2: type HPS_FPGA2SDRAM, fixed site hps::fixed_site()
+      else if (ty == "cyclonev_jtag") // B5: hard JTAG block (src/blocks/jtag)
+        b.type = "CTRL", b.roles = {{"jtag", C.name}};
       else if (ty.find("sld_virtual_jtag") != std::string::npos)
         b.type = "JTAG", b.roles = {{"vjtag", C.name}};
       else if (m10k::is_m10k_type(ty)) // B1: QCV_M10K

@@ -391,10 +391,11 @@ DecodeResult decode_lab(const Lab &L, const LabPins &P, DecodeNets &nets, int32_
         }
         int cl = al.h[ctl_half(h, f)].clr & 1;
         int32_t asrc = L.aclr_glob[cl] ? P.aclr[cl] : P.din[cl == 0 ? 3 : 2];
-        // Clear active when (line ^ ACLRj_INV) is 1 (not calibrated: no
-        // calibration design uses an asynchronous clear); MISTRAL_FF's ACLR
-        // is active low.
-        F.aclr = asrc == NONE ? Sig{K1, false} : Sig{asrc, !L.aclr_inv[cl]};
+        // Clear active when (line ^ ACLRj_INV) is 0, so MISTRAL_FF's
+        // active-low ACLR is line ^ ACLRj_INV. Calibrated by B5 on the SLD
+        // hub in base.rbf (docs/jtag.md): with the opposite polarity the
+        // decoded hub stays in reset.
+        F.aclr = asrc == NONE ? Sig{K1, false} : Sig{asrc, L.aclr_inv[cl]};
       }
   }
   // Unrouted DATAIN lines feeding a used control: physical 0.
@@ -1111,7 +1112,7 @@ EncodeResult encode_lab(block_type_t bt, pos_t pos, const AlmLogic alm[ALMS_PER_
     else if (P.aclr[1] == aclr[j].net || P.din[2] == aclr[j].net)
       jj = 1;
     L.aclr_glob[jj] = P.aclr[jj] == aclr[j].net;
-    L.aclr_inv[jj] = !aclr[j].inv;
+    L.aclr_inv[jj] = aclr[j].inv;
     for (int a = 0; a < ALMS_PER_LAB; a++)
       for (int h = 0; h < 2; h++)
         for (int f = 0; f < 2; f++) {

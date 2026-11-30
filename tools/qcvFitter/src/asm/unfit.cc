@@ -10,6 +10,7 @@
 #include "blocks/dsp/dsp.h"
 #include "blocks/m10k/m10k.h"
 #include "blocks/mlab/mlab.h"
+#include "blocks/jtag/jtag.h"
 #include "netlist/netlist.h"
 #include "physnet.h"
 #include "util/text.h"
@@ -910,6 +911,9 @@ UnfitResult unfit(const CV &cv, const UnfitOptions &opt) {
       continue;
     if (o.bt == CV::M10K)
       st.notes.push_back(o.name + " left opaque: " + m10k_why);
+    std::string jtag_why; // B5: the hard JTAG block becomes a cyclonev_jtag cell (src/blocks/jtag)
+    if (o.bt == CV::CTRL && jtag::unfit_ctrl(o.name, o.pos, o.bits, oin[e.first], oout[e.first], NL, PK, PL, jtag_why))
+      continue;
     std::string type = std::string("QCV_OPAQUE_") + CV::block_type_names[o.bt];
     bool ports = oin.count(e.first) || oout.count(e.first);
     LNetlist::Cell dummy;

@@ -23,6 +23,10 @@ commands are stubs.
 `altera_pll` cell, solver and codec ([docs/pll.md](docs/pll.md)). H1/H2: the
 HPS/DDR shell image (`shell/soc_system.shell`) and the `soc_system` port map
 ([docs/hps.md](docs/hps.md)). The other stage commands are stubs.
+reproduce Quartus bitstreams bit for bit ([docs/asm.md](docs/asm.md)). B5:
+the JTAG debug IP (SLD hub, `sld_virtual_jtag`, `altsource_probe`, the hard
+JTAG block) in the synthesis flow and the fitter ([docs/jtag.md](docs/jtag.md)).
+The other stage commands are stubs.
 
 ## Build and test
 
@@ -61,6 +65,7 @@ Tests (`tests/`):
 | `mlab`, `mlab_yosys`, `b2_*` (`tests/b2.cmake`) | B2: MLAB memory codec and legality, the open flow's memory LABs encoded and decoded, Quartus's 224 memory LABs as cells against the fit report and the RTL, a simulated design ([docs/mlab.md](docs/mlab.md)) |
 | `pll`, `b4_*` (`tests/b4.cmake`) | B4: PLL solver against Quartus's reports, FPLL bits from parameters against both reference bitstreams, round trip with the PLL as a cell, stand-in simulation |
 | `sta`, `k5_*` (`tests/k5.cmake`) | K5: a hand-checked circuit, exceptions, the delay model; against Quartus on the unfit reference fits (within 10 %), incremental update against a full analysis, placement-only analysis (skipped without the reference data) |
+| `jtag`, `b5_*` (`tests/b5.cmake`) | B5: the hard JTAG cell; hub and nodes against the hubs decoded from `base.rbf` and `ddr_test.rbf` and against Quartus's node sources, TDO stream by TDO stream (`b5_commits` opt-in: `QCV_B5_COMMITS=1`) |
 | `k6_*` (`tests/k6.cmake`) | K6 round trips of the Quartus reference bitstreams, simulation of the decoded netlists against the RTL, a LUT edit through asm, the hand-written design simulated (skipped without `/tmp/fitlab` and `base.rbf`) |
 | `hps`, `h1_*` (`tests/h1.cmake`) | H1/H2: port map, shell format, both reference designs against the map, soc_system-only assembly; round trips with the shell as a file, the stitch both ways, the recorded shell, the no-HPS blank state, refusals, the simulation hook's elaboration |
 | `route`, `route_calib*` (K4) | router and independent checker: Quartus's routing of the calibration designs reduced to endpoints (`data/route/`), rerouted from scratch, with LUT input permutation, locked clocks, 90% locked, a region, boundary pins; the checker is shown to catch corrupted results |
@@ -114,6 +119,8 @@ src/prepack/          the packer
 src/place/            K3: placer model, annealer, timing estimate, independent checker
 src/util/             JSON pull parser, text and name helpers
 src/asm/              K6: LAB model and codec, unfit, asm, bit classes, periphery, design rules
+src/blocks/jtag/      B5: hard JTAG block (CTRL) <-> cyclonev_jtag cell
+ip/jtag/              B5: sld_virtual_jtag, altsource_probe, SLD hub (Verilog library for the flow)
 tests/                unit tests, synth.sh, designs/, data/
 ```
 
