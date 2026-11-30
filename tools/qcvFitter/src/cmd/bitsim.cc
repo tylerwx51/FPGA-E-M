@@ -4,7 +4,15 @@
 // every rising edge of the first clock.
 //
 //   qcvfitter bitsim <in.rbf> --rtl <dir|file.v>[,file.v..] --sdc f [--pins f.pin]
-//                    [--top T] [--cycles N] [--seed S] [-o workdir]
+//                    [--top T] [--cycles N] [--seed S] [--ref-netlist j] [-o workdir]
+//
+// F2a (docs/flow.md 8): the decoded netlist goes through bitsim/prep.py
+// (pads whose .pack keys change the pin: I/O output registers, open drain),
+// with the block models (M10K, DSP, MLAB, altera_pll, an idle hard JTAG
+// block). Inout ports are pulled up (as the board's I2C lines) and compared
+// like outputs. --ref-netlist compares against a Yosys netlist instead of
+// the RTL (the pre-fit netlist: for designs whose RTL needs the synthesis
+// flow's SLD hub).
 //
 // Stimulus: every port the .sdc names in create_clock toggles with its
 // period; every other input bit flips with probability 1/16 a quarter period
@@ -25,6 +33,7 @@
 #include <map>
 #include <memory>
 #include <sys/stat.h>
+#include <unistd.h>
 
 namespace qcv {
 
@@ -67,6 +76,7 @@ int cmd_bitsim(int argc, char **argv) {
   std::string rbf, rtl, sdc, pins, top, work = "bitsim.work";
   long cycles = 2000;
   int seed = 1;
+  std::string ref_netlist;
   for (int i = 0; i < argc; i++) {
     std::string a = argv[i];
     auto val = [&]() -> std::string {
@@ -88,6 +98,8 @@ int cmd_bitsim(int argc, char **argv) {
       seed = atoi(val().c_str());
     else if (a == "-o")
       work = val();
+    else if (a == "--ref-netlist")
+      ref_netlist = val();
     else if (a[0] != '-' && rbf.empty())
       rbf = a;
     else {
@@ -109,7 +121,7 @@ int cmd_bitsim(int argc, char **argv) {
     if (DIR *d = opendir(rtl.c_str())) {
       while (dirent *e = readdir(d)) {
         std::string n = e->d_name;
-        if (n.size() > 2 && n.substr(n.size() - 2) == ".v")
+        if ((n.size() > 2 && n.substr(n.size() - 2) == ".v") || (n.size() > 3 && n.substr(n.size() - 3) == ".sv"))
           srcs.push_back(rtl + "/" + n);
       }
       closedir(d);
@@ -175,27 +187,39 @@ int cmd_bitsim(int argc, char **argv) {
         return true;
     return false;
   };
-  std::vector<std::pair<std::string, int>> ins, outs;
+  std::vector<std::pair<std::string, int>> ins, outs, ios;
   for (const auto &p : dn.ports) {
     if (p.dir == PinDir::IN)
       ins.push_back({p.name, int(p.nets.size())});
     else if (p.dir == PinDir::OUT)
       outs.push_back({p.name, int(p.nets.size())});
     else
-      throw Error("bitsim: inout port " + p.name + " is not supported");
+      ios.push_back({p.name, int(p.nets.size())});
   }
-  for (auto &c : clocks) {
+  for (size_t k = 0; k < clocks.size();) {
     bool f = false;
     for (auto &i : ins)
-      f |= i.first == c.port;
-    if (!f)
-      throw Error("bitsim: clock " + c.port + " is not an input of the decoded netlist (pin names: --pins)");
+      f |= i.first == clocks[k].port;
+    bool in_design = false; // a clock on a port of no pad (altera_reserved_tck: the hard JTAG block's)
+    for (auto &p : dn.ports)
+      in_design |= p.name == clocks[k].port;
+    if (!f && in_design)
+      throw Error("bitsim: clock " + clocks[k].port + " is not an input of the decoded netlist (pin names: --pins)");
+    if (!f) {
+      printf("bitsim: clock %s is on no pin of the design (not stimulated)\n", clocks[k].port.c_str());
+      clocks.erase(clocks.begin() + long(k));
+    } else
+      k++;
   }
+  if (clocks.empty())
+    throw Error("bitsim: no .sdc clock is on a pin of the design");
   std::string tb = "`timescale 1ns/1ps\nmodule tb;\n";
   for (auto &i : ins)
     tb += "  reg [" + std::to_string(i.second - 1) + ":0] i_" + i.first + " = 0;\n";
   for (auto &o : outs)
     tb += "  wire [" + std::to_string(o.second - 1) + ":0] r_" + o.first + ", d_" + o.first + ";\n";
+  for (auto &o : ios) // the board's pull-ups (I2C): a released open-drain line reads 1
+    tb += "  tri1 [" + std::to_string(o.second - 1) + ":0] r_" + o.first + ", d_" + o.first + ";\n";
   for (auto &c : clocks) {
     char b[160];
     snprintf(b, sizeof b, "  always #%.3f i_%s = ~i_%s;\n", c.half_ns, c.port.c_str(), c.port.c_str());
@@ -206,11 +230,12 @@ int cmd_bitsim(int argc, char **argv) {
     cr += std::string(cr.empty() ? "" : ", ") + "." + vid(i.first) + "(i_" + i.first + ")";
     cd += std::string(cd.empty() ? "" : ", ") + "." + vid(i.first) + "(i_" + i.first + ")";
   }
+  outs.insert(outs.end(), ios.begin(), ios.end()); // compared like outputs
   for (auto &o : outs) {
     cr += std::string(cr.empty() ? "" : ", ") + "." + vid(o.first) + "(r_" + o.first + ")";
     cd += std::string(cd.empty() ? "" : ", ") + "." + vid(o.first) + "(d_" + o.first + ")";
   }
-  tb += "  " + vid(top) + " ref_i (" + cr + ");\n";
+  tb += "  " + (ref_netlist.empty() ? vid(top) : std::string("refnl")) + " ref_i (" + cr + ");\n";
   tb += "  dut dut_i (" + cd + ");\n";
   tb += "  integer cyc, k, bad = 0, toggles = 0, seed = " + std::to_string(seed) + ";\n";
   tb += "  reg same, prev_valid = 0;\n  reg [4095:0] cur, prev;\n";
@@ -218,7 +243,8 @@ int cmd_bitsim(int argc, char **argv) {
   tb += "    for (cyc = 0; cyc < " + std::to_string(cycles) + "; cyc = cyc + 1) begin\n";
   tb += "      @(posedge i_" + clocks[0].port + ");\n      #1;\n      same = 1; cur = 0;\n";
   for (auto &o : outs) {
-    tb += "      if (r_" + o.first + " !== d_" + o.first + ") same = 0;\n";
+    tb += "      if (r_" + o.first + " !== d_" + o.first + ") begin same = 0; if (bad < 5) $display(\"  " + o.first +
+          ": reference %b decoded %b\", r_" + o.first + ", d_" + o.first + "); end\n";
     tb += "      cur = (cur << " + std::to_string(o.second) + ") | d_" + o.first + ";\n";
   }
   tb += "      if (prev_valid && cur !== prev) toggles = toggles + 1;\n";
@@ -251,16 +277,51 @@ int cmd_bitsim(int argc, char **argv) {
   if (rc != 0)
     throw Error("bitsim: yosys-config not found (run in the dev shell)");
   std::string share = datdir + "/intel_alm/common";
-  std::string ys = "yosys -q -p " + shq("read_json " + dec + ".json; rename " + dn.top + " dut; write_verilog -noattr " +
-                                        work + "/dut.v");
-  std::string o = run_capture(ys, rc);
+  // qcvFitter's source tree (bitsim/prep.py, models): next to the binary's
+  // build directory, or QCV_SRC.
+  std::string qsrc;
+  if (const char *e = getenv("QCV_SRC"))
+    qsrc = e;
+  else {
+    char b[4096];
+    ssize_t n = readlink("/proc/self/exe", b, sizeof b - 1);
+    if (n > 0) {
+      std::string exe(b, size_t(n));
+      qsrc = exe.substr(0, exe.rfind('/')) + "/..";
+    }
+  }
+  if (stat((qsrc + "/bitsim/prep.py").c_str(), &st) != 0)
+    throw Error("bitsim: " + qsrc + "/bitsim/prep.py not found (set QCV_SRC to tools/qcvFitter)");
+  // The decoded netlist: pads by their .pack keys, opaque stubs, models.
+  std::string pw = work + "/prep";
+  std::string o = run_capture("python3 " + shq(qsrc + "/bitsim/prep.py") + " unfit " + shq(dec) + " " + shq(pw), rc);
   if (rc != 0)
-    throw Error("bitsim: yosys failed:\n" + o);
-  std::string iv = "iverilog -g2012 -o " + shq(work + "/sim") + " -s tb " + shq(work + "/tb.v") + " " +
-                   shq(work + "/dut.v");
-  for (auto &s : srcs)
+    throw Error("bitsim: prep.py failed:\n" + o);
+  std::vector<std::string> models;
+  std::string srcf = read_file(pw + "/sources.f"); // split() returns views into it
+  for (auto &l : split(srcf, '\n')) {
+    std::string f(l);
+    if (!f.empty() && f[0] != '+' && f.find("bs_hub_none") == std::string::npos)
+      models.push_back(f);
+  }
+  models.push_back(qsrc + "/src/blocks/pll/altera_pll_sim.v");
+  models.push_back(qsrc + "/bitsim/models/qcv_jtag_idle.v");
+  // The reference: the RTL, or a netlist written as Verilog.
+  std::vector<std::string> refsrc = srcs;
+  if (!ref_netlist.empty()) {
+    Netlist rn = read_yosys_json(ref_netlist);
+    std::string ys = "yosys -q -p " + shq("read_json " + ref_netlist + "; rename " + rn.top +
+                                          " refnl; write_verilog -noattr " + work + "/refnl.v");
+    o = run_capture(ys, rc);
+    if (rc != 0)
+      throw Error("bitsim: yosys failed on the reference netlist:\n" + o);
+    refsrc = {work + "/refnl.v"};
+  }
+  std::string iv = "iverilog -g2012 -o " + shq(work + "/sim") + " -s tb " + shq(work + "/tb.v");
+  for (auto &s : refsrc)
     iv += " " + shq(s);
-  iv += " " + shq(share + "/alm_sim.v") + " " + shq(share + "/dff_sim.v") + " " + shq(share + "/misc_sim.v");
+  for (auto &m : models)
+    iv += " " + shq(m);
   o = run_capture(iv, rc);
   if (rc != 0)
     throw Error("bitsim: iverilog failed:\n" + o);

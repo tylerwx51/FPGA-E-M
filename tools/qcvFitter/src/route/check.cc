@@ -61,6 +61,12 @@ std::string pin_key(const PortNode &p, bool permute) {
   if (permute && is_alm_data_input(p))
     return std::string(CV::block_type_names[p.bt]) + "." + std::to_string(p.x) + "." + std::to_string(p.y) + "." +
            std::to_string(p.bindex) + ":ALMDATA";
+  // An M10K's write enable, read enable and clock enable may each arrive on
+  // input .0 or .1 (docs/m10k.md 6: the router's choice, which asm reads back).
+  if (permute && p.bt == CV::M10K && (p.port.pt == CV::WREN || p.port.pt == CV::RDEN || p.port.pt == CV::ENABLE) &&
+      (p.port.index == 0 || p.port.index == 1))
+    return std::string("M10K.") + std::to_string(p.x) + "." + std::to_string(p.y) + ":" +
+           CV::port_type_names[p.port.pt] + ".01";
   return portnode_name(p);
 }
 
@@ -157,9 +163,9 @@ CheckReport check_route(const CV &cv, const RouteFile &in, const RouteFile &out,
     for (const PortNode &p : on.pins) {
       rep.pins++;
       rnode_t r = cv.pnode_to_rnode(p.pnode());
-      if (!r && on.locked && on.nodes.empty()) {
+      if (!r) {
         got.insert(pin_key(p, o.permute_alm));
-        continue; // a dedicated connection (formats.md 5: a net without nodes, e.g. CMUX..:CLKPIN.n)
+        continue; // a dedicated connection (formats.md 5: no routing node, e.g. CMUX..:CLKPIN.n, ..:PLLIN.n)
       }
       if (!r || !tree.count(r))
         err("net " + on.name + ": pin " + portnode_name(p) + " is not reached by the tree");

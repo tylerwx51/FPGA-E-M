@@ -11,11 +11,14 @@
 
 namespace qcv {
 
+struct Qsf;
+
 struct PrepackOptions {
   bool dense = true;       // pair unrelated LUTs and pack unrelated registers (same control set) into free slots
   bool chain_fill = true;  // lone registers may take free register slots of carry-chain ALMs
   bool route_through = true; // register-only ALMs feed one register per half through a route-through LUT
   bool dsp_regs = true;      // B3: DSP blocks absorb product/operand registers and operand inverters (docs/dsp.md)
+  const Qsf *qsf = nullptr;  // F2a: FAST_OUTPUT_REGISTER pads take their register (flow/padpack.h)
 };
 
 struct PrepackStats {
@@ -30,6 +33,7 @@ struct PrepackStats {
   size_t labs_mlab = 0, blocks = 0;
   double secs = 0;
   std::string dsp_text;    // B3: DSP pairing and absorption (dsp::PrepackStats::text)
+  std::string pad_text;    // F2a: I/O registers, open-drain pads, PLL output buffers (flow/padpack.h)
   std::string text() const;
 };
 

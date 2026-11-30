@@ -42,6 +42,7 @@ namespace qcv::flow {
 struct PhysStats {
   size_t alms = 0, labs = 0, pads = 0, clkbufs = 0, nets = 0, roots = 0, pins = 0, dedicated = 0;
   size_t din_lines = 0, clkin_lines = 0, aclr_lines = 0;
+  size_t pads_oreg = 0, pads_od = 0, m10k = 0, dsp = 0, plls = 0, ctrl = 0; // F2a
 };
 
 struct PhysResult {
@@ -60,12 +61,21 @@ struct PhysResult {
   PhysStats stats;
 };
 
+// A PLL's feedback is a route of no netlist net (docs/pll.md 5): it is
+// written as net "$pllfb:<pll block>", root the feedback mux's CLKFBOUT
+// line, sink the FPLL's FBCLK_IN pin. asm and drc accept these by name.
+std::string feedback_net_name(const std::string &pll_block);
+bool is_feedback_net(const std::string &route_net_name);
+
 PhysResult physical_endpoints(const Device &dev, const Netlist &nl, const PackedNetlist &pk, const PlaceFile &pl);
 
-// Clock buffers fed by a pad: moves the buffer to a global clock mux output
-// that the pad reaches through a dedicated clock input (CLKPIN), and sets the
-// .pack block's type to that mux's type. Returns a description of each move;
-// errors when a pad reaches no free global clock mux output.
+// The clock step of `build` (after placement, which skips these blocks):
+// each FPLL on a site its reference pad reaches with a feedback path; each
+// clock buffer on a global clock mux output: a pad's through a dedicated
+// clock input (CLKPIN), a PLL output's through the mux's PLLIN from a free
+// counter (recorded as x.pllin), a clock from logic through a routed CLKIN.
+// Sets the .pack block's type to the mux's type. Returns a description of
+// each move; errors when something has no free legal site.
 std::vector<std::string> place_clock_buffers(const Device &dev, const Netlist &nl, PackedNetlist &pk, PlaceFile &pl,
                                              std::vector<std::string> &errors);
 

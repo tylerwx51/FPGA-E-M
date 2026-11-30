@@ -9,6 +9,7 @@
 #include "blocks/m10k/m10k.h"
 #include "blocks/mlab/mlab.h"
 #include "blocks/jtag/jtag.h"
+#include "flow/physmap.h"
 #include "formats/common.h"
 #include "util/text.h"
 
@@ -469,7 +470,8 @@ AsmResult assemble(CV &cv, const Netlist &nl, const PackedNetlist &pk, const Pla
   std::set<rnode_t> used_nodes;
   for (const auto &n : rt.nets) {
     int32_t net = nl.find_net(n.name);
-    if (net < 0) {
+    bool fb = net < 0 && flow::is_feedback_net(n.name); // F2a: a PLL's feedback route (flow/physmap.h)
+    if (net < 0 && !fb) {
       C.err("route: net " + n.name + " is not in the netlist");
       continue;
     }
@@ -487,7 +489,7 @@ AsmResult assemble(CV &cv, const Netlist &nl, const PackedNetlist &pk, const Pla
     for (size_t i = 0; i < n.nodes.size(); i++) {
       if (n.parent[i] < 0) {
         pnode_t p = cv.rnode_to_pnode(rn[i]);
-        if (p)
+        if (p && !fb)
           C.root_net[p] = net;
         continue;
       }
@@ -498,6 +500,8 @@ AsmResult assemble(CV &cv, const Netlist &nl, const PackedNetlist &pk, const Pla
         R.stats.links++;
     }
     for (const auto &p : n.pins) {
+      if (fb)
+        break;
       pnode_t pn = p.pnode();
       auto it = C.pin_net.find(pn);
       if (it != C.pin_net.end() && it->second != net)
@@ -844,13 +848,14 @@ AsmResult assemble(CV &cv, const Netlist &nl, const PackedNetlist &pk, const Pla
     }
     if (Periph::cmux_outputs(s.bt) > 0) {
       const std::string *bc = B.get("buf");
+      const std::string *xnet = B.get("x.net"); // F2a: a cell-less buffer of a PLL output (flow/padpack.h)
       int32_t cell = bc ? C.cell_of(*bc) : -1;
-      if (cell < 0) {
+      int32_t in = cell >= 0 ? C.cnet(uint32_t(cell), "A") : xnet ? nl.find_net(*xnet) : -1;
+      if (cell < 0 && in < NET_FIRST_REAL) {
         C.err("clock buffer " + B.name + ": no cell");
         continue;
       }
       R.stats.clkbufs++;
-      int32_t in = C.cnet(uint32_t(cell), "A");
       // The input's route pin on this clock mux says which input it uses.
       int kind = -1, n = -1;
       for (int pi = 0; pi < 32 && kind < 0; pi++) {

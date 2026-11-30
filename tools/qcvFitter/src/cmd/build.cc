@@ -145,10 +145,11 @@ int cmd_build(int argc, char **argv) {
   }
   // 2. place
   {
-    // Clock buffers are left to step 3, which puts each on the clock mux its
-    // pad (or logic) can reach.
+    // Clock buffers and PLLs are left to step 3, which puts each PLL where its
+    // reference pin reaches it and each buffer on a clock mux its pad, PLL
+    // counter or logic can reach.
     std::vector<std::string> a = {json, P + ".pack", "-o", P + ".place", "--qsf", qsf, "--seed", std::to_string(seed),
-                                  "--threads", th, "--skip-type", "CMUXHG,CMUXVG"};
+                                  "--threads", th, "--skip-type", "CMUXHG,CMUXVG,FPLL"};
     if (!pins.empty())
       a.insert(a.end(), {"--pins", pins});
     if (!banks.empty())

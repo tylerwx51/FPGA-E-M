@@ -14,6 +14,7 @@
 //   6. the rest into register-only ALMs (route-through LUT + pin path)
 //   7. MLAB groups, blocks
 #include "prepack/prepack.h"
+#include "flow/padpack.h"
 #include "blocks/dsp/dsp.h"
 
 #include "alm/packreq.h"
@@ -735,11 +736,17 @@ PackedNetlist prepack(const Netlist &nl, const PrepackOptions &opt, PrepackStats
   Packer P(nl, opt, st);
   P.alm_of.assign(nl.cells.size(), -1);
   dsp::PrepackResult dspr = dsp::prepack_blocks(nl, opt.dsp_regs); // B3: blocks, and the FFs/NOTs they absorb
+  flow::PadPack padp = flow::prepack_pads(nl, opt.qsf);             // F2a: I/O registers, open drain, PLL buffers
+  if (!padp.errors.empty())
+    throw Error("prepack: " + padp.errors[0]);
+  std::vector<uint8_t> pad_taken(nl.cells.size(), 0);
+  for (uint32_t c : padp.taken) pad_taken[c] = 1;
   P.fold_inverters();
   for (uint32_t c : dspr.taken) if (nl.cells[c].kind == CellKind::NOT) P.ctx.absorbed[c] = 1, st.not_kept--; // B3: DATA_INV
   P.build_functions();
   P.index_ffs();
   for (uint32_t c : dspr.taken) if (nl.cells[c].kind == CellKind::FF) P.ff_done[c] = 1; // B3
+  for (uint32_t c : padp.taken) if (nl.cells[c].kind == CellKind::FF) P.ff_done[c] = 1; // F2a
   P.pack_chains();
   st.alm_arith = P.alms.size();
   P.pack_luts();
@@ -815,6 +822,7 @@ PackedNetlist prepack(const Netlist &nl, const PrepackOptions &opt, PrepackStats
   // Blocks.
   for (uint32_t c = 0; c < nl.cells.size(); c++) {
     const Cell &C = nl.cells[c];
+    if (pad_taken[c]) continue; // F2a: inside a pad block
     PackedBlock b;
     b.name = C.name;
     switch (C.kind) {
@@ -847,8 +855,12 @@ PackedNetlist prepack(const Netlist &nl, const PrepackOptions &opt, PrepackStats
     }
     default: continue;
     }
+    if (auto pr = padp.pad_roles.find(c); pr != padp.pad_roles.end()) // F2a
+      b.roles.insert(b.roles.end(), pr->second.begin(), pr->second.end());
     out.blocks.push_back(b);
   }
+  out.blocks.insert(out.blocks.end(), padp.blocks.begin(), padp.blocks.end()); // F2a: cell-less PLL output buffers
+  for (auto &n : padp.notes) st.pad_text += n + "\n";
   out.blocks.insert(out.blocks.end(), dspr.blocks.begin(), dspr.blocks.end()); // B3: pairing rule, docs/dsp.md
   st.dsp_text = dspr.st.text();
   st.blocks = out.blocks.size();
@@ -873,7 +885,8 @@ PackedNetlist prepack(const Netlist &nl, const PrepackOptions &opt, PrepackStats
   }
   for (const PackedBlock &b : out.blocks)
     for (const auto &r : b.roles)
-      mark(r.second);
+      if (r.first.compare(0, 2, "x.") != 0) // x.* values are keys, not cells
+        mark(r.second);
   for (uint32_t c = 0; c < nl.cells.size(); c++)
     if (!seen[c])
       throw Error("internal: cell " + nl.cells[c].name + " (" + nl.type_name(nl.cells[c]) + ") not packed");
@@ -917,6 +930,7 @@ std::string PrepackStats::text() const {
            size_t((logic_alms + 9) / 10) + labs_mlab, logic_alms, labs_mlab, blocks);
   s += b;
   s += dsp_text;
+  s += pad_text;
   return s;
 }
 

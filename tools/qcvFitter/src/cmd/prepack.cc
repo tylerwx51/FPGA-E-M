@@ -95,15 +95,12 @@ int cmd_prepack(int argc, char **argv) {
   ro.top = top;
   Netlist nl = read_yosys_json(in, ro);
   double t_read = t.secs();
+  Qsf q;
   if (!qsf.empty()) {
-    // The .qsf has no packing constraints prepack uses yet; I/O registers
-    // (FAST_*_REGISTER) are reported so they are not silently dropped.
-    std::string txt = read_file(qsf);
-    size_t n = 0;
-    for (size_t p = txt.find("FAST_"); p != std::string::npos; p = txt.find("FAST_", p + 1))
-      n++;
-    if (n)
-      printf("note: %zu FAST_*_REGISTER assignments in %s are not packed into I/O registers yet\n", n, qsf.c_str());
+    // F2a: FAST_OUTPUT_REGISTER pads take their register (flow/padpack.h);
+    // any that cannot are listed in the statistics.
+    q = read_qsf(qsf);
+    opt.qsf = &q;
   }
   PrepackStats st;
   PackedNetlist p = prepack(nl, opt, st);

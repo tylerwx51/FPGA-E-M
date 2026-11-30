@@ -79,7 +79,9 @@ Problem from_route_file(const CV &cv, const RouteFile &in, const FrontOptions &o
       } else
         s.cands = {cv.pnode_to_rnode(pin.pnode())};
       if (!s.cands[0]) {
-        m.warnings.push_back("net " + rn.name + ": pin " + portnode_name(pin) + " has no routing node; dropped");
+        // A dedicated connection (pad -> clock mux CLKPIN, PLL -> PLLIN,
+        // pad -> FPLL CLKIN): nothing to route; to_route_file keeps the pin.
+        m.dedicated_pins++;
         continue;
       }
       sink_nodes.insert(s.cands[0]);
@@ -155,6 +157,10 @@ RouteFile to_route_file(const CV &cv, const RouteFile &in, const Problem &p, con
         if (pn)
           rn.pins.push_back(PortNode::from(pn));
       }
+    if (!ns.locked && i < in.nets.size()) // dedicated connections carry over
+      for (const PortNode &pin : in.nets[i].pins)
+        if (!cv.pnode_to_rnode(pin.pnode()))
+          rn.pins.push_back(pin);
     out.nets.push_back(std::move(rn));
   }
   return out;

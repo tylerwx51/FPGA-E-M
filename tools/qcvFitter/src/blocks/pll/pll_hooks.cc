@@ -37,6 +37,8 @@ bool pad_site_of(const Netlist &nl, const PackedNetlist &pk, const std::map<std:
     const Cell &c = nl.cells[nl.pins[size_t(N.driver)].cell];
     if (c.kind == CellKind::IB || c.kind == CellKind::IO)
       padcell = c.name;
+    else if (c.kind == CellKind::CLKBUF) // F2a: the pad's clock buffer, which also feeds logic
+      return pad_site_of(nl, pk, site_of, nl.pin_net(nl.pins[size_t(N.driver)].cell, "A"), out);
   } else if (N.dkind == DriverKind::PORT) {
     for (uint32_t s = N.sink_begin; s < N.sink_end; s++) {
       const Pin &p = nl.pins[nl.sinks[s]];
