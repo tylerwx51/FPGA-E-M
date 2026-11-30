@@ -5,6 +5,9 @@
 # m1_e3_loop: calib_arith at the 46-input LAB limit fails to route in 40
 # iterations; experiments/m1/e3_loop.py (route --cong-out, local re-place
 # under caps, reroute) makes it route with the route check passing.
+# m1_e3_region: two E3 passes on calib1 at 93% fill of a region (46 inputs,
+# seed 3); every re-place must be legal (regression: the --refine start with
+# --global best restored two ALMs into one slot after a legaliser ejection).
 # m1_clocks: `qcvfitter clocks` (build's clock step as a command) on calib1.
 if(YOSYS)
   set(M1 ${QCV_TEST_DIR}/../experiments/m1)
@@ -22,6 +25,11 @@ $<TARGET_FILE:qcvfitter> place ${out}c/calib.json ${out}c/c.pack --qsf ${QCV_TES
 $<TARGET_FILE:qcvfitter> clocks ${out}c/calib.json ${out}c/c.pack ${out}c/c.place --pin ${out}c/c.pin; \
 grep -q 'clk : V11 : input' ${out}c/c.pin && echo 'pin file OK'")
   set_tests_properties(m1_clocks PROPERTIES PASS_REGULAR_EXPRESSION "pin file OK" FAIL_REGULAR_EXPRESSION "clocks:.*(error|no free)" TIMEOUT 300)
+
+  add_test(NAME m1_e3_region
+           COMMAND sh -c "set -e; ${QCV_TEST_DIR}/synth.sh ${QCV_TEST_DIR}/designs/calib1 ${out}r >/dev/null; \
+python3 ${M1}/test_e3.py region $<TARGET_FILE:qcvfitter> ${out}r/calib.json ${QCV_TEST_DIR}/designs/calib1/calib.sdc ${out}r")
+  set_tests_properties(m1_e3_region PROPERTIES FAIL_REGULAR_EXPRESSION "FAIL" PASS_REGULAR_EXPRESSION "region OK" TIMEOUT 900)
 
   set(out ${CMAKE_CURRENT_BINARY_DIR}/m1_arith)
   add_test(NAME m1_e3_loop

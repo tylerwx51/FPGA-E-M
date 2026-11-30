@@ -5,6 +5,10 @@
       router-feedback caps: a full LAB tile capped to 3 ALMs, another to 20
       inputs; a --refine re-place must obey both, pass the placer's checker,
       and --caps-out must report the caps.
+  test_e3.py region <qcvfitter> <netlist.json> <sdc> <workdir>
+      calib1 at 93% of region 10,10,23,27, 46 inputs, seed 3: two E3 passes,
+      every re-place must pass the placer's checker (a --refine start with
+      the best-of-two starts once restored two ALMs into one slot).
   test_e3.py loop <qcvfitter> <netlist.json> <sdc> <workdir>
       calib_arith at the 46-input LAB limit does not route in 40 router
       iterations; e3_loop.py must make it route (0 overused, route check OK)
@@ -103,8 +107,31 @@ def loop(q, netlist, sdc, work):
     print("loop OK: %d loops, overuse %s" % (len(h) - 1, [x["overused"] for x in h]))
 
 
+def region(q, netlist, sdc, work):
+    os.environ["QCVFITTER"] = str(q)
+    os.environ["M1_WORK"] = str(Path(work) / "m1work")
+    qsf = HERE.parent.parent / "tests/int/calib_board.qsf"
+    out = Path(work) / "e3r"
+    cmd = [sys.executable, HERE / "e3_loop.py", netlist, "--qsf", qsf, "--sdc", sdc, "-o", out, "--lab-inputs", 46,
+           "--seed", 3, "--loops", 2, "--region", "10,10,23,27", "--route-opt=--max-iters 40"]
+    p = subprocess.run(list(map(str, cmd)), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                       env=os.environ)
+    print(p.stdout)
+    log = (out / "log.txt").read_text()
+    checks = re.findall(r"^check\s+\d+ ALMs.*$", log, re.M)
+    print("\n".join(checks))
+    r = json.loads((out / "e3_result.json").read_text())
+    if len(checks) < 2 or any(not c.endswith("legal") for c in checks) or "illegal:" in log:
+        fail("a placement in the E3 region loop is not legal")
+    if r.get("status") == "e3 place failed":
+        fail("an E3 re-place failed")
+    print("region OK: %d placements legal" % len(checks))
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "caps":
         caps(*sys.argv[2:5])
+    elif sys.argv[1] == "region":
+        region(*sys.argv[2:6])
     else:
         loop(*sys.argv[2:6])

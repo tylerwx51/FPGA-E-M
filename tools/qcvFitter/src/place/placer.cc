@@ -2897,12 +2897,25 @@ Result Placer::run() {
         int16_t x, y, z;
         int32_t l;
       };
+      // Snapshot every unlocked atom: the legaliser may also have ejected
+      // a kept (--refine) ALM from its starting slot to re-home another.
       std::vector<P> snap;
       for (size_t a = 0; a < na; a++)
-        if (keep_site[a] < 0 && loc[a] >= 0)
+        if (loc[a] >= 0 && !m.at[a].locked)
           snap.push_back({int32_t(a), px[a], py[a], pz[a], loc[a]});
       for (const P &p : snap)
         vacate(p.a);
+      for (const P &p : snap) // kept atoms back to their input positions
+        if (keep_site[p.a] >= 0) {
+          const Atom &A = m.at[p.a];
+          if (A.kind == A_BLOCK) {
+            const Site &st = m.stypes[A.stype].sites[keep_site[p.a]];
+            occupy(p.a, st.x, st.y, st.z, keep_site[p.a]);
+          } else {
+            int l = keep_site[p.a] / 10;
+            occupy(p.a, m.labs[l].x, m.labs[l].y, keep_site[p.a] % 10, l);
+          }
+        }
       Timer tq;
       initial(false);
       double hb = placed_hpwl();
@@ -2913,7 +2926,7 @@ Result Placer::run() {
       res.start_hpwl_qp = hb;
       if (ha <= hb) {
         for (size_t a = 0; a < na; a++)
-          if (keep_site[a] < 0 && loc[a] >= 0)
+          if (loc[a] >= 0 && !m.at[a].locked)
             vacate(int(a));
         for (const P &p : snap)
           occupy(p.a, p.x, p.y, p.z, p.l);
