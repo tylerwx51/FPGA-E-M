@@ -233,7 +233,7 @@ two global clears `ACLR.0/1`.
 | enable of line 0 / 1 / 2 | DATAIN.2 / DATAIN.3 / DATAIN.0; always on when `ENk_EN` is clear | inverted when `ENk_NINV` is set |
 | synchronous clear | DATAIN.3 or DATAIN.1 (`SCLR_SEL`); off when `SCLR_DIS` | `SCLR_INV` |
 | synchronous load | DATAIN.1 or DATAIN.2 (`SLOAD_SEL`); never when `SLOAD_EN` is clear | `SLOAD_INV` |
-| async clear line 0 / 1 | DATAIN.3 / DATAIN.2, or global ACLR.0 / ACLR.1 (`ACLRj_SEL`) | `ACLRj_INV`; polarity not calibrated (no reference design uses an async clear) |
+| async clear line 0 / 1 | DATAIN.3 / DATAIN.2, or global ACLR.0 / ACLR.1 (`ACLRj_SEL`) | MISTRAL_FF's active-low ACLR = line ^ `ACLRj_INV` (settled on ddr_test, docs/flow.md 6) |
 
 So one LAB has at most three (clock, enable) combinations, at most two
 clock nets plus two from DATAIN.0/1, one synchronous clear and one
@@ -275,8 +275,10 @@ enables.
 - **Clock lines**: lines with an enable go where their DATAIN puts them;
   the others take the free lines in order of first use; unused lines select
   the other clock source than the first used line.
-- **Async clear**: a LAB with registers and no clear selects the global
-  ACLR.0 (`ACLR0_SEL` = aclr0), unused, for all of them.
+- **Async clear**: line 0 not used by a clear selects the global ACLR.0
+  (`ACLR0_SEL` = aclr0), unused, when the LAB has registers (ddr_test); a
+  half without registers of its own xCLR_SEL pairing takes the other half's
+  line (INT, docs/flow.md 6).
 
 **Hints** record Quartus's choice where it differs: `.pack` keys
 `x.h.<MUX>[.<alm>]=<value>` on the LAB's first ALM object, and
@@ -367,8 +369,8 @@ the shell of a decoded design.
 
 ## 7. Limits and open points
 
-- Async clears: decoded and encoded, but their polarity is not calibrated
-  (no reference design uses one).
+- Async clears: polarity settled on ddr_test (docs/flow.md 6); the
+  pairing of xCLR_SEL with registers is still not calibrated.
 - Pads with I/O registers (27 in fdtd2d) are carried as raw options; the
   netlist omits the I/O register.
 - MLAB memory, M10K, DSP, PLL, HPS: opaque (B1-B4, H2).

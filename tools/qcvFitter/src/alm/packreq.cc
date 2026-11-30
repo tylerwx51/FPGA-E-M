@@ -179,8 +179,11 @@ AlmReq make_req(const NetCtx &ctx, const ProtoAlm &a) {
     for (int f = 0; f < 2; f++)
       if (a.ff[h * 2 + f] >= 0 && !a.ffpin[h * 2 + f])
         ign[ni++] = a.ff[h * 2 + f];
-    if (H.out >= 0 && ctx.has_phys_sinks(H.out, ign, ni))
-      R.out = OUT_GLOBAL; // drives: below, with the registers
+    if (H.out >= 0 && ctx.has_phys_sinks(H.out, ign, ni)) {
+      R.out = OUT_GLOBAL;
+      if (!local_drives_only())
+        q.drives.push_back(H.out);
+    }
   }
   for (int i = 0; i < 4; i++) {
     int32_t c = a.ff[i];
@@ -208,7 +211,11 @@ AlmReq make_req(const NetCtx &ctx, const ProtoAlm &a) {
       r.sdata = data("SDATA");
     int32_t qn = nl.pin_net(c, "Q");
     r.q = ctx.has_phys_sinks(qn) ? OUT_GLOBAL : OUT_NONE;
+    if (r.q && !local_drives_only())
+      q.drives.push_back(qn);
   }
+  if (!local_drives_only())
+    return q;
   // Nets the LAB gets for free (`drives`, the LAB input count): only an
   // output with a LAB-local copy reaches the LAB's own inputs without a TD
   // wire. That is FFx1 (with FFx1L): register 1, or the LUT/adder output

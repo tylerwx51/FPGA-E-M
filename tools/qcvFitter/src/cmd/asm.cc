@@ -98,6 +98,8 @@ int cmd_asm(int argc, char **argv) {
          "%zu hints applied\n",
          r.stats.labs, r.stats.alms, r.stats.nets, r.stats.links, r.stats.pads, r.stats.clkbufs, r.stats.opaque,
          r.stats.hints);
+  if (r.stats.xreg_checked && r.errors.empty())
+    printf("asm: %zu ALMs: prepack's register choices (x.reg) agree with the cells\n", r.stats.xreg_checked);
   if (!r.errors.empty()) {
     fprintf(stderr, "asm: %zu errors, no bitstream written\n", r.errors.size());
     return 3;

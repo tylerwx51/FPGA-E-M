@@ -116,6 +116,7 @@ int cmd_build(int argc, char **argv) {
   }
   mkdir(out.c_str(), 0755);
   alm::set_default_ext_inputs(lab_inputs); // prepack and place run in this process
+  alm::set_local_drives_only(true);         // only FFx1/FFx1L reach the LAB's own inputs without a TD
   std::string P = out + "/" + name;
   std::string th = std::to_string(threads);
   std::vector<Stage> log;

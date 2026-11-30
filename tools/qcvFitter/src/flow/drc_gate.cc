@@ -193,7 +193,7 @@ std::vector<DrcRule> run_drc(Device &dev, const DrcInput &in) {
     ref_bytes = save_rbf(ref.cv());
     // option RAM of a clean file
     cv.clear();
-    if (in.rbf.size() != ref_bytes.size()) {
+    if (in.rbf.size() != ref_bytes.size() && !in.compressed_ok) {
       d1.ran = true;
       d1.errors.push_back("size " + std::to_string(in.rbf.size()) + " bytes, this die's uncompressed bitstream is " +
                           std::to_string(ref_bytes.size()));
@@ -233,10 +233,28 @@ std::vector<DrcRule> run_drc(Device &dev, const DrcInput &in) {
       }
     }
     d2.ran = true;
+    Device norm;
+    const CV *ocv = &cv;
+    if (!comp.s && in.compressed_ok) {
+      // A compressed reference file: compare it as asm writes it, uncompressed
+      // (Mistral regenerates the option RAM when it saves).
+      Device tmp;
+      tmp.cv().rbf_load(in.rbf.data(), uint32_t(in.rbf.size()));
+      std::vector<uint8_t> u = save_rbf(tmp.cv());
+      norm.cv().rbf_load(u.data(), uint32_t(u.size()));
+      ocv = &norm.cv();
+      d2.notes.push_back("compressed file: option RAM compared after re-saving it uncompressed");
+    }
     for (int s = 0; s < 32; s++) {
       d2.checked++;
-      uint64_t a = oram_strip(cv, s), b = oram_strip(ref.cv(), s);
-      if (a != b && !(in.compressed_ok && !comp.s && s == 5))
+      uint64_t a = oram_strip(*ocv, s), b = oram_strip(ref.cv(), s);
+      if (a == b)
+        continue;
+      if (in.compressed_ok && !comp.s && (s == 4 || s == 5 || s == 7))
+        d2.notes.push_back("option RAM strip " + std::to_string(s) +
+                           " differs: COMPRESSION_DIS / the compressed-stream field (G3) or the per-design field (strip 7)"
+                           " of a Quartus file, not compared for references");
+      else
         d2.errors.push_back("option RAM strip " + std::to_string(s) + " differs from this device's");
     }
   }
@@ -339,6 +357,8 @@ std::vector<DrcRule> run_drc(Device &dev, const DrcInput &in) {
         ports.insert(a.to);
       for (auto &e : port_dir)
         ports.insert(e.first);
+      for (auto &e : in.extra_locations)
+        ports.insert(e.first);
       for (const auto &port : ports) {
         std::string loc = in.qsf->location(port);
         auto ex = in.extra_locations.find(port);
@@ -387,8 +407,14 @@ std::vector<DrcRule> run_drc(Device &dev, const DrcInput &in) {
         d8.errors.push_back("port " + e.second.port + ": inout ports are not supported by the flow");
         continue;
       }
-      if (e.second.dir >= 0)
-        apply_pad_defaults(ref, PHr, pos, z, e.second.dir == 1, e.second.dir == 0);
+      int dir = e.second.dir;
+      if (dir < 0) {
+        // No netlist: an output is a pad with an output's drive strength.
+        CV::bmux_setting_t ds;
+        dir = cv.bmux_get(CV::GPIO, pos, CV::DRIVE_STRENGTH, z, ds) && !ds.def ? 1 : 0;
+      }
+      e.second.dir = dir;
+      apply_pad_defaults(ref, PHr, pos, z, dir == 1, dir == 0);
     }
     PadPorts PP = pad_ports(dev, PH);
     PadIndex A = pad_index(cv, PH, PP), B = pad_index(ref, PHr, PP);

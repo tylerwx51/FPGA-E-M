@@ -12,6 +12,11 @@ int g_ext_inputs = 46;
 }
 int default_ext_inputs() { return g_ext_inputs; }
 void set_default_ext_inputs(int n) { g_ext_inputs = n; }
+namespace {
+bool g_local_drives = false;
+}
+bool local_drives_only() { return g_local_drives; }
+void set_local_drives_only(bool on) { g_local_drives = on; }
 
 uint32_t lut_support(uint64_t mask, int n) {
   uint32_t s = 0;

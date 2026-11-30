@@ -131,6 +131,12 @@ inline bool alm_ok(const AlmReq &req) {
 // pins the router cannot use all 46 TDs of a LAB (docs/flow.md).
 int default_ext_inputs();
 void set_default_ext_inputs(int n);
+// make_req: count as driven inside the LAB only nets with a LAB-local copy
+// (FFx1/FFx1L), not every output. Off by default; `qcvfitter build` turns it
+// on (docs/flow.md 3.2). Off, a kept subset of a legal LAB stays legal, which
+// the placer's partial placements assume.
+bool local_drives_only();
+void set_local_drives_only(bool on);
 
 struct LabLimits {
   int alms = 10;

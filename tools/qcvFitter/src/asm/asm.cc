@@ -407,6 +407,20 @@ bool alm_logic(Ctx &C, const PackedAlm &PA, AlmLogic &AL, int alm_index, const L
     if (!ok)
       C.err("ALM " + PA.name + ": route-through half " + std::to_string(h) + " does not feed its register's D");
   }
+  // Prepack's register choices (x.reg: L = D from the half's LUT/adder, P =
+  // from the E/F pin path) must be what the encoder derives from the cells
+  // (D is the half's output or not), or the packer and the bits disagree.
+  if (xr && xr->size() == 4) {
+    C.R.stats.xreg_checked++;
+    for (int i = 0; i < 4; i++) {
+      const HalfLogic &H = AL.h[i / 2];
+      const FF &F = H.ff[i % 2];
+      char want = (*xr)[size_t(i)];
+      char got = !F.used ? '-' : (H.kind != HK_NONE && F.d == H.out) ? 'L' : 'P';
+      if (want != got)
+        C.err("ALM " + PA.name + ": x.reg slot " + std::to_string(i) + " is " + want + " but the cells give " + got);
+    }
+  }
   return true;
 }
 
