@@ -245,9 +245,10 @@ void Sta::build_clocks() {
           notes.push_back("derive_pll_clocks: no counter settings or reference clock for " + c.name);
           continue;
         }
-        // Like Quartus: the VCO period rounded to 1 ps, outputs as multiples.
+        // Like Quartus: the VCO period truncated to 1 ps, outputs as multiples
+        // (445.5 MHz -> 2.244 ns -> 13.464 ns for a divide by 6).
         double ref_ps = double(clocks_[size_t(ref_default)].period);
-        int64_t vco_ps = int64_t(std::llround(ref_ps / pc->vco_mult * pc->vco_div));
+        int64_t vco_ps = int64_t(std::floor(ref_ps / pc->vco_mult * pc->vco_div));
         for (auto [k, div] : pc->counters) {
           int32_t on = nl_.pin_net(uint32_t(ci), "PLLCOUT", k);
           if (on < NET_FIRST_REAL)

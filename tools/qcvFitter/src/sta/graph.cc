@@ -31,7 +31,6 @@ int phys_class(port_type_t pt) {
 }
 bool is_lab_wide(port_type_t pt) { return pt == CV::DATAIN || pt == CV::CLKIN || pt == CV::ACLR; }
 
-uint64_t tile_key(int32_t net, int x, int y) { return uint64_t(uint32_t(net)) << 16 | uint64_t(x) << 8 | uint64_t(y); }
 } // namespace
 
 Sta::Sta(const Netlist &nl, const PackedNetlist &pack, const PlaceFile &place, const RouteFile *route,
@@ -536,6 +535,7 @@ void Sta::topo_sort() {
     if (!indeg[i])
       stack.push_back(i);
   std::vector<uint8_t> broken(edges_.size(), 0);
+  size_t nbroken = 0;
   size_t head = 0;
   for (;;) {
     while (!stack.empty()) {
@@ -568,22 +568,23 @@ void Sta::topo_sort() {
       uint32_t e = in_idx_[k];
       if (!done[edges_[e].from] && !broken[e]) {
         broken[e] = 1;
-        counts.loops_broken++;
+        nbroken++;
         indeg[v]--;
       }
     }
     if (indeg[v] == 0)
       stack.push_back(v);
   }
-  if (counts.loops_broken) {
+  if (nbroken) {
+    counts.loops_broken += nbroken;
     // Drop broken edges from the graph so propagation stays acyclic.
     std::vector<TEdge> kept;
     for (uint32_t e = 0; e < edges_.size(); e++)
       if (!broken[e])
         kept.push_back(edges_[e]);
     edges_.swap(kept);
-    notes.push_back(std::to_string(counts.loops_broken) + " edges cut to break combinational loops");
-    topo_sort(); // acyclic now
+    notes.push_back(std::to_string(nbroken) + " edges cut to break combinational loops");
+    topo_sort(); // acyclic now: no further recursion
     return;
   }
   counts.edges = edges_.size();
