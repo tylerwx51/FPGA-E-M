@@ -1,0 +1,78 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+*{box-sizing:border-box}
+body{font-family:var(--font-sans);color:var(--foreground);font-size:14px;line-height:1.5;margin:0}
+h2{font-size:15px;margin:24px 0 8px}
+p{margin:6px 0}
+.lede{color:var(--muted-foreground,var(--foreground))}
+.pipe{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.st{flex:1 1 150px;border:1px solid var(--border);border-left:3px solid var(--border);border-radius:var(--radius);padding:8px 10px;background:var(--card)}
+.st b{display:block;font-size:13px}
+.st span{font-size:12px;color:var(--muted-foreground,var(--foreground))}
+.have{border-left-color:var(--success)}.adapt{border-left-color:var(--warning)}.new{border-left-color:var(--info)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--muted-foreground,var(--foreground))}
+.dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px}
+table{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--border);vertical-align:top}
+th{color:var(--muted-foreground,var(--foreground));font-weight:600;font-size:12px}
+code{font-family:var(--font-mono);font-size:12px;background:var(--code-background);padding:1px 4px;border-radius:4px}
+.box{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin:10px 0}
+ul{margin:6px 0;padding-left:20px}
+li{margin:4px 0}
+.wrap{overflow-x:auto}
+</style>
+
+<p class="lede">Keep nextpnr as the place-and-route kernel. qcvFitter becomes a wrapper around
+nextpnr-mistral plus patches to its Cyclone V backend and to the two kernel stages that failed here.</p>
+
+<h2>Pipeline</h2>
+<div class="pipe">
+<div class="st adapt"><b>1 · Netlist</b><span>Yosys JSON with MISTRAL_* cells; HPS, PLL and DSP cells added</span></div>
+<div class="st adapt"><b>2 · Pack</b><span>nextpnr's Mistral packer, extended for the hard blocks</span></div>
+<div class="st adapt"><b>3 · Place</b><span>HeAP or the electrostatic placer, with a LAB-aware legaliser</span></div>
+<div class="st adapt"><b>4 · Route</b><span>router2 with Cyclone V cost tuning</span></div>
+<div class="st have"><b>5 · Timing</b><span>nextpnr's analyser and Mistral delays</span></div>
+<div class="st have"><b>6 · Bitstream</b><span>Mistral writes the .rbf; qfit's JAM step loads it</span></div>
+</div>
+<div class="legend">
+<span><span class="dot" style="background:var(--success)"></span>exists</span>
+<span><span class="dot" style="background:var(--warning)"></span>exists, needs work</span>
+<span><span class="dot" style="background:var(--info)"></span>new</span>
+</div>
+
+<h2>How it works</h2>
+<ul>
+<li>nextpnr places every LUT half and flip-flop as its own cell. After each move it asks the backend
+whether the whole LAB is still legal: clock lines, enables, clears, input count.</li>
+<li>That model is generic across FPGA families. On a Cyclone V at 90% fill it means about 125,000
+movable cells and a legality check that rejects most moves.</li>
+</ul>
+
+<h2>What has to be fixed</h2>
+<div class="wrap"><table>
+<tr><th>Problem seen in the 26 Nov trial</th><th>Likely fix</th></tr>
+<tr><td>Legalisation took 6:35 of a 7:43 placement</td><td>Legalise whole LABs at once instead of one cell at a time</td></tr>
+<tr><td>Router sat at 18 overused wires for 6,700 iterations</td><td>Find the contested wire class; add pin swapping or backend-specific costs</td></tr>
+<tr><td>Estimated 44.4 MHz against 74.25 MHz</td><td>Timing-driven weighting in placement; a calibrated delay model</td></tr>
+<tr><td>16-lane design had no legal placement</td><td>Denser ALM packing than the current packer produces</td></tr>
+<tr><td>Trial left out the HPS, PLL and all DSP blocks</td><td>Add each to the packer and bitstream writer</td></tr>
+</table></div>
+<p>An outside fork (DeanoC/nextpnr) has recent, unmerged work on PLL solving, DSP modes and some HPS
+sites. I have not built or evaluated it.</p>
+
+<h2>Strengths and weaknesses</h2>
+<div class="box">
+<ul>
+<li><b>For:</b> least new code. Timing analysis, a GUI, the Mistral integration and an upstream community come with it.</li>
+<li><b>For:</b> it is already built in the <code>fpga-cpu-oss</code> worktree, so experiments start today.</li>
+<li><b>Against:</b> both failures are in the generic kernel, not the Cyclone V backend. Fixing them means
+working against the per-cell model the kernel is built on.</li>
+<li><b>Against:</b> it needs a Yosys netlist, so Yosys's area becomes part of the fit problem.</li>
+<li><b>Against:</b> upstream labels the backend experimental with a changing API.</li>
+</ul>
+</div>
+
+<h2>Verdict</h2>
+<p>Weak as the foundation, valuable as a reference. Its bitstream writer and delay tables are a second
+opinion for whatever qcvFitter encodes, and its packer documents many Cyclone V rules.</p>

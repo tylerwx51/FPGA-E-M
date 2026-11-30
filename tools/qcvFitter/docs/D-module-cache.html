@@ -1,0 +1,102 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+*{box-sizing:border-box}
+body{font-family:var(--font-sans);color:var(--foreground);font-size:14px;line-height:1.5;margin:0}
+h2{font-size:15px;margin:24px 0 8px}
+p{margin:6px 0}
+.lede{color:var(--muted-foreground,var(--foreground))}
+.pipe{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.st{flex:1 1 150px;border:1px solid var(--border);border-left:3px solid var(--border);border-radius:var(--radius);padding:8px 10px;background:var(--card)}
+.st b{display:block;font-size:13px}
+.st span{font-size:12px;color:var(--muted-foreground,var(--foreground))}
+.have{border-left-color:var(--success)}.adapt{border-left-color:var(--warning)}.new{border-left-color:var(--info)}.kern{border-left-color:var(--chart-5,var(--primary))}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--muted-foreground,var(--foreground))}
+.dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px}
+table{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--border);vertical-align:top}
+th{color:var(--muted-foreground,var(--foreground));font-weight:600;font-size:12px}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.box{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin:10px 0}
+ul{margin:6px 0;padding-left:20px}
+li{margin:4px 0}
+.wrap{overflow-x:auto}
+.small{font-size:12px;color:var(--muted-foreground,var(--foreground))}
+.fp{display:grid;grid-template-columns:repeat(8,1fr);gap:3px;margin:10px 0}
+.fp div{height:26px;border-radius:4px;border:1px solid var(--border);font-size:11px;display:flex;align-items:center;justify-content:center;color:var(--muted-foreground,var(--foreground))}
+.fp .e{background:var(--card)}
+.fp .m{border-color:var(--info);color:var(--foreground);font-weight:600}
+.fp .g{grid-column:span 8;border-style:dashed}
+</style>
+
+<p class="lede">Fit each kind of module once, keep the placed and routed result keyed by a hash of its
+netlist, and stamp it wherever that module is instantiated. Only the logic between modules is fitted
+on every build. RapidWright's pre-implemented modules do this for Xilinx parts.</p>
+
+<h2>Why it suits fdtd2d</h2>
+<div class="fp">
+<div class="e m">fit once</div><div class="e">copy</div><div class="e">copy</div><div class="e">copy</div><div class="e">copy</div><div class="e">copy</div><div class="e">copy</div><div class="e">copy</div>
+<div class="e">copy</div><div class="e">copy</div><div class="e">copy</div><div class="e">copy</div><div class="e">copy</div><div class="e">copy</div><div class="e">copy</div><div class="e">copy</div>
+<div class="e">copy</div><div class="e">copy</div><div class="e">copy</div><div class="e">copy</div><div class="e">copy</div><div class="e">copy</div><div class="e">copy</div><div class="e">copy</div>
+<div class="e">copy</div><div class="e">copy</div><div class="e">copy</div><div class="e">copy</div><div class="e">copy</div><div class="e">copy</div><div class="e">copy</div><div class="e">copy</div>
+<div class="g">core control, DDR bridge, video, host link, HPS: 4,925 ALMs, fitted every build</div>
+</div>
+<p>The 32 step engines are the same module and hold 26,974 of the 31,899 ALMs (85%). Each is about
+840 ALMs, 3 DSP blocks and 8–9 M10K. Fitting one and copying it removes most of the work.
+<span class="small">The grid is a schematic, not the device floorplan.</span></p>
+
+<h2>Pipeline</h2>
+<div class="pipe">
+<div class="st new"><b>1 · Partition</b><span>split the netlist at module boundaries; hash each module</span></div>
+<div class="st new"><b>2 · Floorplan</b><span>give every instance a region; find regions with the same column pattern</span></div>
+<div class="st kern"><b>3 · Fit one module</b><span>design B or C's kernel, confined to a region; skipped on a cache hit</span></div>
+<div class="st new"><b>4 · Stamp</b><span>translate placement and routing to each instance; check every routing node exists there</span></div>
+<div class="st adapt"><b>5 · Fit the glue</b><span>place the remaining logic; route the nets between modules</span></div>
+<div class="st new"><b>6 · Timing</b><span>whole design, including paths that cross module edges</span></div>
+<div class="st adapt"><b>7 · Encode, load</b><span>as design B</span></div>
+</div>
+<div class="legend">
+<span><span class="dot" style="background:var(--success)"></span>exists in qfit</span>
+<span><span class="dot" style="background:var(--warning)"></span>exists, needs work</span>
+<span><span class="dot" style="background:var(--info)"></span>new</span>
+<span><span class="dot" style="background:var(--chart-5,var(--primary))"></span>kernel from B or C</span>
+</div>
+
+<h2>What a build costs</h2>
+<div class="wrap"><table>
+<tr><th>Change</th><th>Work done</th><th class="num">My estimate</th></tr>
+<tr><td>First build</td><td>fit one engine, stamp 32, fit the glue</td><td class="num">30–90 s</td></tr>
+<tr><td>Edit inside the engine</td><td>refit one engine, stamp 32, reroute the boundaries</td><td class="num">10–30 s</td></tr>
+<tr><td>Edit in the core or video</td><td>glue only; all engines from cache</td><td class="num">5–15 s</td></tr>
+</table></div>
+<p class="small">Estimates, not measurements. They assume design B's kernel and that stamping works.</p>
+
+<h2>What has to be true</h2>
+<div class="box">
+<ul>
+<li><b>Tiles must translate.</b> A copy is only valid where the LAB, M10K and DSP columns and the routing
+pattern repeat. Each engine needs 3 DSP blocks, and all 112 are in use, so every tile has to sit on a DSP
+column. Shifting along a column is the likely safe direction. Mistral's device tables can answer this
+before any fitter code is written.</li>
+<li><b>Regions must pack tightly.</b> At about 100 LABs per engine, 32 tiles take roughly 3,200 of the
+4,191 LABs and leave about 990 for the glue's 4,925 ALMs. That works only if each tile fills to
+about 85%.</li>
+<li><b>Edges must meet timing.</b> The engines are chained, so each tile's outputs feed its neighbour.
+Registered ports at fixed positions on the tile edge make that path the same for every copy.</li>
+</ul>
+</div>
+
+<h2>Strengths and weaknesses</h2>
+<ul>
+<li><b>For:</b> the largest speedup of the four, and it grows with the engine count.</li>
+<li><b>For:</b> timing is identical in every copy and stable from build to build.</li>
+<li><b>For:</b> incremental builds come from the cache, with no diff against a previous fit.</li>
+<li><b>Against:</b> it is not a fitter by itself. It needs B or C's kernel for the module and the glue.</li>
+<li><b>Against:</b> a design without repeated modules gains only the cache.</li>
+<li><b>Against:</b> rectangular regions waste area that a flat fit would use.</li>
+</ul>
+
+<h2>Verdict</h2>
+<p>The design that turns a fitter into a fast one for this project. It should be planned for from the
+start and built second: the kernel has to accept a region constraint and fixed boundary pins, and its
+results have to be stored in a form that can be moved.</p>

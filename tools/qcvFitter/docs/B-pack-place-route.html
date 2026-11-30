@@ -1,0 +1,91 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+*{box-sizing:border-box}
+body{font-family:var(--font-sans);color:var(--foreground);font-size:14px;line-height:1.5;margin:0}
+h2{font-size:15px;margin:24px 0 8px}
+p{margin:6px 0}
+.lede{color:var(--muted-foreground,var(--foreground))}
+.pipe{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.st{flex:1 1 150px;border:1px solid var(--border);border-left:3px solid var(--border);border-radius:var(--radius);padding:8px 10px;background:var(--card)}
+.st b{display:block;font-size:13px}
+.st span{font-size:12px;color:var(--muted-foreground,var(--foreground))}
+.have{border-left-color:var(--success)}.adapt{border-left-color:var(--warning)}.new{border-left-color:var(--info)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--muted-foreground,var(--foreground))}
+.dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px}
+table{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--border);vertical-align:top}
+th{color:var(--muted-foreground,var(--foreground));font-weight:600;font-size:12px}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+code{font-family:var(--font-mono);font-size:12px;background:var(--code-background);padding:1px 4px;border-radius:4px}
+.box{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin:10px 0}
+ul{margin:6px 0;padding-left:20px}
+li{margin:4px 0}
+.wrap{overflow-x:auto}
+.small{font-size:12px;color:var(--muted-foreground,var(--foreground))}
+</style>
+
+<p class="lede">The structure of VPR and of the Quartus II placer, written for the Cyclone V only.
+Logic is packed into LABs first. Placement then moves a few thousand blocks, and a negotiated-congestion
+router finishes the job on Mistral's routing graph.</p>
+
+<h2>Pipeline</h2>
+<div class="pipe">
+<div class="st new"><b>1 · Netlist</b><span>reader for Cyclone V cells: LUTs, registers, carry, RAM, DSP, hard blocks</span></div>
+<div class="st new"><b>2 · Pack</b><span>pair LUTs into ALMs, keep carry chains whole, fill LABs within their limits</span></div>
+<div class="st new"><b>3 · Place</b><span>analytic start, then annealing on LAB, M10K, DSP and I/O blocks</span></div>
+<div class="st adapt"><b>4 · Route</b><span>qfit's A* grown into a parallel negotiated-congestion router; clocks on the global networks</span></div>
+<div class="st new"><b>5 · Timing</b><span>static timing on the routed design; feeds placement and routing costs</span></div>
+<div class="st adapt"><b>6 · Encode</b><span>LAB encoding exists; M10K, DSP, I/O and clock muxes to add</span></div>
+<div class="st have"><b>7 · Load</b><span>.rbf to JAM, as qfit does now</span></div>
+</div>
+<div class="legend">
+<span><span class="dot" style="background:var(--success)"></span>exists in qfit</span>
+<span><span class="dot" style="background:var(--warning)"></span>exists, needs work</span>
+<span><span class="dot" style="background:var(--info)"></span>new</span>
+</div>
+
+<h2>Why this shape</h2>
+<ul>
+<li><b>The placement problem shrinks about 25×.</b> The placer moves roughly 4,600 blocks (4,102 LABs,
+344 M10K, 112 DSP, I/O) instead of about 125,000 cells.</li>
+<li><b>LAB legality is settled once.</b> The packer enforces the LAB rules: 10 ALMs, shared clock,
+enable and clear lines, the input limit. The placer never checks them again. This is the check that
+cost nextpnr 6:35.</li>
+<li><b>It is proven on this family.</b> Ludwin and Betz describe the Quartus II placer as a VPR
+descendant that places clusters.</li>
+</ul>
+
+<h2>Known weakness and its mitigations</h2>
+<p>The packer chooses LAB contents before anything has a location. Unrelated logic can end up in one
+LAB, which costs wire and delay.</p>
+<ul>
+<li>Seed each LAB from connectivity and timing criticality, as VPR's packer does.</li>
+<li>After block placement, move single ALMs between neighbouring LABs.</li>
+<li>Repack the LABs on failing paths once locations are known.</li>
+</ul>
+
+<h2>Expected behaviour on fdtd2d</h2>
+<div class="wrap"><table>
+<tr><th>Stage</th><th class="num">My estimate</th><th>Basis</th></tr>
+<tr><td>Read and pack</td><td class="num">5–15 s</td><td>one greedy pass over about 125,000 cells</td></tr>
+<tr><td>Place</td><td class="num">10–30 s</td><td>annealing 4,600 blocks, multithreaded</td></tr>
+<tr><td>Route</td><td class="num">30–120 s</td><td>the smaller 8-lane trial used about 670,000 wires; RWRoute and VTR 9 parallel-router figures</td></tr>
+<tr><td>Timing, encode</td><td class="num">5–15 s</td><td>qfit's encode and patch step takes 3–5 s today</td></tr>
+</table></div>
+<p class="small">Estimates, not measurements. Routing is the least certain: the peak vertical interconnect use is 92.5% in Quartus's own fit.</p>
+
+<h2>Risks</h2>
+<div class="box">
+<ul>
+<li><b>Packing density.</b> Quartus uses 90% of the ALMs and loses 291 to LAB input limits. A packer much
+looser than that does not fit the design.</li>
+<li><b>Routing convergence</b> near the engines, where qfit's router already declines edits today.</li>
+<li><b>Timing closure.</b> 1.45 ns of slack in Quartus's fit. A fit 10% slower misses the pixel clock.</li>
+</ul>
+</div>
+
+<h2>Verdict</h2>
+<p>The lowest-risk way to a complete fitter. Incremental builds follow naturally: unchanged LABs keep their
+place and only changed nets are rerouted, which is what qfit does on Quartus's fit today. The packer and
+annealer are also what design C needs as its legaliser, so B is not wasted if C comes later.</p>

@@ -1,0 +1,96 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+*{box-sizing:border-box}
+body{font-family:var(--font-sans);color:var(--foreground);font-size:14px;line-height:1.5;margin:0}
+h2{font-size:15px;margin:24px 0 8px}
+p{margin:6px 0}
+.lede{color:var(--muted-foreground,var(--foreground))}
+.pipe{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.st{flex:1 1 150px;border:1px solid var(--border);border-left:3px solid var(--border);border-radius:var(--radius);padding:8px 10px;background:var(--card)}
+.st b{display:block;font-size:13px}
+.st span{font-size:12px;color:var(--muted-foreground,var(--foreground))}
+.have{border-left-color:var(--success)}.adapt{border-left-color:var(--warning)}.new{border-left-color:var(--info)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--muted-foreground,var(--foreground))}
+.dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px}
+table{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--border);vertical-align:top}
+th{color:var(--muted-foreground,var(--foreground));font-weight:600;font-size:12px}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.box{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin:10px 0}
+ul{margin:6px 0;padding-left:20px}
+li{margin:4px 0}
+.wrap{overflow-x:auto}
+.small{font-size:12px;color:var(--muted-foreground,var(--foreground))}
+</style>
+
+<p class="lede">Place every LUT, register, RAM and DSP at once with an electrostatic solver, before any
+LAB exists. Then form ALMs and LABs from cells that already sit near each other. This is the approach of
+elfPlace, DREAMPlaceFPGA, OpenPARF and VTR 9's analytical flow.</p>
+
+<h2>Pipeline</h2>
+<div class="pipe">
+<div class="st new"><b>1 · Netlist</b><span>same reader as design B</span></div>
+<div class="st new"><b>2 · Global place</b><span>all cells; wirelength pulls together, one density field per resource type pushes apart</span></div>
+<div class="st new"><b>3 · Legalise</b><span>build ALMs and LABs from neighbours; snap RAM and DSP to their columns</span></div>
+<div class="st new"><b>4 · Detailed place</b><span>local swaps for timing and wirelength</span></div>
+<div class="st adapt"><b>5 · Route</b><span>connection-based, timing-driven, in the style of RWRoute</span></div>
+<div class="st new"><b>6 · Timing</b><span>also reweights nets during global placement</span></div>
+<div class="st adapt"><b>7 · Encode, load</b><span>as design B</span></div>
+</div>
+<div class="legend">
+<span><span class="dot" style="background:var(--success)"></span>exists in qfit</span>
+<span><span class="dot" style="background:var(--warning)"></span>exists, needs work</span>
+<span><span class="dot" style="background:var(--info)"></span>new</span>
+</div>
+
+<h2>How global placement works</h2>
+<ul>
+<li>Each cell is a charge. Overlapping cells repel through a density field solved with an FFT, and nets
+pull their cells together.</li>
+<li>Logic, MLAB, M10K and DSP each get their own field, because each can only land on its own sites.</li>
+<li>Carry chains and DSP cascades move as rigid shapes.</li>
+<li>The solver is dense arithmetic over a grid, so it uses every core and, optionally, a GPU.</li>
+</ul>
+
+<h2>Why it can beat design B</h2>
+<ul>
+<li><b>Packing sees locations.</b> Cells that share a LAB were already neighbours, so the wire and delay
+lost to blind packing in B is avoided.</li>
+<li><b>Timing enters early.</b> Critical nets get more pull while cells are still free to move.</li>
+<li><b>Published results are strong.</b> DREAMPlaceFPGA's authors report a third of Vivado's placement
+time for about 2% worse critical path.</li>
+</ul>
+
+<h2>The hard part: legalisation</h2>
+<p>Global placement ends with cells spread evenly but overlapping site boundaries. Turning that into legal
+ALMs and LABs at 90% fill is where this approach breaks down in practice.</p>
+<ul>
+<li>nextpnr's analytic placer spent 85% of its time here in the local trial.</li>
+<li>An openXC7 report describes its output as lopsided at high utilisation, tripling router iterations.</li>
+<li>VTR 9 answers this by handing the flat placement to its existing packer, which is design B's packer
+with locations as an extra input.</li>
+</ul>
+
+<h2>Expected behaviour on fdtd2d</h2>
+<div class="wrap"><table>
+<tr><th>Stage</th><th class="num">My estimate</th><th>Basis</th></tr>
+<tr><td>Global placement</td><td class="num">20–60 s</td><td>about 125,000 cells on CPU threads; published runs are on larger designs with GPUs</td></tr>
+<tr><td>Legalise and detailed place</td><td class="num">10–30 s</td><td>as design B's pack and anneal, with a good starting point</td></tr>
+<tr><td>Route, timing, encode</td><td class="num">35–135 s</td><td>as design B; shorter wire should help convergence</td></tr>
+</table></div>
+<p class="small">Estimates, not measurements.</p>
+
+<h2>Risks</h2>
+<div class="box">
+<ul>
+<li><b>Most new numerical code:</b> the solver, density FFT, timing weights and their tuning.</li>
+<li><b>Run-to-run stability.</b> Floating-point parallel code needs care to stay deterministic.</li>
+<li><b>Legalisation at this density,</b> as above.</li>
+</ul>
+</div>
+
+<h2>Verdict</h2>
+<p>The highest quality ceiling and the most algorithmic risk. It does not have to be chosen first: stages
+3 and 4 are design B's packer and annealer. Building B and adding global placement in front of it later
+reaches C without discarding work.</p>

@@ -1,0 +1,105 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+*{box-sizing:border-box}
+body{font-family:var(--font-sans);color:var(--foreground);font-size:14px;line-height:1.5;margin:0}
+h2{font-size:15px;margin:24px 0 8px}
+p{margin:6px 0}
+.lede{color:var(--muted-foreground,var(--foreground))}
+table{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--border);vertical-align:top}
+th{color:var(--muted-foreground,var(--foreground));font-weight:600;font-size:12px}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+code{font-family:var(--font-mono);font-size:12px;background:var(--code-background);padding:1px 4px;border-radius:4px}
+.box{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin:10px 0}
+ul{margin:6px 0;padding-left:20px}
+li{margin:4px 0}
+.wrap{overflow-x:auto}
+.bad{color:var(--destructive)}
+.small{font-size:12px;color:var(--muted-foreground,var(--foreground))}
+a{color:var(--primary)}
+</style>
+
+<p class="lede">qcvFitter takes a synthesized netlist for the 5CSEBA6U23I7 and produces a placed, routed
+bitstream with no Quartus fit. This page holds the measurements, the research and the decisions all four
+designs share. Each design has its own page.</p>
+
+<h2>What it has to beat (measured in this repo)</h2>
+<div class="wrap"><table>
+<tr><th>Tool, design</th><th>Stage</th><th class="num">Time</th><th>Result</th></tr>
+<tr><td rowspan="3">Quartus Lite 25.1, today's fdtd2d</td><td>Analysis &amp; Synthesis</td><td class="num">1:01</td><td></td></tr>
+<tr><td>Fitter</td><td class="num">8:39</td><td>pixel clock (74.25 MHz) closes with 1.45 ns slack</td></tr>
+<tr><td>Assembler + timing</td><td class="num">1:19</td><td>total 10:59</td></tr>
+<tr><td rowspan="3">nextpnr-mistral 0.11.1, 26 Nov trial on the older 8-lane design (no HPS, PLL or DSP; Yosys netlist)</td><td>HeAP placement</td><td class="num">7:43</td><td>6:35 of it in legalisation</td></tr>
+<tr><td>Annealing refinement</td><td class="num">1:15</td><td class="bad">estimated 44.4 MHz against 74.25 MHz</td></tr>
+<tr><td>Router</td><td class="num">&gt; 29:00</td><td class="bad">stuck at 18 overused wires for 6,700 iterations; no bitstream</td></tr>
+<tr><td>Same, 16-lane design</td><td>Placement</td><td class="num">—</td><td class="bad">failed: no legal placement</td></tr>
+</table></div>
+
+<h2>How hard this instance is</h2>
+<div class="wrap"><table>
+<tr><th>Resource</th><th class="num">Used</th><th>Note</th></tr>
+<tr><td>ALMs in the final placement</td><td class="num">37,564 / 41,910 (90%)</td><td>31,899 needed if packed densely (76%)</td></tr>
+<tr><td>LABs touched</td><td class="num">4,102 / 4,191 (98%)</td><td>291 ALMs lost to LAB input limits</td></tr>
+<tr><td>Registers</td><td class="num">57,818</td><td>one clock carries 59,713 loads</td></tr>
+<tr><td>DSP blocks</td><td class="num">112 / 112</td><td>every one used</td></tr>
+<tr><td>M10K blocks</td><td class="num">344 / 553</td><td>plus 224 LABs as MLAB memory</td></tr>
+<tr><td>Interconnect, peak</td><td class="num">92.5% vertical</td><td>50.5% average</td></tr>
+<tr><td>Hard blocks</td><td class="num">—</td><td>HPS (two 256-bit FPGA-to-SDRAM ports, AXI both ways), DDR3 controller, one PLL, JTAG</td></tr>
+<tr><td>32 step engines</td><td class="num">26,974 ALMs (85%)</td><td>identical modules; each about 840 ALMs, 3 DSP blocks, 8–9 M10K</td></tr>
+</table></div>
+
+<h2>What published fitters do</h2>
+<div class="wrap"><table>
+<tr><th>Fitter</th><th>Placement</th><th>Routing</th><th>Lesson for qcvFitter</th></tr>
+<tr><td>Quartus II <span class="small">(Ludwin &amp; Betz 2011)</span></td><td>Cluster into LABs, then directed annealing-like improvement with many cost terms; descended from VPR</td><td>Not covered by the papers found</td><td>Block-level placement scales to this device; placement was about half of compile time</td></tr>
+<tr><td>VTR 9 / VPR <span class="small">(2025)</span></td><td>Classic pack → anneal; new analytical flow where a flat placement guides packing</td><td>PathFinder family; parallel routers up to about 4× faster than VTR 8</td><td>The field is moving from pack-first to place-first</td></tr>
+<tr><td>nextpnr</td><td>Each LUT and flip-flop placed separately (HeAP, annealing, electrostatic)</td><td>router1, router2</td><td>Generic, but the per-cell model is what was slow and failed here</td></tr>
+<tr><td>RWRoute <span class="small">(RapidWright)</span></td><td>—</td><td>Connection-based negotiated congestion, timing-driven</td><td>Authors report routing at least 4.6× faster than Vivado for about 10% worse wirelength and delay</td></tr>
+<tr><td>elfPlace, DREAMPlaceFPGA, OpenPARF</td><td>Flat electrostatic placement, optional GPU</td><td>—</td><td>Authors report a third of Vivado's placement time at about 2% worse critical path</td></tr>
+</table></div>
+
+<h2>Decisions all four designs share</h2>
+<div class="box">
+<ul>
+<li><b>Where the netlist comes from.</b> "Where Quartus fit sits" means the input is Quartus synthesis output.
+The VQM export of this project came out as 164 MB of binary data, not a readable netlist. The alternative is
+Yosys (<code>synth_intel_alm</code>), which qfit already runs for its diff. But the 16-lane Yosys netlist did
+not fit, and Quartus itself needs 90% of the ALMs today, so Yosys's area is a real risk. This is the first thing to test.</li>
+<li><b>Where the hard-block bits come from.</b> Mistral maps the HPS, DDR3 controller and DLL ports to routing,
+but its documentation of their configuration reads "TODO: everything". Either qcvFitter reuses a recorded
+image of those bits (from one earlier Quartus build, re-recorded only when <code>soc_system.qsys</code> or the
+pins change), or it generates them, which means reverse engineering block by block.</li>
+<li><b>DSP and RAM configuration.</b> All 112 DSP blocks are in use and the earlier open-flow trial ran with
+<code>-nodsp</code>. The encoding needs the same calibration against Quartus that qfit did for LABs.</li>
+<li><b>Timing.</b> 1.45 ns of slack at 74.25 MHz leaves little room. qfit's delay model (nextpnr-mistral's
+numbers) has never been calibrated against Quartus.</li>
+<li><b>What qfit already provides.</b> The Mistral device database, a LAB decoder and encoder with zero errors
+over 5,383 calibration registers, an A* router with rip-up on Mistral's routing graph, .rbf to JAM
+conversion, and a cycle simulator that runs the produced bitstream.</li>
+</ul>
+</div>
+
+<h2>The four designs</h2>
+<div class="wrap"><table>
+<tr><th>Design</th><th>Core idea</th><th>New code</th><th>Full fit, my estimate</th><th>Main risk</th></tr>
+<tr><td><b>A</b> nextpnr, hardened</td><td>Keep nextpnr as the kernel and fix what failed</td><td>Least</td><td>Unknown; today slower than Quartus</td><td>Both failures sit in the generic kernel</td></tr>
+<tr><td><b>B</b> Pack → place → route</td><td>Form LABs first, place about 4,600 blocks, negotiated routing</td><td>Medium</td><td>1–3 min</td><td>Packing quality at 90% fill</td></tr>
+<tr><td><b>C</b> Flat analytical</td><td>Place every cell with an electrostatic solver, then legalise</td><td>Most</td><td>1–3 min, best timing</td><td>Legalisation; numerical tuning</td></tr>
+<tr><td><b>D</b> Module cache</td><td>Fit one engine, stamp it 32 times, fit only the glue</td><td>Medium, on top of B or C</td><td>0.5–1.5 min; 10–30 s after an edit</td><td>Whether tiles translate on this device</td></tr>
+</table></div>
+<p class="small">The time estimates are mine, from problem sizes and the published figures above. Nothing here has been measured for B, C or D.</p>
+
+<h2>Sources</h2>
+<p class="small">
+<a href="https://www.eecg.toronto.edu/~vaughn/papers/todaes2011_parallel_place.pdf">Ludwin &amp; Betz, parallel placement in Quartus II (TODAES 2011)</a> ·
+<a href="https://dl.acm.org/doi/10.1145/3734798">VTR 9 (TRETS 2025)</a> ·
+<a href="https://docs.verilogtorouting.org/en/latest/vpr/command_line_usage/">VPR analytical placement options</a> ·
+<a href="https://dl.acm.org/doi/10.1145/3491236">RWRoute (TRETS 2022)</a> ·
+<a href="https://github.com/rachelselinar/DREAMPlaceFPGA">DREAMPlaceFPGA</a> ·
+<a href="https://arxiv.org/pdf/2306.16665">OpenPARF</a> ·
+<a href="https://janders.eecg.utoronto.ca/pdfs/marcelfpl12.pdf">HeAP (FPL 2012)</a> ·
+<a href="https://prjmistral.readthedocs.io/en/latest/cyclonev_details.html">Mistral Cyclone V internals</a> ·
+<a href="https://github.com/YosysHQ/nextpnr">nextpnr</a> ·
+<a href="https://github.com/openXC7/nextpnr/pull/252">openXC7 report on HeAP at high utilisation</a>
+</p>
