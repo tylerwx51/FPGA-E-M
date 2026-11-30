@@ -51,6 +51,7 @@ struct Model {
   std::vector<Atom> at;
   std::vector<int32_t> alm_atom, blk_atom;    // pack index -> atom, -1 if filtered out
   std::vector<std::vector<int32_t>> chains;   // atoms in carry order
+  std::vector<uint8_t> chain_free;            // chain_head_free: the head may sit at any ALM
   std::vector<std::vector<int32_t>> groups;   // `lab` groups
   std::vector<uint8_t> group_mlab;
   std::vector<int32_t> cell_atom;             // netlist cell -> atom

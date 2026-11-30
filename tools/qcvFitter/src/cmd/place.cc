@@ -23,6 +23,7 @@ const char *usage =
     "  --mode e1|e2             e1: cluster LABs first, move whole LABs; e2: ALM moves (default)\n"
     "  --chain-head 0|0,5       E4: chain heads at ALM 0 only (default) or also ALM 5\n"
     "  --chain-spare empty|fill E4: other ALMs may not (default) / may share a chain's LABs\n"
+    "  --chain-bypass on|off    chains may use the LAB/MLAB carry bypass (default off)\n"
     "  --e1-fill N              E1 clustering target ALMs per LAB (default 10)\n"
     "  --qsf f                  pin locations and I/O standards\n"
     "  --pins quartus.pin       take pin locations from a Quartus .pin file (fixed)\n"
@@ -44,7 +45,7 @@ const char *usage =
     "  --no-check               skip the independent legality check of the result\n"
     "  --quiet\n"
     "qcvfitter place --check <x.place> <netlist.json> <in.pack> [--fixed f] [--origin X,Y] [--region ...]\n"
-    "                [--only P] [--chain-head 0,5] [--chain-spare empty] [--partial]\n"
+    "                [--only P] [--chain-head 0,5] [--chain-spare empty] [--chain-bypass on] [--unfit-pack] [--partial]\n"
     "qcvfitter place --measure <x.place> <netlist.json> <in.pack>";
 
 bool parse_xy(const std::string &s, int &x, int &y) {
@@ -86,6 +87,11 @@ int cmd_place(int argc, char **argv) {
       if (v != "0" && v != "0,5")
         throw Error("place: --chain-head 0|0,5");
       opt.chain_mid = v == "0,5";
+    } else if (a == "--chain-bypass") {
+      std::string v = val();
+      if (v != "on" && v != "off")
+        throw Error("place: --chain-bypass on|off");
+      opt.chain_bypass = v == "on";
     } else if (a == "--chain-spare") {
       std::string v = val();
       if (v != "empty" && v != "fill")
@@ -205,6 +211,8 @@ int cmd_place(int argc, char **argv) {
   }
   place::CheckOptions co;
   co.chain_mid = opt.chain_mid;
+  co.chain_bypass = opt.chain_bypass;
+  co.unfit_pack = opt.unfit_pack;
   co.chain_fill_rule = !opt.chain_fill;
   co.only = in.only;
   co.skip_types = in.skip_types;

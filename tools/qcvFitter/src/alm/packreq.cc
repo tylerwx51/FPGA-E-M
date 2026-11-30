@@ -325,9 +325,21 @@ ProtoAlm proto_from_pack(const NetCtx &ctx, const PackedAlm &p) {
   for (int i = 0; i < 4; i++)
     if (!p.cell[SLOT_T_FF0 + i].empty())
       a.ff[i] = cell(p.cell[SLOT_T_FF0 + i]);
-  if (const std::string *r = p.get_ext("x.reg"))
+  if (const std::string *r = p.get_ext("x.reg")) {
     for (int i = 0; i < 4 && i < int(r->size()); i++)
       a.ffpin[i] = (*r)[i] == 'P';
+  } else {
+    // No x.reg (prepack always writes it when there are registers; unfit does
+    // not): a register whose D is not its half's own output takes the pin path.
+    for (int i = 0; i < 4; i++) {
+      if (a.ff[i] < 0)
+        continue;
+      int h = i / 2;
+      int32_t out = a.lut6 ? a.h[0].out : a.h[h].out;
+      int32_t d = nl.pin_net(uint32_t(a.ff[i]), "DATAIN");
+      a.ffpin[i] = d < NET_FIRST_REAL || d != out;
+    }
+  }
   for (const auto &n : p.absorbed)
     a.absorbed.push_back(uint32_t(cell(n)));
   return a;
@@ -354,7 +366,7 @@ void absorb_from_pack(NetCtx &ctx, const PackedNetlist &p) {
     }
 }
 
-PackReqs load_pack_reqs(const Netlist &nl, const PackedNetlist &p) {
+PackReqs load_pack_reqs(const Netlist &nl, const PackedNetlist &p, bool trust_decoded) {
   NetCtx ctx(nl);
   absorb_from_pack(ctx, p);
   std::unordered_map<std::string, int32_t> group;
@@ -367,8 +379,12 @@ PackReqs load_pack_reqs(const Netlist &nl, const PackedNetlist &p) {
   for (const PackedAlm &a : p.alms) {
     r.req.push_back(make_req(ctx, proto_from_pack(ctx, a)));
     AlmResult res;
-    if (!check_alm(r.req.back(), res))
-      r.bad.push_back(a.name + ": " + res.why);
+    if (!check_alm(r.req.back(), res)) {
+      if (trust_decoded && trusted_summary(r.req.back(), res.sum))
+        r.trusted.push_back(a.name);
+      else
+        r.bad.push_back(a.name + ": " + res.why);
+    }
     auto it = group.find(a.name);
     if (it != group.end())
       res.sum.group = it->second;

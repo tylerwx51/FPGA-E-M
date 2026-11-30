@@ -35,6 +35,10 @@ struct Options {
   // ALMs, else a LAB holding chain ALMs holds nothing else.
   bool chain_mid = false;
   bool chain_fill = false;
+  // Carry bypass (docs/placer.md 2): a chain may skip ALMs 0-4 of the LAB
+  // tiles below its first LAB (carry enters at ALM 5), or ALMs 5-9 of MLAB
+  // tiles (carry leaves from ALM 4), as Quartus's chains do.
+  bool chain_bypass = false;
   int e1_fill = 10;             // E1 clustering: ALMs per LAB target
   double inner = 1.0;           // moves per temperature = inner * N^(4/3)
   double t0_scale = 0;          // > 0: initial temperature = t0_scale * stddev of trial move costs
@@ -84,6 +88,7 @@ struct Result {
   // Report numbers.
   size_t alms = 0, blocks = 0, labs_used = 0, chains = 0, groups = 0, fixed = 0;
   size_t unconstrained_alms = 0;        // unfit_pack: ALMs the model rejects, placed without LAB constraints
+  size_t trusted_alms = 0;              // unfit_pack: rejected ALMs placed with alm::trusted_summary
   std::vector<int> alms_per_lab;        // histogram, index = ALMs in the LAB (0..10)
   size_t region_labs = 0;               // LAB tiles of the ALMs' region, when they all share one
   std::string region_name;
@@ -118,7 +123,11 @@ WlStats measure(Device &dev, const Netlist &nl, const PackedNetlist &pack, const
 // Independent legality check of a .place (does not use the annealer's state):
 // see check.cc. Returns the problems found (empty = legal).
 struct CheckOptions {
-  bool chain_mid = false;          // allow chain heads at ALM 5
+  bool chain_mid = false;          // allow chain heads at ALM 5 (and carry-initialiser heads anywhere)
+  bool chain_bypass = false;       // allow the LAB (enter at 5) and MLAB (leave from 4) carry bypass
+  // A pack from unfit: chains derived from the netlist (it has no chain lines);
+  // ALMs the model rejects get alm::trusted_summary (counted, not errors).
+  bool unfit_pack = false;
   bool chain_fill_rule = false;    // also require: no non-chain ALM in a LAB with chain ALMs
   bool require_all = true;         // every object of the pack (or of `only`) placed
   std::vector<std::string> only;
@@ -130,10 +139,20 @@ struct CheckOptions {
 struct CheckReport {
   std::vector<std::string> errors;
   size_t alms = 0, blocks = 0, labs = 0, chains = 0;
+  size_t trusted = 0;              // unfit_pack: ALMs checked by LAB rules only (trusted_summary)
   std::string text() const;
 };
 CheckReport check(Device &dev, const Netlist &nl, const PackedNetlist &pack, const PlaceFile &pl,
                   const CheckOptions &opt);
+
+// Carry chains of a pack (pack ALM indices in carry order): its chain lines,
+// or with `derive` and none in the pack (unfit writes none), the netlist's
+// adder CO -> CI connections.
+std::vector<std::vector<int32_t>> pack_chains(const Netlist &nl, const PackedNetlist &pk, bool derive);
+// The chain headed by this ALM may start at any ALM: its top half is an adder
+// whose carry out ignores its carry in, and whose sum is unused
+// (alm::arith_carry_initialiser).
+bool chain_head_free(const Netlist &nl, const PackedNetlist &pk, int32_t alm);
 
 // --only matching: the cell's name or its instance path + "." starts with a prefix.
 bool only_match(const Netlist &nl, const std::vector<std::string> &only, const std::string &cell);

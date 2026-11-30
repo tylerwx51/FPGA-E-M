@@ -82,8 +82,12 @@ struct PackReqs {
   std::vector<AlmReq> req;
   std::vector<AlmSummary> sum;
   std::vector<std::string> bad;
+  std::vector<std::string> trusted; // trust_decoded: rejected ALMs given a trusted_summary instead
 };
-PackReqs load_pack_reqs(const Netlist &nl, const PackedNetlist &p);
+// trust_decoded (packs from unfit, whose ALMs Quartus built and validate_rbf
+// accepts): an ALM the model rejects gets alm::trusted_summary and is listed in
+// `trusted` rather than `bad`, when its controls fit.
+PackReqs load_pack_reqs(const Netlist &nl, const PackedNetlist &p, bool trust_decoded = false);
 
 // Evaluates a mask: bit i of `vals` is input i.
 inline int mask_eval(uint64_t mask, uint32_t vals) { return int(mask >> vals & 1); }

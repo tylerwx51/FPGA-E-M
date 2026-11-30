@@ -115,6 +115,12 @@ struct AlmResult {
 
 // Checks one ALM. Fills res.sum when ok.
 bool check_alm(const AlmReq &req, AlmResult &res);
+// LAB summary of an ALM whose internal legality is known by provenance (an
+// ALM decoded from a Quartus bitstream, in a mode the pack cannot describe,
+// e.g. two 6-input LUTs sharing inputs): controls as check_alm finds them with
+// the LUT inputs ignored, and every net the ALM reads as an input (an upper
+// bound on its LAB input pins). False if even the controls do not fit.
+bool trusted_summary(const AlmReq &req, AlmSummary &sum);
 inline bool alm_ok(const AlmReq &req) {
   AlmResult r;
   return check_alm(req, r);
@@ -182,6 +188,20 @@ private:
 // can be cut to the constant 0 (TTO_DIS / BTO_DIS clear), and nowhere else, so
 // a chain whose carry-in is the constant 0 must start at ALM 0 or 5.
 inline bool chain_head_ok(int alm_index) { return alm_index == 0 || alm_index == 5; }
+
+// A MISTRAL_ALUT_ARITH half whose carry out does not depend on its carry in:
+// CO = maj(q0, !q1, CI) with q0 = LUT0(A,B,C,D0), q1 = LUT1(A,B,C,D1) (index
+// bit 3 = D), so CO is independent of CI exactly when q0 == !q1 for every
+// input. Such a half (its sum unused, since sum = !CI then) initialises a
+// carry chain at any ALM, as Quartus's chains starting at ALM 4 do (alm.md 4).
+inline bool arith_carry_initialiser(uint32_t lut0, uint32_t lut1) {
+  for (int abc = 0; abc < 8; abc++)
+    for (int d0 = 0; d0 < 2; d0++)
+      for (int d1 = 0; d1 < 2; d1++)
+        if (((lut0 >> (abc + 8 * d0)) & 1) == ((lut1 >> (abc + 8 * d1)) & 1))
+          return false;
+  return true;
+}
 
 // Support of a LUT mask over n inputs: bit i set when the function depends on input i.
 uint32_t lut_support(uint64_t mask, int n);
