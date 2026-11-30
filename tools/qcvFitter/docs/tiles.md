@@ -353,11 +353,14 @@ close they pass, and every port net takes a boundary wire.
   given to the outside at every port): WNS -7.0 to -13.4 ns, 300-350 of
   5,446 endpoints failing. The figure includes the port budgets (4.0 ns on
   each side); paths between registers inside the tile were not separated.
-- **Where it stops: the glue placement.** The 22 engines without a tile and
-  the core (about 29,700 ALMs) must go into the glue region (about 2,700 LAB
-  tiles once the tiles are out): `place: no legal slot for ALM
-  u_core.g_eng[19]... in region glue` after 200 s in the first run; in the
-  second, an engine carry chain whose LAB needs 40 inputs under build's 36.
+- **Where it stops: the glue placement.** The engines without a tile and
+  the core must go into the glue region: in a first run (before the
+  boundary-pin rule of section 3 was relaxed, 3 classes and 6 engines
+  tiled) 26 engines and the core, about 34,000 ALMs, in about 3,000 LAB
+  tiles: `place: no legal slot for ALM u_core.g_eng[19]... in region glue`
+  after 200 s; in the run above (10 tiled) 22 engines and the core, about
+  29,700 ALMs, in about 2,300 LAB tiles: refused after 5 s on an engine
+  carry chain whose LAB needs 40 inputs under build's 36.
   Nothing after placement ran, so there is no route, sta, asm, drc or pin
   simulation of d204602, no cross-boundary slack and no whole-design node
   count. The flat build does not route either (docs/flow.md 9.6a).
