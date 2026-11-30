@@ -14,7 +14,7 @@
 #      as run.sh (flow.sh), down to MISTRAL_* / QCV_M10K cells;
 #   3. build/obj/Vsim_top is built from sim_top.sv, tb.cpp, those netlists and
 #      the cell models (Yosys's, with mem_sim_vl.v for the M10K write-enable fix,
-#      and m10k_qcv_sim.v);
+#      and src/blocks/m10k/qcv_m10k_sim.v);
 #   4. `make -o build/obj/Vsim_top <target>` runs the commit's recipe, which
 #      compares the fields and frames bit for bit with the NumPy model
 #      (scripts/compare.py).
@@ -82,7 +82,7 @@ YS
         nets+=" $S/net/$inst.v"
     done < "$S/insts.txt"
     python3 "$D/simprep.py" packages "$S/net/pkgs.sv" $QCV_RTL
-    src="$S/net/pkgs.sv $nets $CELLS/alm_sim.v $CELLS/dff_sim.v $D/mem_sim_vl.v $D/m10k_qcv_sim.v $CELLS/dsp_sim.v $CELLS/misc_sim.v"
+    src="$S/net/pkgs.sv $nets $CELLS/alm_sim.v $CELLS/dff_sim.v $D/mem_sim_vl.v $D/../src/blocks/m10k/qcv_m10k_sim.v $CELLS/dsp_sim.v $CELLS/misc_sim.v"
     tbsrc=""
     for f in sim/ddr_model.sv sim/sim_top.sv; do [ -f "$P/$f" ] && tbsrc+=" $P/$f"; done
     nowarn="-Wno-fatal -Wno-lint -Wno-style -Wno-MULTIDRIVEN -Wno-UNOPTFLAT -Wno-SPECIFYIGN"

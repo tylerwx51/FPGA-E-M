@@ -28,7 +28,10 @@ peak RSS including the mapped file.
   `MUL9X9`, `MUL18X18`, `MUL27X27`, `IB`, `OB`, `IO`, `CLKBUF`, `BLACKBOX`
   (an instance of a module the JSON marks blackbox: `soc_system`,
   `altera_pll`, `sld_virtual_jtag`, `altsource_probe`) or `OTHER` (anything
-  else, such as `$_TBUF_`, kept with its type name).
+  else, such as `$_TBUF_`, kept with its type name). `M10K` is Yosys's
+  `MISTRAL_M10K` and qcvFitter's own `QCV_M10K` (one cell for unfit and the
+  Yosys flow: `src/blocks/m10k/qcv_m10k_sim.v`, docs/m10k.md section 3), even
+  though the JSON declares the latter a blackbox library module.
 - **Parameters:** kept as the JSON string, for example `"LUT": "10001011"`,
   MSB first. `param_bits()` and `lut_mask()` turn one into an integer, where
   bit i is the output for input value i.
@@ -196,7 +199,7 @@ Roles name the cells:
 
 | TYPE | Roles |
 |---|---|
-| `M10K` | `ram` |
+| `M10K` | `ram` (`MISTRAL_M10K` or `QCV_M10K`) |
 | `DSP` | `m0` and `m1` (two `MUL18X18` or `MUL9X9`), or `m27` (`MUL27X27`) |
 | `GPIO` | `pad` (`MISTRAL_IB/OB/IO`), optionally `ff.in`, `ff.out`, `ff.oe` (I/O registers, `FAST_OUTPUT_REGISTER`) |
 | `CMUXHG`/`CMUXVG`/`CMUXCR`/`CMUXHR`/`CMUXVR`/`CBUF` | `buf` (`MISTRAL_CLKBUF`); on a clock mux, site z = the output used (K6) |

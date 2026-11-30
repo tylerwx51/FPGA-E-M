@@ -81,83 +81,38 @@ ALUT halves this gate measures. It stays with the fitter's prepack (K2/B3).
 
 ## For the fitter
 
-### New cell: `QCV_M10K`
+### The M10K cell: `QCV_M10K` (changed by F2b, 30 Nov)
 
-One M10K block. Made only where `MISTRAL_M10K` cannot describe the block:
-RAMs with two clocks and RAMs with two read ports. Everything else is still
-`MISTRAL_M10K` (stock `bram_m10k.txt`). Model and definition:
-`synth/m10k_qcv_sim.v`; mapping: `synth/m10k_qcv.txt` (memory_libmap library)
-and `synth/m10k_qcv_map.v`. In the JSON its module is a `blackbox` library
-module, so the netlist reader currently sees it as `BLACKBOX`; it needs its own
-`CellKind`.
+G1b introduced a cell of its own named `QCV_M10K` (`synth/m10k_qcv_sim.v`:
+ports `CLKA/CLKB`, `X_DIN/X_DOUT/X_WE/X_RE`, parameters `TDP`, `SAME_CLOCK`,
+per-port widths). The fitter already had a different cell of the same name.
+F2b removed the flow's: the flow now emits the fitter's `QCV_M10K`
+(`src/blocks/m10k/qcv_m10k_sim.v`, docs/m10k.md section 3), which gained true
+dual port for it. The netlist reader gives it `CellKind::M10K`; `asm` encodes
+it. Mapping (`synth/m10k_qcv_map.v`; full table in docs/m10k.md 5.4):
 
-Parameters:
+| where | count | the flow emits | block (row of docs/m10k.md 4.3) |
+|---|---|---|---|
+| snapshot RAM (464b3d3–ba384c5) | 39 per commit | `MODE "SDP"`, `DBITS 10`, `RDCLK 1`, `RDW "DONTCARE"`, `WE_INV 0`; CLK0 = pclk, CLK1 = TCK | `sdp-rdclk1`: Quartus's snapshot-RAM block without CE and output register |
+| `ram_dc` snapshot ring (3e99f5d–d204602) | 7 per commit | as above, `DBITS 40` (64 of 256 rows used) | `sdp40-rdclk1`: Quartus's ram_dc block without CE |
+| display buffer `u_disp` (464b3d3–ba384c5) | 64 per commit | `MODE "TDP"`, `DBITS 10`, `RDCLK 0`, `RDW "OLD"`, `WE_INV 0`; `B_WE` = 0 | `tdp`: Quartus's display-buffer block without output registers |
 
-| parameter | values | meaning |
-|---|---|---|
-| `TDP` | 0, 1 | 0: simple dual port, A writes, B reads. 1: true dual port, both ports read and write |
-| `A_WIDTH`, `B_WIDTH` | 1, 2, 5, 10, 20, 40 (TDP: ≤ 20) | data width of each port (Mistral `A_DATA_WIDTH`, `B_DATA_WIDTH`) |
-| `A_ABITS`, `B_ABITS` | 13, 12, 11, 10, 9, 8 | address width; follows the width (8192 × 1 … 256 × 40) |
-| `SAME_CLOCK` | 0, 1 | 1: CLKA and CLKB are the same net. Informational |
+Changes to what libmap may build, so that it builds only what the encoder
+takes: both ports of a block the same width (`widths ... global`), no 8192 x 1
+(its RAM form has no Quartus sample), true dual port on one clock only. No
+commit's M10K count changed (479, 505, 544 x3, 545 x2, 357 x2, 377).
 
-Ports (per port X in A, B): `CLKX`, `X_ADDR[X_ABITS]`, `X_DIN[X_WIDTH]`,
-`X_WE`, `X_RE`, `X_DOUT[X_WIDTH]`. In TDP=0 cells `A_RE` and `B_WE` are
-constant 0, `B_DIN` is constant 0, `A_DOUT` is unconnected.
-
-Behaviour, each port on its own clock's rising edge:
-- **write:** if `X_WE`, `mem[X_ADDR] <= X_DIN`. **`X_WE` is active high in every
-  width mode.** It is a logical enable; the assembler chooses the WREN pin and
-  polarity per mode (see below).
-- **read:** if `X_RE`, `X_DOUT <= mem[X_ADDR]`, or `X_DIN` when the same port
-  writes in that cycle (new data, flow-through: Mistral `X_DATA_FLOW_THRU`).
-  If `!X_RE`, `X_DOUT` holds (Mistral RDEN). `X_DOUT` is the block's read latch:
-  one clock of latency, no output register (`X_OUTPUT_SEL = async`).
-- **same clock, other port:** reading an address the other port writes in the
-  same cycle returns the old data. **Two clocks:** undefined.
-- **addressing:** one 10,240-bit array; word w of a port of width W is bits
-  [w·W, w·W + W). (Every cell made so far has A_WIDTH = B_WIDTH.)
-- **no initial contents:** memories with an init value still go to
-  `MISTRAL_M10K`. No byte enables (both BYTEENABLE inputs all ones).
-
-The two configurations that occur:
-
-| where | count | config |
-|---|---|---|
-| snapshot RAM (464b3d3–ba384c5) | 39 per commit | TDP=0, 10/10, CLKA = pclk, CLKB = TCK |
-| `ram_dc` snapshot ring (3e99f5d–d204602) | 7 per commit | TDP=0, 40/40 (256 × 40, 64 rows used), CLKA = pclk, CLKB = TCK |
-| display buffer `u_disp` (464b3d3–ba384c5) | 64 per commit | TDP=1, 10/10, one clock (pclk); port A reads and writes, port B only reads (`B_WE` = 0) |
-
-What the encoding needs (Mistral M10K names, `cyclonev_details.rst` M10K
-tables): `TRUE_DUAL_PORT` per `TDP`; `A_DATA_WIDTH`/`B_DATA_WIDTH`; the two
-clocks on two CLKIN inputs selected by the TOP/BOT clock muxes
-(`TOP_CLK_SEL`, `BOT_CLK_SEL`, `*_INCLK_SEL`, `*_OUTCLK_SEL`); RDEN/WREN with
-the `*_R_INV`/`*_W_INV` inverters; `*_DATA_FLOW_THRU` on the TDP ports.
-Which Mistral side (TOP/BOT) is port A, and how the 40-bit SDP mode splits
-data over the two 20-bit port buses, is for the assembler package to find on
-a Quartus reference (the d204602 fit has 7 dual-clock blocks for `ram_dc`).
-
-### Write-enable polarity (G1's finding, checked for the new mapping)
+### Write-enable polarity
 
 - **`MISTRAL_M10K` (unchanged):** `A1EN` in the netlist is **active low** in
-  8192 × 1 … 512 × 20 modes and **active high** in 256 × 40 mode. That is what
-  Yosys's `bram_m10k_map.v` produces ("Normal M10K configs use WREN[1], which is
-  negative-true. However, 8x40-bit mode uses WREN[0], which is positive-true.");
-  its own `mem_sim.v` model gets 256 × 40 wrong, and `synth/mem_sim_vl.v` is the
-  corrected model all netlist simulations here use. The fitter must encode
-  `A1EN` with this per-mode polarity.
-- **`QCV_M10K` (new):** no inversion anywhere. libmap's `PORT_*_WR_EN` is
-  active high, the map passes it straight to `X_WE`, and the model writes on
-  `X_WE` = 1 in every mode, including the 40-bit ring. Checked in simulation
-  (unit test and `make test-live` below). So the two cells differ: for the
-  same hardware block, `MISTRAL_M10K.A1EN` already carries Yosys's per-mode
-  inversion, `QCV_M10K.X_WE` carries none. The assembler applies the
-  hardware polarity for `QCV_M10K` itself, per mode: by Yosys's comment, WREN
-  is negative-true in the ≤ 20-bit modes and positive-true (WREN[0]) in the
-  40-bit mode; Mistral's `TOP_W_INV`/`BOT_W_INV` bits are the knob. The one
-  40-bit `QCV_M10K` configuration in use is the 7-block `ram_dc` ring.
-
-The hardware polarities themselves remain as unverified as G1 left them: they
-come from Yosys's comment, not from a bitstream.
+  4096 x 2 … 512 x 20 modes and **active high** in 256 x 40 mode (Yosys's
+  `bram_m10k_map.v`; `synth/mem_sim_vl.v` is the corrected model). The
+  encoder sets W_INV = 1 below 40 bits and 0 at 40.
+- **`QCV_M10K` from the flow:** `A_WE` (and `B_WE`) **active high in every
+  mode**, `WE_INV` = 0, encoded with W_INV = 0, as Quartus encodes its own
+  enables. Hardware polarity (WREN after W_INV is active high) is confirmed
+  by the whole-design simulation of Quartus's bitstream at 5, 20 and 40 bits
+  and by the F2b fits at 10 bits (docs/m10k.md 4.5).
 
 ### Other netlist facts
 
@@ -165,6 +120,10 @@ come from Yosys's comment, not from a bitstream.
   M10K.
 - The netlist JSON has two more library modules (`QCV_M10K` and, as before,
   Yosys's MISTRAL cells).
+- Since F2b the TDP display buffer in the per-module netlist simulation
+  (`ram_tdp` with a live `we_b`) is a `QCV_M10K` whose port B writes: the
+  model simulates it, the encoder refuses it. In the board netlists `B_WE`
+  is 0.
 
 ## Function
 
@@ -240,7 +199,7 @@ simulations above do.
   off switch; `qcv_cells_lib` reads Yosys's cell library and `QCV_M10K` before
   the design (see the note in flow.sh: without the library read first,
   `opt -full` merged a stand-alone RAM's 64 M10Ks into none).
-- `synth/m10k_qcv.txt`, `m10k_qcv_map.v`, `m10k_qcv_sim.v`: the new cell.
+- `synth/m10k_qcv.txt`, `m10k_qcv_map.v` (and, until F2b, `m10k_qcv_sim.v`): the new mapping.
 - `synth/summary.py`: acceptance numbers and vendor ports from a netlist.
 - `synth/simcheck.sh`, `simprep.py`: netlist simulation of any commit.
 - `synth/equiv.sh`, `engine.sh`: shared source list / cell library read.
@@ -248,10 +207,9 @@ simulations above do.
 
 ## Not verified
 
-- `QCV_M10K` exists only in Yosys and in simulation. Whether Mistral can encode
-  each configuration (in particular the TOP/BOT clock split for two clocks, and
-  256 × 40 with two clocks) is for the M10K assembler package. Quartus builds
-  the same blocks (snap.sv header; the d204602 fit's 7 for `ram_dc`).
+- (Resolved by F2b) `asm` encodes every `QCV_M10K` the flow emits; three of
+  its rows are extrapolated from Quartus's blocks of the same memories
+  (docs/m10k.md 5.4).
 - The netlist simulations use Yosys's cell models (plus the two corrected/new
   ones here), not hardware; bitsim and the board will tell.
 - The new mapping is not in a formal check; the evidence is the simulations.
