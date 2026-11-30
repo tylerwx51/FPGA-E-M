@@ -472,8 +472,9 @@ void Sta::clock_arrivals(DelayModel &model) {
         launch_clk_[p] = clk;
         launch_t_[p] = cmax + ct_.opaque_tco;
         launch_tmin_[p] = cmin + ct_.opaque_tco;
+        placeholder_start_.push_back(p);
       } else if (!mlab_read) {
-        checks_.push_back(Check{p, int16_t(clk), false, cmax, cmin, ct_.opaque_tsu, ct_.opaque_th, 0});
+        checks_.push_back(Check{p, int16_t(clk), false, cmax, cmin, ct_.opaque_tsu, ct_.opaque_th, 0, true});
       }
     }
   }

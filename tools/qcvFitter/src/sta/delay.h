@@ -56,7 +56,7 @@ struct CellTiming {
   std::array<int, 6> arith_so{1342, 1323, 927, 887, 785, 368};
   int carry_lab = 0;           // extra on the carry from one LAB into the next (y-1)
   // Register.
-  int ff_tco = 731, ff_tsu = -196, ff_th = 270;
+  int ff_tco = 731, ff_tsu = -196, ff_th = 485;  // ff_th fitted (docs/sta.md)
   int ff_pin = 0;              // register pin (E/F) -> register D (packed register)
   int lab_clk = 0;             // LAB CLKIN / DATAIN clock pin -> register clock
   // I/O: pad -> DATAIN.0 (input buffer), DATAOUT.0 -> pad (output buffer).
@@ -66,8 +66,9 @@ struct CellTiming {
   int opaque_tco = 1000, opaque_tsu = 200, opaque_th = 50;
   // Clock uncertainty added to setup and hold checks (derive_clock_uncertainty).
   int unc_pin = 20, unc_pll = 60;
-  // Scale applied to all routing delays (1.0 = Mistral as is).
-  double route_scale = 1.0;
+  // Scale applied to all routing delays (1.0 = Mistral as is; 1.28 fitted
+  // to Quartus on the three calibration designs, docs/sta.md).
+  double route_scale = 1.28;
   double cell_scale = 1.0;     // scale applied to LUT/adder/register delays
 
   // "key=value" overrides, e.g. "ff_tco=500,route_scale=1.1"; throws on unknown keys.

@@ -29,6 +29,14 @@ int phys_class(port_type_t pt) {
   default: return -1;
   }
 }
+// Whether a LUT of `nin` inputs (bit v = output for input value v, input 0
+// the LSB) depends on input i. Inputs it ignores get no timing arc.
+bool lut_depends(uint64_t mask, int nin, int i) {
+  for (uint32_t v = 0; v < (1u << nin); v++)
+    if (!(v >> i & 1) && ((mask >> v) & 1) != ((mask >> (v | (1u << i))) & 1))
+      return true;
+  return false;
+}
 bool is_lab_wide(port_type_t pt) { return pt == CV::DATAIN || pt == CV::CLKIN || pt == CV::ACLR; }
 
 } // namespace
@@ -405,9 +413,10 @@ void Sta::build_graph(DelayModel &model) {
       if (q < 0)
         break;
       static const char *in_names[] = {"A", "B", "C", "D", "E", "F"};
+      uint64_t mask = nl_.lut_mask(uint32_t(ci));
       for (int i = 0; i < nin; i++) {
         int32_t p = find_pin(in_names[i]);
-        if (p < 0 || !live(uint32_t(p)))
+        if (p < 0 || !live(uint32_t(p)) || !lut_depends(mask, nin, i))
           continue;
         int ph = pin_phys_[size_t(p)];
         int dmax, dmin;
@@ -442,9 +451,17 @@ void Sta::build_graph(DelayModel &model) {
     case CellKind::ALUT_ARITH: {
       static const char *in_names[] = {"A", "B", "C", "D0", "D1", "CI"};
       int32_t co = find_pin("CO"), so = find_pin("SO");
+      // q0 = LUT0 >> {D0, C, B, A}, q1 = LUT1 >> {D1, C, B, A} (Yosys alm_sim.v)
+      uint64_t l0 = nl_.param_bits(uint32_t(ci), "LUT0"), l1 = nl_.param_bits(uint32_t(ci), "LUT1");
+      bool dep[6];
+      for (int i = 0; i < 3; i++)
+        dep[i] = lut_depends(l0, 4, i) || lut_depends(l1, 4, i);
+      dep[3] = lut_depends(l0, 4, 3);
+      dep[4] = lut_depends(l1, 4, 3);
+      dep[5] = true;
       for (int i = 0; i < 6; i++) {
         int32_t p = find_pin(in_names[i]);
-        if (p < 0 || !live(uint32_t(p)))
+        if (p < 0 || !live(uint32_t(p)) || !dep[i])
           continue;
         if (co >= 0 && live(uint32_t(co)))
           arc(uint32_t(p), uint32_t(co), ct_.arith_co[size_t(i)], int(ct_.arith_co[size_t(i)] * 0.93));

@@ -80,6 +80,7 @@ struct Check {
   int32_t clk_arr_max, clk_arr_min; // capture clock arrival at the register
   int32_t tsu, th;             // setup and hold time at the endpoint
   int32_t ext = 0;             // output delay (ports)
+  bool placeholder = false;    // at a block without a timing model
 };
 
 struct PathPoint {
@@ -104,6 +105,9 @@ struct ClockSummary {
   int64_t endpoints = 0, failing = 0;
   int64_t whs = INT64_MAX, ths = 0;
   int64_t hold_failing = 0;
+  // The same over endpoints in modelled logic only (registers, ports), and
+  // over paths that start there too (no placeholder block on either end).
+  int64_t wns_lab = INT64_MAX, whs_lab = INT64_MAX;
 };
 
 class Sta {
@@ -163,6 +167,7 @@ private:
   void forward(const std::vector<uint32_t> *seeds);
   void backward(const std::vector<uint32_t> *seeds);
   void checks_and_summaries();
+  void lab_only_summaries();
   Path trace(uint32_t end, int launch, bool hold, const Check &c) const;
 
   const Netlist &nl_;
@@ -185,6 +190,7 @@ public:
   std::vector<int32_t> launch_t_;     // per node: launch arrival (max) at a startpoint
   std::vector<int32_t> launch_tmin_;  // min
   std::vector<Check> checks_;
+  std::vector<uint32_t> placeholder_start_;  // startpoints at blocks without a model
   std::vector<uint8_t> no_start_, no_end_;  // false-path filters per node
   std::vector<int32_t> cell_site_;     // cell -> index into sites_ (-1 none)
   std::vector<Site> sites_;

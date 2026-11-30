@@ -327,11 +327,41 @@ Path Sta::trace(uint32_t end, int k, bool hold, const Check &c) const {
   return p;
 }
 
+// Worst setup and hold slack per capture clock over paths that neither start
+// nor end at a placeholder block: what the modelled logic alone gives.
+void Sta::lab_only_summaries() {
+  std::vector<int32_t> keep_a = arr_, keep_m = amin_;
+  std::vector<uint8_t> keep_ns = no_start_;
+  for (uint32_t p : placeholder_start_)
+    no_start_[p] = 1;
+  forward(nullptr);
+  size_t K = K_;
+  for (const Check &c : checks_) {
+    if (c.placeholder || no_end_[c.node])
+      continue;
+    size_t cc = size_t(c.clock);
+    int32_t unc = clocks_[cc].pll ? ct_.unc_pll : ct_.unc_pin;
+    for (size_t k = 0; k < clocks_.size(); k++) {
+      int32_t a = arr_[size_t(c.node) * K + k];
+      if (cut_[k][cc] || a == T_NONE)
+        continue;
+      int64_t s = setup_rel(int(k), int(cc)) + c.clk_arr_max - c.tsu - unc - c.ext - a;
+      int64_t h = int64_t(amin_[size_t(c.node) * K + k]) - (hold_rel(int(k), int(cc)) + c.clk_arr_min + c.th + unc - c.ext);
+      sums_[cc].wns_lab = std::min(sums_[cc].wns_lab, s);
+      sums_[cc].whs_lab = std::min(sums_[cc].whs_lab, h);
+    }
+  }
+  arr_.swap(keep_a);
+  amin_.swap(keep_m);
+  no_start_.swap(keep_ns);
+}
+
 void Sta::analyse() {
   auto t0 = std::chrono::steady_clock::now();
   forward(nullptr);
   backward(nullptr);
   checks_and_summaries();
+  lab_only_summaries();
   t_analyse += secs_since(t0);
 }
 
@@ -494,6 +524,10 @@ StaFile Sta::result(int npaths) const {
                                          std::to_string(s.ths) + " " + std::to_string(s.endpoints) + " " +
                                          std::to_string(s.hold_failing)});
   }
+  for (const auto &s : sums_)
+    if (s.endpoints && s.wns_lab != INT64_MAX)
+      f.header.meta.push_back({"modelled", clocks_[size_t(s.clock)].name + " " + std::to_string(s.wns_lab) + " " +
+                                               std::to_string(s.whs_lab)});
   f.header.meta.push_back({"corner", "slow 1100mV 100C, speed grade from " + dev_.model()});
   // Per net: worst slack over its sinks.
   std::vector<int64_t> ns(nl_.nets.size(), INT64_MAX);
@@ -562,7 +596,7 @@ StaFile Sta::result(int npaths) const {
 std::string Sta::summary_text() const {
   std::string o;
   char b[512];
-  o += "clock                                    period    setup WNS    TNS     endpoints failing   hold WHS  failing\n";
+  o += "clock                                    period    setup WNS    TNS     endpoints failing   hold WHS  failing  | modelled logic only: WNS      WHS\n";
   for (const auto &s : sums_) {
     const ClockDef &c = clocks_[size_t(s.clock)];
     if (!s.endpoints) {
@@ -570,9 +604,10 @@ std::string Sta::summary_text() const {
       o += b;
       continue;
     }
-    snprintf(b, sizeof b, "%-40s %8s  %9s %9s  %9lld %7lld  %9s %7lld\n", c.name.c_str(), ns(c.period).c_str(),
+    snprintf(b, sizeof b, "%-40s %8s  %9s %9s  %9lld %7lld  %9s %7lld  |  %22s %8s\n", c.name.c_str(), ns(c.period).c_str(),
              ns(s.wns).c_str(), ns(s.tns).c_str(), (long long)s.endpoints, (long long)s.failing, ns(s.whs).c_str(),
-             (long long)s.hold_failing);
+             (long long)s.hold_failing, s.wns_lab == INT64_MAX ? "-" : ns(s.wns_lab).c_str(),
+             s.whs_lab == INT64_MAX ? "-" : ns(s.whs_lab).c_str());
     o += b;
   }
   return o;
