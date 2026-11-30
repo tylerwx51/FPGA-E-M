@@ -102,3 +102,37 @@ module brd_ram_bist #(parameter int W = 10, parameter int AW = 10, parameter int
     wire [63:0] q64 = 64'(q);
     brd_misr u_m (.clk, .clr(start), .en(fold & rv), .d(brd_fold(q64)), .q(sig));
 endmodule
+
+// Self-test of one ROM, W x 2^AW with contents rom_word(a, K), inferred as one
+// M10K with initial contents. Phase 0 reads every address in order, phase 1
+// reads LFSR addresses; with RE = 1 the read enable is x[2] (1 in the first
+// cycle). Every read is folded into the signature.
+function automatic logic [63:0] brd_rom_word(input logic [15:0] a, input logic [15:0] k);
+    logic [15:0] b, c;
+    b = a ^ k;
+    c = b ^ {b[10:0], b[15:11]} ^ {b[2:0], b[15:3]} ^ {b[6:0], b[15:7]};   // every bit mixes the address
+    return {c ^ 16'h9E37, ~c ^ {c[7:0], c[15:8]}, {c[12:0], c[15:13]} ^ b, c};
+endfunction
+
+module brd_rom_bist #(parameter int W = 10, parameter int AW = 10, parameter int RE = 0,
+                      parameter logic [15:0] K = 16'h1234, parameter logic [31:0] SEED = 32'h1234ABCD) (
+    input logic clk, input logic start, input logic fold, output logic [31:0] sig);
+    localparam int D = 1 << AW;
+    logic [W-1:0] rom [0:D-1];
+    logic [63:0] wv;
+    initial for (int i = 0; i < D; i++) begin wv = brd_rom_word(16'(i), K); rom[i] = wv[W-1:0]; end
+    logic [31:0] x;
+    brd_lfsr #(.SEED(SEED), .TAPS(32'h80200003)) u_x (.clk, .start, .q(x));
+    logic [AW+1:0] pc = 0;
+    always_ff @(posedge clk)
+        if (start) pc <= 0; else if (pc[AW+1:AW] != 2'd2) pc <= pc + 1'b1;
+    wire [1:0] ph = pc[AW+1:AW];
+    wire [AW-1:0] ra = ph == 2'd0 ? pc[AW-1:0] : x[AW+3:4];
+    wire re = (RE == 0) || start || x[2];
+    logic [W-1:0] q;
+    always_ff @(posedge clk) if (re) q <= rom[ra];
+    logic rv = 0;
+    always_ff @(posedge clk) rv <= (ph != 2'd2);
+    wire [63:0] q64 = 64'(q);
+    brd_misr u_m (.clk, .clr(start), .en(fold & rv), .d(brd_fold(q64)), .q(sig));
+endmodule
