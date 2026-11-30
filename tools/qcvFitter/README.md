@@ -6,7 +6,10 @@ file formats are in [docs/formats.md](docs/formats.md).
 
 Status: K1, the foundation. The netlist, `.qsf` and `.sdc` readers, the
 device model, the stage file formats and `qcvfitter info` work. K2: prepack
-and the ALM/LAB legality model ([docs/alm.md](docs/alm.md)).
+and the ALM/LAB legality model ([docs/alm.md](docs/alm.md)). K6: `asm`
+(stage files -> `.rbf`) and `unfit` (`.rbf` -> stage files) work and
+reproduce Quartus bitstreams bit for bit ([docs/asm.md](docs/asm.md)). The
+other stage commands are stubs.
 
 ## Build and test
 
@@ -39,6 +42,8 @@ Tests (`tests/`):
 | `alm` | ALM and LAB legality rules, accepted and rejected cases; incremental `LabState` against rebuilds, and its speed |
 | `prepack`, `prepack_*` | inverter folds, `small.json` in four option sets; the calibration designs packed twice (byte-identical), validated, every cell once, every ALM legal, every LUT/adder half checked against the netlist by exhaustive evaluation (`tests/k2.cmake`) |
 | `alm_quartus_*` | the legality model accepts every ALM and LAB of the Quartus bitstreams in `/tmp/fitlab` and `hw/fdtd2d/build/qfit-base` (skipped when absent) |
+| `asm`, `asm_handmade` | K6: LAB encoder against decoder on synthetic logic, side file, DQS16 slots, design rules; a hand-written counter routed, assembled and decoded |
+| `k6_*` (`tests/k6.cmake`) | K6 round trips of the Quartus reference bitstreams, simulation of the decoded netlists against the RTL, a LUT edit through asm, the hand-written design simulated (skipped without `/tmp/fitlab` and `base.rbf`) |
 
 ## Commands
 
@@ -48,7 +53,10 @@ qcvfitter rbf2route <in.rbf> -o <out.route> [--check]   routing of an existing b
 qcvfitter prepack <netlist.json> [--qsf f] -o <out.pack> [--density high|low] [--chain-spare fill|open]
                   [--no-route-through] [--fit-rpt f]     ALMs, carry chains, MLAB groups, blocks (docs/alm.md)
 qcvfitter prepack --validate-rbf <quartus.rbf>           check every ALM/LAB of a Quartus fit with the legality model
-qcvfitter place | route | sta | asm | drc | bitsim       stubs (K3-K6)
+qcvfitter unfit <in.rbf> -o <prefix> [--pin f]     bitstream -> .json .pack .place .route .bits (K6)
+qcvfitter asm <json> <pack> <place> <route> [--bits f] [--qsf f] -o <out.rbf>   stage files -> .rbf (K6)
+qcvfitter asm --compare <a.rbf> <b.rbf>              differing configuration bits by class
+qcvfitter place | route | sta | drc | bitsim             stubs
 ```
 
 `info` prints the load time and peak memory, cell counts by type (the
@@ -78,6 +86,7 @@ src/formats/          header, regions, boundary pins; .pack .place .route .sta
 src/alm/              ALM/LAB legality model, .pack -> requirements, Quartus validation
 src/prepack/          the packer
 src/util/             JSON pull parser, text and name helpers
+src/asm/              K6: LAB model and codec, unfit, asm, bit classes, periphery, design rules
 tests/                unit tests, synth.sh, designs/, data/
 ```
 
