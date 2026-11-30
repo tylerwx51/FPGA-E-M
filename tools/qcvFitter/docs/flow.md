@@ -646,6 +646,55 @@ and a `protocol error` stop (burstcount 0) that the e2e script fails on.
 | `src/cmd/bitsim.cc` | `--models` |
 | `src/blocks/hps/hps_hooks.cc` | asm's DDR-pin check looks through the pad cell |
 
+### 9.6a d204602: what happened
+
+Everything up to routing works on the full design: the netlist rewrite
+(2 port inverters; 571 constant-0 M10K data bits in 41 blocks get drivers),
+prepack (195 memory LABs, the soc_system block with 2 port inverters and
+74 DDR3 pads, 7 dual-clock `QCV_M10K`, the three-node hub), the shell chosen
+from the `.qsys` hash, placement, the clock step (both PLL outputs, TCK and
+its inverse, the HPS port clock on the global network), and physmap
+(233,760 connections, among them the 10 `DCMUX` port-clock sinks, 277-325
+HPS input bits and 260 HPS outputs). **It does not route.**
+
+| Run (4 threads, shared desktop, `ulimit -v 8000000`) | ALMs | LABs used / 4,191 | place | router |
+|---|---:|---:|---|---|
+| flat, `--lab-inputs 36` (build default) | 37,683 | – | **no legal slot** after 196 s | – |
+| flat, 40 | 37,683 | – | no legal slot after 51 s | – |
+| flat, 46 (strict count) | 38,239 | 4,179 | legal, 2.0 min | 103k overused at iteration 1, 33.8k at 6, then rising (39.9k at 13); ~85 s per iteration; stopped |
+| same placement, `--pres-mult 1.3 --hist 1.0 --margin 14 --margin-max 30` | | | | 102.9k, 59.6k at 5, 44.5k at 9, rising at 10; stopped |
+| hierarchical (`QCV_HIER=1`), dense pack, 36 | 38,274 | – | no legal slot after 607 s | – |
+| hierarchical, dense, **40** | 37,496 | 4,176 | **legal**, 107 s (HPWL 1.17 M at the start) | 110k at 1, 42.2k at 6, 48.4k at 12 (FAILED, 543 s, 1,081k nodes in use, peak 1.36 GB) |
+
+Overuse at the end of the last run, by node type (nodes): H6 14,273, V2
+9,696, H3 8,001, TD 6,099, V4 5,723, V12 1,711, WM 1,251, GOUT 920, H14
+712. By region: columns x = 9..50 carry 800-1,160 overused nodes each,
+columns 51..88 (below the HPS) 90-350, columns 0..8 230-440. Unlike M1's
+46-input runs (93-100% TD), this is wire supply across the whole left
+two thirds of the die, where the engines sit along the DSP columns.
+
+For scale: the router converges on Quartus's placement of the same design
+(docs/router.md: 48k overused at iteration 1, 767k nodes, 101 iterations).
+Ours starts at 103-110k overused with 835-843k nodes: the placement needs
+about 30% more wire (K3b: HPWL 1.26x Quartus's, 4,160-4,180 LABs against
+Quartus's 3,877). The router and the 36/40-input rules cannot make that up;
+what stops d204602 is placement quality at 90% fill (and the 195 memory
+LABs, 64 of which hold one bit: the 21st bit of the `ke` tables). Not tried
+for time: M1's E3 loop from 40 (it repairs a few dozen TD hot spots, not 48k
+general wires), placing with `.sta`/congestion feedback at full scale.
+
+Timing (not required here; placement-only estimate of the hierarchical-40
+placement, `qcvfitter sta` without a route): clk50 +10.60 ns (311
+endpoints); pixel clock `u_pll|outclk[0]`, which is also the f2sdram port
+clock (`clk_clk = pclk`): −5.51 ns, 16,909 of 194,366 endpoints failing;
+TCK not analysed (docs/sta.md; the timing package is adding it).
+
+So the d204602 pin-level simulation of a qcvFitter bitstream (`bitsim/run.py
+test --dut unfit:<prefix>`) could not be run: there is no bitstream. The
+decoded Quartus bitstream of the same RTL passes that harness (docs/bitsim.md),
+and every block this design uses has passed through the open flow on a small
+design here or in F2a (MLAB, HPS, dual-clock M10K on the board, the hub).
+
 ### 9.6 Before the first HPS bitstream is loaded on a board
 
 drc D15-D17 prove that the bitstream's HPS/DDR side is the recorded shell
@@ -678,3 +727,18 @@ What they cannot prove, and what a person should check first:
    can freeze Linux; DDR3 writes into Linux memory (point 3); the
    configuration itself resets the FPGA-side interfaces, which Linux drivers
    for the bridges may not expect. None of these are visible to drc.
+
+### 9.7 Open
+
+- **d204602 does not route** (9.6a): placement quality at 90% fill. Next
+  steps belong to the placer: a start that may be illegal (M1 section 8),
+  congestion-driven spreading of the engine region, and fewer memory LABs
+  (the 64 one-bit `ke` LABs: per-ALM read addresses in one LAB, mlab.md 8,
+  would pack the two lanes' 21st bits together; or synthesis putting
+  21-bit tables in 20 + M10K).
+- **`build` on a clean checkout** needs the generated `.qsys`
+  (docs/hps.md 8.3).
+- MLAB initial contents stay untested: Yosys maps no memory with contents
+  to MLAB (board finding); d204602 does not need it.
+- MLAB memory and the HPS through the open flow rest on decode and
+  simulation, not on the board.
