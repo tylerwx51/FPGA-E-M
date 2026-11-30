@@ -640,3 +640,36 @@ and a `protocol error` stop (burstcount 0) that the e2e script fails on.
 | `src/flow/drc_blocks.cc` | D12 counts memory LABs and MLAB cells; D14 lets the HPS feed a clock mux `PLLIN` |
 | `src/cmd/bitsim.cc` | `--models` |
 | `src/blocks/hps/hps_hooks.cc` | asm's DDR-pin check looks through the pad cell |
+
+### 9.6 Before the first HPS bitstream is loaded on a board
+
+drc D15-D17 prove that the bitstream's HPS/DDR side is the recorded shell
+bit for bit and that the fabric touches the HPS only where the netlist says.
+What they cannot prove, and what a person should check first:
+
+1. **The shell itself.** It is Quartus's, copied (key `53cb6aed4335d29c`,
+   from `base.rbf`, which ran on this board). Run `qcvfitter shell check
+   tools/qcvFitter/shell/soc_system.shell <file.rbf>` once more by hand: 0
+   differences. Check the `.qsys` hash `build` printed is `ca2b0ead…`.
+2. **The preloader / U-Boot handoff** on the SD card must be the one
+   generated from the same `.qsys` (`hps_isw_handoff`): the DDR3 controller is
+   configured by the HPS software, not by the bitstream. A mismatched
+   handoff and a running DDR3 controller is the main way to crash Linux.
+3. **Load from U-Boot, or with the f2sdram bridges disabled**, the first
+   time. Loading a new FPGA image while Linux runs and the FPGA-to-SDRAM
+   ports are enabled lets the fabric issue DDR3 traffic during configuration;
+   the bridge reset (`fpga2sdram` in the SDRAM controller's `fpgaportrst`)
+   should be held until the image is in user mode. A fabric that writes DDR3
+   (port 1 of fdtd2d, `f2c_hps`) writes wherever its addresses point: check
+   that the design's DDR window (fdtd2d: `DDR_BASE`, 16 MB) is reserved from
+   Linux (`mem=` or a reserved-memory node), or Linux memory is overwritten.
+4. **Timing.** Our sta does not meet timing on the large designs (pixel
+   clock); the f2sdram port clocks are the fabric clock, and a timing failure
+   on the Avalon side can hang the port (waitrequest never seen), which U-Boot
+   or Linux will then see as a stuck bridge, not a crash. The fabric side is
+   modelled only by our sta.
+5. **What could go wrong with the HPS running:** a bus hang on the f2sdram
+   ports (bad handshake timing) stalls the SDRAM controller's other ports and
+   can freeze Linux; DDR3 writes into Linux memory (point 3); the
+   configuration itself resets the FPGA-side interfaces, which Linux drivers
+   for the bridges may not expect. None of these are visible to drc.
