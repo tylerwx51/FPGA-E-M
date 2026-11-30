@@ -280,6 +280,7 @@ private:
   std::vector<uint8_t> dirty;     // per net: tree changed since the last timing update
   std::vector<NetResult> snap;    // per net: the trees given to the timing hook
   bool hook_called = false;
+  int cur_iter = 0;
   void clear_force() {
     for (Conn &c : conns)
       c.force = false;
@@ -478,8 +479,15 @@ bool Router::congested(const Conn &c) const {
   if (c.sink == NO_ID || c.force)
     return true;
   const Net &n = nets[c.net];
+  bool hot_ok = !hot.empty();
+  if (hot_ok && O.hot_frac < 1.f) {
+    // Deterministic subset: a hash of the connection and the iteration.
+    uint64_t h = (uint64_t(&c - conns.data()) + 1) * 0x9E3779B97F4A7C15ull ^ (uint64_t(cur_iter) * 0xC2B2AE3D27D4EB4Full);
+    h ^= h >> 29;
+    hot_ok = double(h % 1000000) < O.hot_frac * 1e6;
+  }
   for (uint32_t v = c.sink; v != NO_ID; v = n.tree.at(v).parent)
-    if (occ[v] > 1 || (!hot.empty() && hot[size_t(g.x(v)) * 128 + size_t(g.y(v))]))
+    if (occ[v] > 1 || (hot_ok && hot[size_t(g.x(v)) * 128 + size_t(g.y(v))]))
       return true;
   return false;
 }
@@ -849,6 +857,7 @@ Result Router::run() {
   bool success = false;
   for (int it = 1; it <= O.max_iters; it++) {
     Timer ti;
+    cur_iter = it;
     // Nets with something to do, biggest first.
     std::vector<uint32_t> work;
     for (uint32_t ni = 0; ni < nets.size(); ni++) {

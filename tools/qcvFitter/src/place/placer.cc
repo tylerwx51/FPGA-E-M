@@ -277,7 +277,7 @@ private:
   void revert(Worker &w);
   // ---- cost
   void bb_full(int n, BB &b, const Worker *w = nullptr) const;
-  double net_cost(int n, const BB &b) const;
+  double net_cost(int n, const BB &b, const Worker *w = nullptr) const;
   void recompute_all();
   void update_crit();
   void update_penalty();
@@ -1717,14 +1717,17 @@ void Placer::bb_full(int n, BB &b, const Worker *w) const {
   }
 }
 
-double Placer::net_cost(int n, const BB &b) const {
+double Placer::net_cost(int n, const BB &b, const Worker *w) const {
   int h = (b.x1 - b.x0) + (b.y1 - b.y0);
   if (h == 0)
     return 0;
   double c = double(wfac[n]) * h;
   if (!wstar.empty() && wstar[n] > 0) {
     int d = pdrv[n];
-    int ex = std::max(px[d] - b.x0, b.x1 - px[d]), ey = std::max(py[d] - b.y0, b.y1 - py[d]);
+    int dx = px[d], dy = py[d];
+    if (w && w->par && owner[d] != w->id) // another worker's atom: the phase snapshot (as bb_full)
+      dx = snx[d], dy = sny[d];
+    int ex = std::max(dx - b.x0, b.x1 - dx), ey = std::max(dy - b.y0, b.y1 - dy);
     c += double(wstar[n]) * (ex + ey);
   }
   if (o.cong_weight > 0 && !pen_ps.empty()) {
@@ -1864,7 +1867,7 @@ double Placer::eval_delta(Worker &w) {
           int n = m.an[k];
           if (w.lph[n] != w.phase) {
             bb_full(n, w.lbb[n], &w);
-            w.lcost[n] = net_cost(n, w.lbb[n]);
+            w.lcost[n] = net_cost(n, w.lbb[n], &w);
             w.lph[n] = w.phase;
           }
         }
@@ -1896,7 +1899,7 @@ double Placer::eval_delta(Worker &w) {
         if (w.par) {
           if (w.lph[n] != w.phase) {
             bb_full(n, w.lbb[n], &w);
-            w.lcost[n] = net_cost(n, w.lbb[n]);
+            w.lcost[n] = net_cost(n, w.lbb[n], &w);
             w.lph[n] = w.phase;
           }
           w.tbb[t] = w.lbb[n];
@@ -1971,7 +1974,7 @@ double Placer::eval_delta(Worker &w) {
     int n = w.touched[t];
     if (w.tfull[t])
       bb_full(n, w.tbb[t], &w);
-    w.tcost[t] = net_cost(n, w.tbb[t]);
+    w.tcost[t] = net_cost(n, w.tbb[t], &w);
     d += w.tcost[t] - w.tocost[t];
   }
   return d;
@@ -2281,6 +2284,11 @@ bool Placer::propose_chain_swap(Worker &w, int a, int r) {
       continue;
     const auto &cb = m.chains[d];
     int hb = cb[0];
+    // Parallel phase: another worker's chain is moving under us; its
+    // position and shape must not be read (Q1: this made 4-thread placement
+    // depend on thread timing).
+    if (w.par && owner[hb] != w.id)
+      continue;
     if (std::abs(px[hb] - px[ha]) > r || std::abs(py[hb] - py[ha]) > r || !movable[hb] ||
         pz[hb] != pz[ha] || cmode[d] != cmode[c] || cmode[c] == 3) // same head slot and shape: both stay legal
       continue;

@@ -164,7 +164,7 @@ int cmd_build(int argc, char **argv) {
     // reference pin reaches it and each buffer on a clock mux its pad, PLL
     // counter or logic can reach.
     std::vector<std::string> a = {json, P + ".pack", "-o", P + ".place", "--qsf", qsf, "--seed", std::to_string(seed),
-                                  "--threads", th, "--skip-type", "CMUXHG,CMUXVG,FPLL"};
+                                  "--threads", th, "--skip-type", "CMUXHG,CMUXVG,FPLL", "--star-weight", "1"};
     if (!pins.empty())
       a.insert(a.end(), {"--pins", pins});
     if (!banks.empty())
@@ -196,7 +196,7 @@ int cmd_build(int argc, char **argv) {
       return finish(rc);
     }
     std::vector<std::string> b = {json, P + ".pack", "-o", P + ".place", "--qsf", qsf, "--seed", std::to_string(seed),
-                                  "--threads", th, "--skip-type", "CMUXHG,CMUXVG,FPLL"};
+                                  "--threads", th, "--skip-type", "CMUXHG,CMUXVG,FPLL", "--star-weight", "1"};
     if (!pins.empty())
       b.insert(b.end(), {"--pins", pins});
     if (!banks.empty())

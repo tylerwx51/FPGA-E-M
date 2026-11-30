@@ -214,6 +214,8 @@ int cmd_route(int argc, char **argv) {
       ro.timing_every = atoi(val());
     else if (a == "--timing-dense")
       ro.timing_dense = atoi(val());
+    else if (a == "--hot-frac")
+      ro.hot_frac = float(atof(val()));
     else if (a == "--hot-stall")
       ro.hot_stall = float(atof(val()));
     else if (a == "--timing-until")
