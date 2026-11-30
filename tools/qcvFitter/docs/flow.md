@@ -538,6 +538,11 @@ to be wrong**: the pixel-clock domain misses timing by 35.6 ns in our model
 parts most likely to work. A version with timing closure needs a
 timing-driven router in `build` and placement with `.sta` feedback.
 
+**BRD (30 Nov, docs/board.md):** the loader, JTAG hub, PLL lock and
+frequencies, LAB logic, every M10K configuration of the flow, DSP and the
+open-drain pads are now confirmed on the board; step 4 there has 8703173.
+The paragraph below is the state before.
+
 Not verified on hardware: the extrapolated Yosys M10K configurations
 (m10k.md 4.3; 8703173 uses only those), the open-drain and I/O-register
 encodings (copied from Quartus's decoded pads, modelled in bitsim from the

@@ -260,6 +260,14 @@ product register in Yosys's cell name):
 | the shared k is X (cell A) in ours, Y in Quartus | Yosys's `mul2dsp` puts h5_k on A; equivalent, no setting differs because all operand bits are routed |
 | e10 / h6 blocks Quartus left single (engines 27-31) | Quartus had spare blocks and used one per multiplier; ours pairs them (99 blocks); the second slot's signs, registers and `DATA_INV` then differ by construction |
 
+**Board test (BRD, 30 Nov, docs/board.md 3.4):** signed 18x18 single and
+paired, 27x27, 9x9, with operand and product registers in the block and
+without, and an operand through an inverter (`DATA_INV` on routed bits,
+taken as non-inverting at 0), built by the flow and run on the DE10-Nano:
+the products' signature equals the RTL. That confirms the arithmetic, the
+bit orders, `DATA_INV` on routed bits and the register enables in slot 0 on
+silicon. Unsigned multiplies and clock slots other than 0 remain untested.
+
 ## 7. Hooks in shared files
 
 All marked `// B3` in the code.
