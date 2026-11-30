@@ -119,7 +119,8 @@ void check_pack(const Netlist &nl, const PackedNetlist &p, const std::string &wh
   }
   for (const auto &b : p.blocks)
     for (const auto &r : b.roles)
-      mark(r.second);
+      if (r.first.compare(0, 2, "x.") != 0) // x.* values are keys (pad options), not cells
+        mark(r.second);
   size_t missing = 0, twice = 0;
   for (size_t c = 0; c < nl.cells.size(); c++) {
     missing += seen[c] == 0;

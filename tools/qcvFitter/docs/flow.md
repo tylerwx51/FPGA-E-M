@@ -554,3 +554,8 @@ Open:
 - Unsigned DSP multiplies in synthesis (8.4).
 - Input and output-enable I/O registers, other tristates, MLAB memory and
   HPS in `physmap` (refused with an error).
+- ctest `b5_fdtd2d` fails before any fitter code runs: `tests/b5/synth_commit.sh`
+  stops in Yosys (`QCV_M10K` referenced by d204602's dual-clock snapshot RAM
+  `u_snap.u_ring` is not declared). `synth/` and that script are unchanged
+  since this branch's base (4fcc66f), so it predates F2a. The rest of the
+  suite passes (117 of 118 at the end of F2a).
