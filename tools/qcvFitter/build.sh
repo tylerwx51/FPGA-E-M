@@ -2,6 +2,7 @@
 # Builds qcvfitter and its unit tests, then runs them.
 #
 #   nix develop -c tools/qcvFitter/build.sh [--no-test] [cmake args...]
+#   QCV_JOBS=N sets the number of parallel compile jobs (default 4).
 #
 # Output: tools/qcvFitter/build/qcvfitter (build/ is ignored by git).
 # The dev shell has no cmake and no liblzma headers (Mistral needs both), and
@@ -29,7 +30,8 @@ for a in "$@"; do
   if [ "$a" = --no-test ]; then test=0; else args+=("$a"); fi
 done
 cmake -S "$HERE" -B "$BUILD" -DMISTRAL_ROOT="$MISTRAL_ROOT" -DCMAKE_BUILD_TYPE=Release "${args[@]}" >/dev/null
-cmake --build "$BUILD" -j"$(nproc)"
+# The machine is shared by several agents: 4 jobs unless QCV_JOBS says otherwise.
+cmake --build "$BUILD" -j"${QCV_JOBS:-4}"
 if [ "$test" = 1 ]; then
   ctest --test-dir "$BUILD" --output-on-failure
 fi
