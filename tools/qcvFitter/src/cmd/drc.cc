@@ -42,11 +42,13 @@ int cmd_drc(int argc, char **argv) {
       in.allow_timing_fail = true;
     else if (a == "--compressed-ok")
       in.compressed_ok = true;
+    else if (a == "--shell") // F2c: the recorded HPS/DDR shell (D15-D17)
+      in.shell_path = val();
     else if (a[0] != '-' && rbf.empty())
       rbf = a;
     else {
       fprintf(stderr, "usage: qcvfitter drc <in.rbf> --qsf f [--netlist j] [--pins quartus.pin] [--route f] [--sta f]\n"
-                      "                     [--allow-timing-fail] [--compressed-ok] [-o report]\n");
+                      "                     [--allow-timing-fail] [--compressed-ok] [--shell f.shell] [-o report]\n");
       return 1;
     }
   }

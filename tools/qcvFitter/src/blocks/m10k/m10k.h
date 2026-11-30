@@ -170,5 +170,10 @@ void asm_block(CV &cv, const Netlist &nl, const PackedBlock &B, const Site &s,
 // Placement: every M10K site can hold every supported configuration.
 std::vector<Site> sites(const CV &cv);
 
+// F2c: constant-0 write data bits of MISTRAL_M10K / QCV_M10K cells whose port
+// can write get a real driver, a MISTRAL_NOT of constant 1 per block
+// (m10k_ties.cc). Called by the Yosys JSON reader before finalize.
+void tie_constant_data(Netlist &nl, std::vector<std::string> &notes);
+
 } // namespace m10k
 } // namespace qcv

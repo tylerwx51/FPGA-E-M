@@ -183,6 +183,10 @@ std::string instance_path_from_name(std::string_view name);
 
 struct ReadOptions {
   std::string top;            // module to read; default: the one with attribute top
+  // F2c: the fitter's rewrites (soc_system waitrequest/h2f_reset, constant-0
+  // M10K write data drivers; hps_netlist.h, m10k.h). `qcvfitter info` turns
+  // them off to report Yosys's netlist as written.
+  bool fitter_rewrites = true;
 };
 // Reads Yosys `write_json` output. Throws qcv::Error on malformed input.
 Netlist read_yosys_json(const std::string &path, const ReadOptions &opt = {});

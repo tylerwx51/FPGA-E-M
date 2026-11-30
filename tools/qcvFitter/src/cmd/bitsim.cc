@@ -77,6 +77,7 @@ int cmd_bitsim(int argc, char **argv) {
   long cycles = 2000;
   int seed = 1;
   std::string ref_netlist;
+  std::vector<std::string> extra_models;
   for (int i = 0; i < argc; i++) {
     std::string a = argv[i];
     auto val = [&]() -> std::string {
@@ -100,11 +101,16 @@ int cmd_bitsim(int argc, char **argv) {
       work = val();
     else if (a == "--ref-netlist")
       ref_netlist = val();
+    else if (a == "--models") { // F2c: simulation models of black boxes (soc_system), for both sides
+      std::string v = val();      // split() returns views into it
+      for (auto &m : split(v, ','))
+        extra_models.push_back(std::string(m));
+    }
     else if (a[0] != '-' && rbf.empty())
       rbf = a;
     else {
       fprintf(stderr, "usage: qcvfitter bitsim <in.rbf> --rtl <dir|file.v> --sdc f [--pins f.pin] [--top T]\n"
-                      "                        [--cycles N] [--seed S] [-o workdir]\n");
+                      "                        [--cycles N] [--seed S] [-o workdir] [--ref-netlist j] [--models a.v,b.v]\n");
       return 1;
     }
   }
@@ -306,6 +312,7 @@ int cmd_bitsim(int argc, char **argv) {
   }
   models.push_back(qsrc + "/src/blocks/pll/altera_pll_sim.v");
   models.push_back(qsrc + "/bitsim/models/qcv_jtag_idle.v");
+  models.insert(models.end(), extra_models.begin(), extra_models.end());
   // The reference: the RTL, or a netlist written as Verilog.
   std::vector<std::string> refsrc = srcs;
   if (!ref_netlist.empty()) {

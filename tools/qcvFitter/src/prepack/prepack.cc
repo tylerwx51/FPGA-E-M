@@ -19,6 +19,7 @@
 
 #include "alm/packreq.h"
 #include "blocks/m10k/m10k.h"
+#include "blocks/hps/hps_netlist.h"
 #include "blocks/mlab/mlab_legal.h"
 #include "blocks/hps/hps_hooks.h"
 #include "device/device.h"
@@ -106,6 +107,7 @@ struct Packer {
   std::vector<int32_t> pushed_by;     // per LUT cell: the NOT folded on its output side
   std::vector<int32_t> alm_of;        // per cell: ALM index
   std::vector<uint8_t> ff_done;       // per cell (FF): placed
+  std::vector<uint8_t> hps_not;       // per cell: soc_system port inverter (F2c, blocks/hps/hps_netlist.h)
   std::unordered_map<int32_t, std::vector<uint32_t>> ffs_by_d; // net -> FFs with that DATAIN
   std::vector<ProtoAlm> alms;
   std::vector<uint8_t> alm_arith;
@@ -131,6 +133,10 @@ struct Packer {
       if (nl.cells[c].kind != CellKind::NOT)
         continue;
       st.not_total++;
+      if (!hps_not.empty() && hps_not[c]) {
+        ctx.absorbed[c] = 1; // part of the soc_system block: no LUT, and not resolved through (its output is routed)
+        continue;
+      }
       int32_t y = pin(c, "Q"), x = pin(c, "A");
       if (y < 0)
         continue;
@@ -857,6 +863,27 @@ PackedNetlist prepack(const Netlist &nl, const PrepackOptions &opt, PrepackStats
     throw Error("prepack: " + padp.errors[0]);
   std::vector<uint8_t> pad_taken(nl.cells.size(), 0);
   for (uint32_t c : padp.taken) pad_taken[c] = 1;
+  // F2c: the soc_system block holds its waitrequest port inverters and the DDR3
+  // pads (configured by the shell, never placed or routed by the fabric flow).
+  std::string soc_err;
+  int32_t soc = hps::find_soc_cell(nl, &soc_err);
+  if (!soc_err.empty())
+    throw Error("prepack: " + soc_err);
+  std::vector<std::pair<std::string, std::string>> soc_roles;
+  if (soc >= 0) {
+    P.hps_not.assign(nl.cells.size(), 0);
+    for (int k = 0; k < 2; k++)
+      if (int32_t c = hps::port_inverter(nl, uint32_t(soc), k); c >= 0) {
+        P.hps_not[size_t(c)] = 1;
+        soc_roles.push_back({"not" + std::to_string(k), nl.cells[size_t(c)].name});
+      }
+    for (uint32_t c : hps::ddr_pads(nl, uint32_t(soc))) {
+      if (pad_taken[c])
+        throw Error("prepack: DDR3 pad " + nl.cells[c].name + " taken by the I/O packer");
+      pad_taken[c] = 1;
+      soc_roles.push_back({"ddr", nl.cells[c].name});
+    }
+  }
   P.fold_inverters();
   for (uint32_t c : dspr.taken) if (nl.cells[c].kind == CellKind::NOT) P.ctx.absorbed[c] = 1, st.not_kept--; // B3: DATA_INV
   P.build_functions();
@@ -955,8 +982,10 @@ PackedNetlist prepack(const Netlist &nl, const PrepackOptions &opt, PrepackStats
       const std::string &ty = nl.type_name(C);
       if (ty.find("altera_pll") != std::string::npos)
         b.type = "FPLL", b.roles = {{"pll", C.name}};
-      else if (ty.find("soc_system") != std::string::npos)
+      else if (ty.find("soc_system") != std::string::npos) {
         b = hps::prepack_block(C.name); // H2: type HPS_FPGA2SDRAM, fixed site hps::fixed_site()
+        b.roles.insert(b.roles.end(), soc_roles.begin(), soc_roles.end()); // F2c: port inverters, DDR3 pads
+      }
       else if (ty == "cyclonev_jtag") // B5: hard JTAG block (src/blocks/jtag)
         b.type = "CTRL", b.roles = {{"jtag", C.name}};
       else if (ty.find("sld_virtual_jtag") != std::string::npos)

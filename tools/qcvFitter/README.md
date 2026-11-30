@@ -77,6 +77,7 @@ Tests (`tests/`):
 | `bs_*` (`tests/bs.cmake`) | BS: the decoded Quartus bitstream simulated at the pins against the RTL and the NumPy model (`make test`/`test-live`/`status` equivalents; opt-in `QCV_BS=1` for the long ones), unfit's input pads ([docs/bitsim.md](docs/bitsim.md)) |
 | `int`, `int_*` (`tests/int.cmake`) | INT: six small designs and the calibration designs (3 seeds) RTL -> Yosys -> `build` -> drc -> bitsim (2000 cycles) -> byte-exact round trip; drc negative tests; drc on Quartus's calibration files; round trips of ddr_test and the two fits unfit was reported to crash on (docs/flow.md) |
 | `f2a`, `f2a_*` (`tests/f2a.cmake`) | F2a: five block designs (M10K, DSP, PLL with I/O register, open drain, JTAG hub + probe) through synthesis, `build`, drc, bitsim against the RTL and the round trip; drc negative tests for D8 and D12-D14; 8703173's RTL in the pin-level harness (opt-in `QCV_F2A_BS=1`) ([docs/flow.md](docs/flow.md) 8) |
+| `f2c`, `f2c_*` (`tests/f2c.cmake`) | F2c: MLAB memory and the HPS through the flow: `f2c_mlab`, `f2c_hps` (soc_system with a deterministic HPS model), `f2c_hps_ddr` (hw/hps_ddr), `f2c_m10k_const0`, drc negative tests for D15-D17 ([docs/flow.md](docs/flow.md) 9, [docs/hps.md](docs/hps.md) 8) |
 | `route`, `route_calib*` (K4) | router and independent checker: Quartus's routing of the calibration designs reduced to endpoints (`data/route/`), rerouted from scratch, with LUT input permutation, locked clocks, 90% locked, a region, boundary pins; the checker is shown to catch corrupted results |
 
 ## Commands

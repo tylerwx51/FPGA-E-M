@@ -170,8 +170,9 @@ assembler encodes (docs/asm.md section 3), and the router's netlist front end
   gap, not a correctness one.
 - **Blocks** (F2a, section 8): M10K, DSP, FPLL, the hard JTAG block, I/O
   output registers, open-drain pads, PLL-fed and cell-less clock buffers.
-  Anything else (MLAB memory, HPS, other bidirectional pads, other I/O
-  registers) is an error, so nothing is silently left unrouted.
+  F2c (section 9) adds MLAB memory LABs and the soc_system block. Anything
+  else (other bidirectional pads, other I/O registers) is an error, so
+  nothing is silently left unrouted.
 
 ### 3.2 LAB input limit
 
@@ -235,10 +236,15 @@ runs it with the netlist, `.route` and `.sta`.
 | D11 | the timing report has no failing constrained setup path (`--allow-timing-fail` turns failures into notes, printed) |
 | D12 | (F2a) every M10K, DSP, FPLL and CTRL block decodes into cells (unfit's decoders: no setting outside their model; FPLL(0,73)'s aux bit alone is allowed), and the bitstream has as many M10K blocks, multipliers, PLLs and JTAG blocks as the netlist |
 | D13 | (F2a) every block clock input in use (LAB `CLKIN`, M10K `CLKIN.0/1`, DSP `CLKIN.0-2`, the pad's `CLKOUT.0`) is fed by a global clock mux output, the PLL feedback input by a mux's `CLKFBOUT`; no M10K clock from local routing |
+| D15 | (F2c) HPS/DDR shell: every shell-owned bit equals the recorded shell (`shell_diff`), and the shell `unfit` reads back from the bitstream has the recorded key; a design without soc_system: no HPS block setting or HPS inverter away from its default and no shell-owned setting of the recorded shell configured; a soc_system design without `--shell` fails |
+| D16 | (F2c) every soc_system input bit is routed (a netlist net: its tree starts at a root the `.route` gives that net, from a block output; the `.route` pin is that net; inverter clear) or tied (a netlist constant: unrouted, inverter = NOT value) exactly as the netlist says; the generated tie-offs of the HDL likewise; each read output's `.route` root is the netlist net, waitrequest's is its port inverter's output (cmd_ready); the port clock comes from a clock mux output; `RIGHT_CLOCK_SEL[0]` = 2 exactly when the netlist reads h2f_reset (and a clock mux output takes it), every other index 3, `TOP_CLOCK_SEL` default |
+| D17 | (F2c) no routing tree reaches an input the shell ties (CFG_*, HPS_BOOT, HPS_DBG_APB), an input of a shell pad (DDR3, reference voltage) or of a shell block (DQS16, DLL, TERM, SERPAR, LVL), carries a shell-owned wire, or starts at a shell pad |
 | D14 | (F2a) every FPLL with settings decodes (`pll::decode`), each of its settings has a provenance in docs/pll.md (computed, fitted or copied), it implements an `altera_pll` request of the netlist (frequency, phase, duty of every output), and every clock mux output in use that selects a PLL counter selects an enabled one |
 
 HPS and configuration pins are dedicated and not fabric GPIO, so they are
-outside D8-D10. `--compressed-ok` is for reference files from Quartus only:
+outside D8-D10: with `--shell`, D9 skips the shell's pad blocks, which D15
+and D17 check. D12 also counts memory LABs (an opaque one fails) and
+`MISTRAL_MLAB` cells against the netlist (F2c). `--compressed-ok` is for reference files from Quartus only:
 D1 does not re-serialise them, and D2 reports option-RAM strips 4, 5
 (COMPRESSION_DIS and the compressed-stream field, G3) and 7 (a per-design
 field) as notes.
@@ -557,10 +563,182 @@ Open:
   `cyclonev_jtag`.
 - The router is not deterministic with threads (8.1).
 - Unsigned DSP multiplies in synthesis (8.4).
-- Input and output-enable I/O registers, other tristates, MLAB memory and
-  HPS in `physmap` (refused with an error).
+- Input and output-enable I/O registers, other tristates in `physmap`
+  (refused with an error). MLAB memory and the HPS: section 9.
 - ctest `b5_fdtd2d` fails before any fitter code runs: `tests/b5/synth_commit.sh`
   stops in Yosys (`QCV_M10K` referenced by d204602's dual-clock snapshot RAM
   `u_snap.u_ring` is not declared). `synth/` and that script are unchanged
   since this branch's base (4fcc66f), so it predates F2a. The rest of the
   suite passes (117 of 118 at the end of F2a).
+
+## 9. MLAB memory and the HPS (work package F2c, 30 Nov)
+
+F2c carries memory LABs (MLAB RAM) and the HPS (`soc_system`) through
+`physmap`, the router, `asm`, `drc` and `bitsim`. The HPS details (the
+netlist rewrite for `waitrequest` and `h2f_reset`, DDR3 pads, the shell in
+`build`) are in docs/hps.md 8.
+
+### 9.1 What passes
+
+| Design (ctest) | Covers | build + drc | bitsim | round trip |
+|---|---|---|---|---|
+| `f2c_mlab` (`tests/designs/f2c_mlab`) | four MLAB memories: 32x8 asynchronous read, 32x12 with the read register in the memory ALMs and its own write enable, 16x4 (constant address bit folded), 32x24 over two memory LABs with write data from another memory's read | PASS, 17/17 rules | 2,000 cycles against the RTL, 0 differing, 1,928 output changes; all 5 memory LABs decode | identical |
+| `f2c_hps` (`tests/designs/f2c_hps`) | soc_system on the 50 MHz clock: bursts of 2 or 4 beats written on port 1 and read back on port 0, both waitrequests read through the port inverter, `h2f_reset` as the reset (through a register) and straight to LED[7], constant address bits and byteenable as ties | PASS, 17/17 rules (D15-D17 included) | 2,000 cycles against the RTL with `tests/f2c/soc_system_tb.v` on both sides, 0 differing, 504 output changes; negative control: the RTL reading `wr_wait` with the wrong polarity differs in 1,961 cycles | identical; the shell unfit reads back has the recorded key `53cb6aed4335d29c`, `shell check` 0 differences, Quartus's `base.rbf` decodes to the same key |
+| `f2c_hps_ddr` (`hw/hps_ddr`, staged) | the DDR test design: PLL at 150 MHz, source/probe on the hub, `h2f_reset` to the probe and a LED | PASS with `--allow-timing-fail` (D11: 150 MHz domain −11.1 ns; the rest 17/17) | 3,000 cycles against the pre-fit netlist, 0 differing, 1,772 output changes | identical, shell key as above |
+| `f2c_drc_negative` | 15 corruptions of the two builds above | 15 of 15 caught by their rule; clean files pass every rule | | |
+| `f2c` | the rewrite: port inverter, double inversion into the reader, h2f_reset buffer, idempotent (same hash on a second read) | | | |
+
+`f2c_hps` and `f2c_hps_ddr` need the generated `soc_system.qsys` (main
+checkout, docs/hps.md 8.3) and are skipped without it.
+
+### 9.2 Memory LABs in `physmap`
+
+`mlab::from_pack` reads the LAB from its ALMs (constant address bits folded
+to unrouted pins, as asm encodes them); then: write address on F1 of ALMs
+2 3 7 6 1, write data on E0/E1, write enable on DATAIN.2, write clock on
+CLKIN.0 (a global clock only), read address on A B C D F0 of each used
+ALM, read data rooted on FFT1 / FFB0, read registers on FFT0 / FFB1. One
+output each: the first version also offered FFx1L (as for LUTs), the router
+left it unused, and the decoder could not explain the `xDFF1L = nlut`
+setting asm wrote for it (4 of 5 LABs stayed opaque). drc did not notice
+that, so D12 now counts memory LABs: an opaque one, or a `MISTRAL_MLAB`
+count different from the netlist's, fails.
+
+### 9.3 bitsim
+
+`qcvfitter bitsim --models a.v,b.v` adds simulation models of black boxes
+to both sides. `tests/f2c/soc_system_tb.v` is a deterministic HPS for
+iverilog: 128 words of 256 bits, burst writes and reads, LFSR-driven
+waitrequests and read gaps, `h2f_reset_reset_n` released after 24 clocks,
+and a `protocol error` stop (burstcount 0) that the e2e script fails on.
+
+### 9.4 drc negative tests (`test_f2c drc-negative`, ctest `f2c_drc_negative`)
+
+| Corruption | Rule |
+|---|---|
+| the HPS design checked without `--shell` | D15 (does not run) |
+| a DQS16 setting of the shell back to its default | D15 |
+| an f2sdram `CFG_*` inverter of the shell flipped | D15 |
+| the clean bitstream against a shell with another key | D15 |
+| a no-HPS design (f2c_mlab) with an HPS tie-off inverter set | D15 |
+| a no-HPS design with the DDR3 shell applied | D15 |
+| `f2h_sdram1_address[26]` (0 in the netlist) reads 1 | D16 |
+| a tie-off of the generated HDL (value 0) reads 1 | D16 |
+| `RIGHT_CLOCK_SEL[0]` = 3 while the design reads h2f_reset | D16 |
+| a `f2h_sdram1_writedata` bit re-pointed at an unused wire | D16 |
+| a `.route` that roots waitrequest itself (not cmd_ready) at CMD_READY | D16 |
+| a shell-tied HPS input (`CFG_RFIFO_CPORT_MAP`) reached by routing | D17 |
+| an input of a shell block (`LVL(17,0).CORE_DQCLK`) routed (no fabric source reaches the DDR3 pads' own inputs) | D17 |
+| a memory LAB with `WRITE_EN` flipped (outside the model) | D12 |
+| a memory LAB's write clock re-pointed off the clock network | D13 |
+
+### 9.5 Shared files changed
+
+| File | Why |
+|---|---|
+| `src/netlist/yosys_json.cc` | one call: `hps::rewrite_netlist` before `finalize` (every stage sees the same netlist) |
+| `src/alm/packreq.cc` | soc_system outputs are not global (clock-network) nets |
+| `src/prepack/prepack.cc` | port inverters and DDR3 pads become roles of the soc_system block (never LUTs or GPIO blocks) |
+| `src/flow/physmap.{h,cc}` | memory LABs, the soc_system block, the HPS-fed clock buffer (endpoints and the clock step) |
+| `src/cmd/build.cc` | shell selection (`--shell`, `--qsys`), shell pins in the `.pin`, `--shell` to asm and drc |
+| `src/flow/drc_gate.{h,cc}`, `src/cmd/drc.cc` | `--shell`, D15-D17 called, D9 skips the shell's pads |
+| `src/flow/drc_blocks.cc` | D12 counts memory LABs and MLAB cells; D14 lets the HPS feed a clock mux `PLLIN` |
+| `src/cmd/bitsim.cc` | `--models` |
+| `src/blocks/hps/hps_hooks.cc` | asm's DDR-pin check looks through the pad cell |
+
+### 9.6a d204602: what happened
+
+Everything up to routing works on the full design: the netlist rewrite
+(2 port inverters; 571 constant-0 M10K data bits in 41 blocks get drivers),
+prepack (195 memory LABs, the soc_system block with 2 port inverters and
+74 DDR3 pads, 7 dual-clock `QCV_M10K`, the three-node hub), the shell chosen
+from the `.qsys` hash, placement, the clock step (both PLL outputs, TCK and
+its inverse, the HPS port clock on the global network), and physmap
+(233,760 connections, among them the 10 `DCMUX` port-clock sinks, 277-325
+HPS input bits and 260 HPS outputs). **It does not route.**
+
+| Run (4 threads, shared desktop, `ulimit -v 8000000`) | ALMs | LABs used / 4,191 | place | router |
+|---|---:|---:|---|---|
+| flat, `--lab-inputs 36` (build default) | 37,683 | – | **no legal slot** after 196 s | – |
+| flat, 40 | 37,683 | – | no legal slot after 51 s | – |
+| flat, 46 (strict count) | 38,239 | 4,179 | legal, 2.0 min | 103k overused at iteration 1, 33.8k at 6, then rising (39.9k at 13); ~85 s per iteration; stopped |
+| same placement, `--pres-mult 1.3 --hist 1.0 --margin 14 --margin-max 30` | | | | 102.9k, 59.6k at 5, 44.5k at 9, rising at 10; stopped |
+| hierarchical (`QCV_HIER=1`), dense pack, 36 | 38,274 | – | no legal slot after 607 s | – |
+| hierarchical, dense, **40** | 37,496 | 4,176 | **legal**, 107 s (HPWL 1.17 M at the start) | 110k at 1, 42.2k at 6, 48.4k at 12 (FAILED, 543 s, 1,081k nodes in use, peak 1.36 GB) |
+
+Overuse at the end of the last run, by node type (nodes): H6 14,273, V2
+9,696, H3 8,001, TD 6,099, V4 5,723, V12 1,711, WM 1,251, GOUT 920, H14
+712. By region: columns x = 9..50 carry 800-1,160 overused nodes each,
+columns 51..88 (below the HPS) 90-350, columns 0..8 230-440. Unlike M1's
+46-input runs (93-100% TD), this is wire supply across the whole left
+two thirds of the die, where the engines sit along the DSP columns.
+
+For scale: the router converges on Quartus's placement of the same design
+(docs/router.md: 48k overused at iteration 1, 767k nodes, 101 iterations).
+Ours starts at 103-110k overused with 835-843k nodes: the placement needs
+about 30% more wire (K3b: HPWL 1.26x Quartus's, 4,160-4,180 LABs against
+Quartus's 3,877). The router and the 36/40-input rules cannot make that up;
+what stops d204602 is placement quality at 90% fill (and the 195 memory
+LABs, 64 of which hold one bit: the 21st bit of the `ke` tables). Not tried
+for time: M1's E3 loop from 40 (it repairs a few dozen TD hot spots, not 48k
+general wires), placing with `.sta`/congestion feedback at full scale.
+
+Timing (not required here; placement-only estimate of the hierarchical-40
+placement, `qcvfitter sta` without a route): clk50 +10.60 ns (311
+endpoints); pixel clock `u_pll|outclk[0]`, which is also the f2sdram port
+clock (`clk_clk = pclk`): −5.51 ns, 16,909 of 194,366 endpoints failing;
+TCK not analysed (docs/sta.md; the timing package is adding it).
+
+So the d204602 pin-level simulation of a qcvFitter bitstream (`bitsim/run.py
+test --dut unfit:<prefix>`) could not be run: there is no bitstream. The
+decoded Quartus bitstream of the same RTL passes that harness (docs/bitsim.md),
+and every block this design uses has passed through the open flow on a small
+design here or in F2a (MLAB, HPS, dual-clock M10K on the board, the hub).
+
+### 9.6 Before the first HPS bitstream is loaded on a board
+
+drc D15-D17 prove that the bitstream's HPS/DDR side is the recorded shell
+bit for bit and that the fabric touches the HPS only where the netlist says.
+What they cannot prove, and what a person should check first:
+
+1. **The shell itself.** It is Quartus's, copied (key `53cb6aed4335d29c`,
+   from `base.rbf`, which ran on this board). Run `qcvfitter shell check
+   tools/qcvFitter/shell/soc_system.shell <file.rbf>` once more by hand: 0
+   differences. Check the `.qsys` hash `build` printed is `ca2b0ead…`.
+2. **The preloader / U-Boot handoff** on the SD card must be the one
+   generated from the same `.qsys` (`hps_isw_handoff`): the DDR3 controller is
+   configured by the HPS software, not by the bitstream. A mismatched
+   handoff and a running DDR3 controller is the main way to crash Linux.
+3. **Load from U-Boot, or with the f2sdram bridges disabled**, the first
+   time. Loading a new FPGA image while Linux runs and the FPGA-to-SDRAM
+   ports are enabled lets the fabric issue DDR3 traffic during configuration;
+   the bridge reset (`fpga2sdram` in the SDRAM controller's `fpgaportrst`)
+   should be held until the image is in user mode. A fabric that writes DDR3
+   (port 1 of fdtd2d, `f2c_hps`) writes wherever its addresses point: check
+   that the design's DDR window (fdtd2d: `DDR_BASE`, 16 MB) is reserved from
+   Linux (`mem=` or a reserved-memory node), or Linux memory is overwritten.
+4. **Timing.** Our sta does not meet timing on the large designs (pixel
+   clock); the f2sdram port clocks are the fabric clock, and a timing failure
+   on the Avalon side can hang the port (waitrequest never seen), which U-Boot
+   or Linux will then see as a stuck bridge, not a crash. The fabric side is
+   modelled only by our sta.
+5. **What could go wrong with the HPS running:** a bus hang on the f2sdram
+   ports (bad handshake timing) stalls the SDRAM controller's other ports and
+   can freeze Linux; DDR3 writes into Linux memory (point 3); the
+   configuration itself resets the FPGA-side interfaces, which Linux drivers
+   for the bridges may not expect. None of these are visible to drc.
+
+### 9.7 Open
+
+- **d204602 does not route** (9.6a): placement quality at 90% fill. Next
+  steps belong to the placer: a start that may be illegal (M1 section 8),
+  congestion-driven spreading of the engine region, and fewer memory LABs
+  (the 64 one-bit `ke` LABs: per-ALM read addresses in one LAB, mlab.md 8,
+  would pack the two lanes' 21st bits together; or synthesis putting
+  21-bit tables in 20 + M10K).
+- **`build` on a clean checkout** needs the generated `.qsys`
+  (docs/hps.md 8.3).
+- MLAB initial contents stay untested: Yosys maps no memory with contents
+  to MLAB (board finding); d204602 does not need it.
+- MLAB memory and the HPS through the open flow rest on decode and
+  simulation, not on the board.

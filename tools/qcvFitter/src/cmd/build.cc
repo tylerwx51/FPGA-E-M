@@ -10,6 +10,10 @@
 // exit code, and says which one it was.
 #include "cmd/commands.h"
 #include "alm/alm.h"
+#include "blocks/hps/hps_netlist.h"
+#include "blocks/hps/sha256.h"
+#include "blocks/hps/shell.h"
+#include "constraints/constraints.h"
 #include "device/device.h"
 #include "flow/physmap.h"
 #include "formats/pack.h"
@@ -17,8 +21,11 @@
 #include "netlist/netlist.h"
 #include "util/text.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <dirent.h>
+#include <unistd.h>
 #include <sstream>
 #include <sys/stat.h>
 
@@ -29,7 +36,8 @@ namespace {
 const char *kUsage =
     "usage: qcvfitter build <netlist.json> --qsf f --sdc f -o <outdir> [--name N] [--seed N] [--threads N]\n"
     "                       [--pins quartus.pin] [--io-banks B,..] [--place-opt \"ARGS\"] [--route-opt \"ARGS\"]\n"
-    "                       [--lab-inputs N] [--prepack-local on|off] [--allow-timing-fail]\n";
+    "                       [--lab-inputs N] [--prepack-local on|off] [--allow-timing-fail]\n"
+    "                       [--shell f.shell] [--qsys soc_system.qsys]\n";
 
 std::vector<std::string> split_args(const std::string &s) {
   std::vector<std::string> v;
@@ -66,10 +74,60 @@ int run_cmd(int (*fn)(int, char **), const std::string &name, std::vector<std::s
   return rc;
 }
 
+// F2c (docs/hps.md 2): the HPS/DDR shell of a design that instantiates
+// soc_system. The design's .qsys is --qsys, else the one its .qsf names
+// (QIP_FILE <dir>/synthesis/<name>.qip -> <dir>.qsys beside the .qsf). The
+// shell is --shell, else the recorded image (tools/qcvFitter/shell/*.shell)
+// whose provenance names that .qsys's sha256. No .qsys, or no shell for it:
+// refused (asm checks the pairing again).
+std::string select_shell(const std::string &qsf_path, std::string &qsys, std::string &shell) {
+  if (qsys.empty()) {
+    Qsf q = read_qsf(qsf_path);
+    for (auto &g : q.globals)
+      if (g.name == "QIP_FILE" && g.value.find("/synthesis/") != std::string::npos) {
+        std::string dir = qsf_path.substr(0, qsf_path.rfind('/') + 1);
+        qsys = dir + g.value.substr(0, g.value.find('/')) + ".qsys";
+      }
+    if (qsys.empty())
+      return "the design instantiates soc_system, but its .qsf names no Platform Designer .qip; pass --qsys";
+  }
+  std::string sha = hps::sha256_file(qsys);
+  if (sha.empty())
+    return "cannot read " + qsys + " (the design's soc_system .qsys; generate it from the project's Makefile, or pass "
+           "--qsys)";
+  if (!shell.empty())
+    return "";
+  std::string dir = hps::default_shell_dir();
+  std::vector<std::string> hits;
+  if (DIR *d = opendir(dir.c_str())) {
+    while (dirent *e = readdir(d)) {
+      std::string f = e->d_name;
+      if (f.size() > 6 && f.substr(f.size() - 6) == ".shell") {
+        hps::Shell sh = hps::read_shell(dir + "/" + f);
+        if (sh.prov_sha("qsys") == sha)
+          hits.push_back(dir + "/" + f);
+      }
+    }
+    closedir(d);
+  }
+  std::sort(hits.begin(), hits.end());
+  if (hits.empty())
+    return "no recorded HPS/DDR shell in " + dir + " for " + qsys + " (sha256 " + sha +
+           "): record one from a Quartus fit of that .qsys (shell/record.sh, docs/hps.md 2)";
+  if (hits.size() > 1) {
+    std::string k = hps::read_shell(hits[0]).key();
+    for (auto &h : hits)
+      if (hps::read_shell(h).key() != k)
+        return "two recorded shells with different keys for " + qsys + ": " + hits[0] + ", " + h;
+  }
+  shell = hits[0];
+  return "";
+}
+
 } // namespace
 
 int cmd_build(int argc, char **argv) {
-  std::string json, qsf, sdc, out, name = "design", pins, banks, place_opt, route_opt;
+  std::string json, qsf, sdc, out, name = "design", pins, banks, place_opt, route_opt, shell, qsys;
   int seed = 1, threads = 4, lab_inputs = 36;
   bool allow_timing_fail = false;
   bool prepack_local = true; // K3b: local packing (docs/placer.md 9), on in the flow
@@ -104,6 +162,10 @@ int cmd_build(int argc, char **argv) {
       lab_inputs = atoi(val().c_str());
     else if (a == "--allow-timing-fail")
       allow_timing_fail = true;
+    else if (a == "--shell")
+      shell = val();
+    else if (a == "--qsys")
+      qsys = val();
     else if (a == "--prepack-local") {
       std::string v = val();
       if (v != "on" && v != "off")
@@ -130,7 +192,8 @@ int cmd_build(int argc, char **argv) {
   Timer total;
   std::string failed;
   auto finish = [&](int rc) {
-    std::string r = "qcvfitter build report\nnetlist " + json + "\nqsf " + qsf + "\nsdc " + sdc + "\nseed " +
+    std::string r = "qcvfitter build report\nnetlist " + json + "\nqsf " + qsf + "\nsdc " + sdc +
+                    (shell.empty() ? "" : "\nshell " + shell + "\nqsys " + qsys) + "\nseed " +
                     std::to_string(seed) + "\nlab-inputs " + std::to_string(lab_inputs) +
                     "\nprepack-local " + (prepack_local ? "on" : "off") + "\n";
     for (auto &s : log) {
@@ -146,6 +209,31 @@ int cmd_build(int argc, char **argv) {
     return rc;
   };
 
+  // 0. the HPS/DDR shell, before anything long runs
+  {
+    Netlist nl = read_yosys_json(json);
+    std::string e;
+    bool soc = hps::find_soc_cell(nl, &e) >= 0 || !e.empty();
+    if (!e.empty()) {
+      fprintf(stderr, "build: %s\n", e.c_str());
+      failed = "shell";
+      return finish(1);
+    }
+    if (soc) {
+      std::string why = select_shell(qsf, qsys, shell);
+      if (!why.empty()) {
+        fprintf(stderr, "build: %s\n", why.c_str());
+        failed = "shell";
+        return finish(1);
+      }
+      printf("build: soc_system: shell %s (key %s), .qsys %s\n", shell.c_str(), hps::read_shell(shell).key().c_str(),
+             qsys.c_str());
+    } else if (!shell.empty()) {
+      fprintf(stderr, "build: --shell given, but the design has no soc_system\n");
+      failed = "shell";
+      return finish(1);
+    }
+  }
   // 1. prepack
   if (int rc = run_cmd(cmd_prepack, "prepack",
                        {json, "--qsf", qsf, "-o", P + ".pack", "--local", prepack_local ? "on" : "off"}, log)) {
@@ -206,6 +294,17 @@ int cmd_build(int argc, char **argv) {
         pf += nl.nets[size_t(pn)].name + " : " + pi->name + " : " +
               (k == CellKind::IB ? "input" : k == CellKind::OB ? "output" : "bidir") + " : 3.3-V LVTTL : : : Y\n";
       }
+      // F2c: the shell's pins (DDR3 and reference voltages), as Quartus lists
+      // them, so unfit maps them to soc_system's memory ports.
+      if (!shell.empty())
+        for (const auto &sp : hps::read_shell(shell).pins) {
+          std::string dir = sp.port == "-" ? ""
+                            : sp.port.rfind("memory_mem_dq", 0) == 0 ? "bidir"
+                            : sp.port.rfind("memory_oct", 0) == 0    ? "input"
+                                                                     : "output";
+          pf += sp.name + " : " + sp.ball + " : " + dir + " : " + (dir.empty() ? "" : "SSTL-15 Class I") +
+                " : : 6A : N\n";
+        }
       write_file(P + ".pin", pf);
     }
     log.push_back({"clocks", errs.empty() ? 0 : 1, t.secs(), peak_rss_mib()});
@@ -237,8 +336,10 @@ int cmd_build(int argc, char **argv) {
     return finish(rc);
   }
   // 6. asm
-  if (int rc = run_cmd(cmd_asm, "asm", {json, P + ".pack", P + ".place", P + ".route", "--qsf", qsf, "-o", P + ".rbf"},
-                       log)) {
+  std::vector<std::string> asm_args = {json, P + ".pack", P + ".place", P + ".route", "--qsf", qsf, "-o", P + ".rbf"};
+  if (!shell.empty())
+    asm_args.insert(asm_args.end(), {"--shell", shell, "--qsys", qsys});
+  if (int rc = run_cmd(cmd_asm, "asm", asm_args, log)) {
     failed = "asm";
     return finish(rc);
   }
@@ -250,6 +351,8 @@ int cmd_build(int argc, char **argv) {
       a.insert(a.end(), {"--pins", pins});
     if (allow_timing_fail)
       a.push_back("--allow-timing-fail");
+    if (!shell.empty())
+      a.insert(a.end(), {"--shell", shell});
     if (int rc = run_cmd(cmd_drc, "drc", a, log)) {
       failed = "drc";
       return finish(rc);
