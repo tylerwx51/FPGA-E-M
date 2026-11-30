@@ -34,6 +34,8 @@ struct NetCtx {
   std::vector<uint8_t> to_port;      // per net: feeds a top-level output
   std::vector<uint8_t> absorbed;     // per cell: an absorbed NOT
   std::vector<int32_t> driver_cell;  // per net: driving cell or -1
+  std::vector<uint8_t> share_net;    // per net: driven by an absorbed share-out LUT (unfit's shared
+                                     // arithmetic): an ALM-internal chain like the carry, never a pin
 
   explicit NetCtx(const Netlist &n);
   void absorb_not(uint32_t cell);
@@ -82,8 +84,12 @@ struct PackReqs {
   std::vector<AlmReq> req;
   std::vector<AlmSummary> sum;
   std::vector<std::string> bad;
+  std::vector<std::string> trusted; // trust_decoded: rejected ALMs given a trusted_summary instead
 };
-PackReqs load_pack_reqs(const Netlist &nl, const PackedNetlist &p);
+// trust_decoded (packs from unfit, whose ALMs Quartus built and validate_rbf
+// accepts): an ALM the model rejects gets alm::trusted_summary and is listed in
+// `trusted` rather than `bad`, when its controls fit.
+PackReqs load_pack_reqs(const Netlist &nl, const PackedNetlist &p, bool trust_decoded = false);
 
 // Evaluates a mask: bit i of `vals` is input i.
 inline int mask_eval(uint64_t mask, uint32_t vals) { return int(mask >> vals & 1); }

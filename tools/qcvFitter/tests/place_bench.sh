@@ -20,11 +20,15 @@ for d in calib1 calib_logic calib_arith; do
   pin=/tmp/fitlab/$d/output_files/calib.pin
   pinarg=()
   [ -f "$pin" ] && pinarg=(--pins "$pin")
-  for mode in e2 e4 e1; do
+  # e2/e4/e1: the K3 experiment settings (timing weight 1, no bypass), spelled
+  # out because the command's defaults changed in K3b; new: the defaults.
+  k3=(--chain-bypass off --timing-weight 1)
+  for mode in e2 e4 e1 new; do
     case $mode in
-      e2) margs=() ;;
-      e4) margs=(--chain-spare fill --chain-head 0,5) ;;
-      e1) margs=(--mode e1) ;;
+      e2) margs=(--chain-spare empty --chain-head 0 "${k3[@]}") ;;
+      e4) margs=(--chain-spare fill --chain-head 0,5 "${k3[@]}") ;;
+      e1) margs=(--mode e1 --chain-spare empty --chain-head 0 "${k3[@]}") ;;
+      new) margs=() ;;
     esac
     tl=0 th=0 tt=0
     for s in $(seq 1 "$SEEDS"); do

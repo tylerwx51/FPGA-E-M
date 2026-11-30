@@ -456,7 +456,7 @@ struct Packer {
       if (net < NET_FIRST_REAL)
         return;
       const qcv::Net &N = nl.nets[net];
-      if (N.sink_end - N.sink_begin > 64)
+      if (N.sink_end - N.sink_begin > (opt.local ? 16u : 64u))
         return;
       for (uint32_t s = N.sink_begin; s < N.sink_end; s++) {
         int32_t v = unit_of[nl.pins[nl.sinks[s]].cell];
@@ -489,7 +489,8 @@ struct Packer {
         const auto &vi = units[v].p.h[0].in;
         int shared = 0;
         for (int32_t a : u.p.h[0].in)
-          shared += std::count(vi.begin(), vi.end(), a) > 0;
+          shared += std::count(vi.begin(), vi.end(), a) > 0 &&
+                    (!opt.local || a < NET_FIRST_REAL || nl.nets[a].sink_end - nl.nets[a].sink_begin <= 16);
         bool conn = std::count(vi.begin(), vi.end(), u.p.h[0].out) > 0 ||
                     std::count(u.p.h[0].in.begin(), u.p.h[0].in.end(), units[v].p.h[0].out) > 0;
         scored.emplace_back(-(shared * 2 + conn), v);
@@ -510,15 +511,61 @@ struct Packer {
       if (!paired)
         singles.push_back(int(ui));
     }
-    // Dense: any legal pair among the leftovers, nearest in netlist order first.
+    // Dense: any legal pair among the leftovers, nearest in netlist order first
+    // (local: the nearest leftovers in the netlist, breadth first over nets of
+    // at most 16 sinks, up to 64 cells).
     std::vector<uint8_t> used(singles.size(), 0);
+    std::vector<int32_t> single_idx(units.size(), -1), cstamp(nl.cells.size(), -1);
+    for (size_t i = 0; i < singles.size(); i++)
+      single_idx[size_t(singles[i])] = int32_t(i);
+    std::vector<uint32_t> bfs;
     for (size_t i = 0; i < singles.size(); i++) {
       if (used[i])
         continue;
       used[i] = 1;
       const Unit &u = units[singles[i]];
       bool paired = false;
-      if (opt.dense)
+      if (opt.dense && opt.local) {
+        bfs.clear();
+        auto visit_net = [&](int32_t n) {
+          if (n < NET_FIRST_REAL)
+            return;
+          const qcv::Net &N = nl.nets[n];
+          if (N.sink_end - N.sink_begin > 16)
+            return;
+          auto add = [&](int32_t c) {
+            if (c >= 0 && cstamp[size_t(c)] != int32_t(i)) {
+              cstamp[size_t(c)] = int32_t(i);
+              bfs.push_back(uint32_t(c));
+            }
+          };
+          add(ctx.driver_cell[n]);
+          for (uint32_t k = N.sink_begin; k < N.sink_end; k++)
+            add(int32_t(nl.pins[nl.sinks[k]].cell));
+        };
+        for (int32_t n : u.p.h[0].in)
+          visit_net(n);
+        visit_net(u.p.h[0].out);
+        for (size_t k = 0; k < bfs.size() && k < 64 && !paired; k++) {
+          uint32_t c = bfs[k];
+          int32_t v = unit_of[c];
+          int32_t j = v >= 0 ? single_idx[size_t(v)] : -1;
+          if (j >= 0 && !used[size_t(j)]) {
+            bool ok;
+            ProtoAlm p = combine(u, units[size_t(v)], ok);
+            if (ok) {
+              used[size_t(j)] = 1;
+              add_alm(p, false);
+              st.alm_lut2++;
+              paired = true;
+              break;
+            }
+          }
+          if (bfs.size() < 256)
+            for (uint32_t pk = nl.cells[c].pin_begin; pk < nl.cells[c].pin_end; pk++)
+              visit_net(nl.pins[pk].net);
+        }
+      } else if (opt.dense)
         for (size_t j = i + 1; j < singles.size() && j < i + 48 && !paired; j++) {
           if (used[j])
             continue;
@@ -619,6 +666,8 @@ struct Packer {
     };
     std::vector<uint8_t> fails(alms.size(), 0);
     std::vector<uint32_t> rest;
+    std::vector<int32_t> near_stamp(alms.size(), -1);
+    std::vector<int> near1;
     for (uint32_t c = 0; c < nl.cells.size(); c++) {
       if (nl.cells[c].kind != CellKind::FF || ff_done[c])
         continue;
@@ -634,7 +683,56 @@ struct Packer {
         if (!placed && drv >= 0 && alm_of[drv] >= 0 && (placed = try_pin_slot(alm_of[drv], c)))
           note(alm_of[drv], c);
       }
-      if (!placed && opt.dense) {
+      if (!placed && opt.local) {
+        // Connected ALMs: readers of Q, ALMs of D's other sinks, then their
+        // neighbours over nets of at most 16 sinks.
+        int32_t q = pin(c, "Q");
+        near1.clear();
+        auto add_near = [&](std::vector<int> &v, int ai) {
+          if (ai >= 0 && near_stamp[ai] != int32_t(c)) {
+            near_stamp[ai] = int32_t(c);
+            v.push_back(ai);
+          }
+        };
+        auto net_alms = [&](int32_t n, std::vector<int> &v) {
+          if (n < NET_FIRST_REAL)
+            return;
+          const qcv::Net &N = nl.nets[n];
+          if (N.sink_end - N.sink_begin > 16)
+            return;
+          int32_t dc = ctx.driver_cell[n];
+          if (dc >= 0)
+            add_near(v, alm_of[dc]);
+          for (uint32_t k = N.sink_begin; k < N.sink_end; k++)
+            add_near(v, alm_of[nl.pins[nl.sinks[k]].cell]);
+        };
+        net_alms(q, near1);
+        net_alms(d, near1);
+        // Breadth first over ALMs sharing small nets, up to 4 hops / 96 tries.
+        size_t tries = 0;
+        for (size_t k = 0; k < near1.size() && tries < 96 && !placed; k++) {
+          int ai = near1[k];
+          if (nff_of(ai) < 4 && fails[ai] < 4 && eligible(ai)) {
+            tries++;
+            if ((placed = try_pin_slot(ai, c)))
+              note(ai, c);
+            else
+              fails[ai]++;
+          }
+          if (!placed && near1.size() < 400 && k < 160) {
+            const ProtoAlm &pa = alms[ai];
+            for (int h = 0; h < 2; h++)
+              for (int32_t n : pa.h[h].in)
+                net_alms(n, near1);
+            for (int h = 0; h < 2; h++)
+              net_alms(pa.h[h].out, near1);
+            for (int i = 0; i < 4; i++)
+              if (pa.ff[i] >= 0)
+                net_alms(pin(uint32_t(pa.ff[i]), "Q"), near1);
+          }
+        }
+      }
+      if (!placed && opt.dense && !opt.local) {
         auto it = alm_by_ctl.find(ctl_key(c));
         if (it != alm_by_ctl.end()) {
           auto &v = it->second;
@@ -671,6 +769,24 @@ struct Packer {
     std::map<CtlKey, std::vector<uint32_t>> groups;
     for (uint32_t c : rest)
       groups[ctl_key(c)].push_back(c);
+    if (opt.local) {
+      // Within a control set, registers next to the ALM their D comes from
+      // (else the first ALM reading Q), so each register-only ALM holds
+      // related registers.
+      auto key = [&](uint32_t c) -> int64_t {
+        int32_t d = pin(c, "DATAIN");
+        if (d >= NET_FIRST_REAL && ctx.driver_cell[d] >= 0 && alm_of[ctx.driver_cell[d]] >= 0)
+          return alm_of[ctx.driver_cell[d]];
+        int32_t q = pin(c, "Q");
+        if (q >= NET_FIRST_REAL)
+          for (uint32_t k = nl.nets[q].sink_begin; k < nl.nets[q].sink_end; k++)
+            if (alm_of[nl.pins[nl.sinks[k]].cell] >= 0)
+              return alm_of[nl.pins[nl.sinks[k]].cell];
+        return int64_t(alms.size()) + c;
+      };
+      for (auto &g : groups)
+        std::stable_sort(g.second.begin(), g.second.end(), [&](uint32_t a, uint32_t b) { return key(a) < key(b); });
+    }
     for (auto &g : groups) {
       ProtoAlm cur;
       bool open = false;

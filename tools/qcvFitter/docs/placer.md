@@ -1,308 +1,358 @@
-# qcvFitter placer (K3)
+# qcvFitter placer (K3, K3b)
 
 `qcvfitter place` places a `.pack` (prepack's ALMs, carry chains, MLAB
 groups and blocks) on the 5CSEBA6 and writes a `.place`. The placement unit
 is the ALM; a LAB is ten slots whose contents must pass `alm::LabState`
-(docs/alm.md). Code: `src/place/` (`placer.cc` annealer, `model.cc` atoms
-and nets, `timing.cc` built-in timing estimate, `check.cc` independent
-checker), `src/cmd/place.cc`. Tests: `tests/test_place.cc`, `tests/k3.cmake`,
-benchmark `tests/place_bench.sh`.
+(docs/alm.md). Code: `src/place/` (`placer.cc` legaliser and annealer,
+`global.cc` min-cut global placement, `model.cc` atoms, nets and chains,
+`timing.cc` built-in timing estimate, `check.cc` independent checker),
+`src/cmd/place.cc`. Tests: `tests/test_place.cc`, `tests/k3.cmake`,
+`tests/k3b.cmake`; benchmarks `tests/place_bench.sh` (stand-alone, the
+experiment modes) and `tests/place_flow_bench.sh` (inside `qcvfitter build`,
+with routing and timing).
 
 ```
 qcvfitter place <netlist.json> <in.pack> -o <out.place> [options]
 qcvfitter place --check <x.place> <netlist.json> <in.pack> [--fixed f] [--region ...] [--only P]
-                [--chain-head 0,5] [--chain-spare fill] [--skip-type T] [--exclude P] [--partial]
+                [--chain-head 0|0,5|any] [--chain-spare empty|fill] [--chain-bypass on|off]
+                [--unfit-pack] [--lab-inputs N --strict-inputs] [--skip-type T] [--exclude P] [--partial]
 qcvfitter place --measure <x.place> <netlist.json> <in.pack>    wirelength of any placement under this cost
 ```
 
 Every placement run ends with the independent check and exits 3 if it fails.
+The check takes the same chain options as the run (they are part of what is
+legal).
 
-## 1. Experiment knobs (PLAN section 6)
+## 1. Options and defaults
 
-| Knob | Option | Default |
+The command's defaults changed in K3b (the library's `place::Options` keep
+the K3 baseline, E2, for the unit tests):
+
+| Option | Meaning | Command default |
 |---|---|---|
-| E1: LABs clustered first, frozen; only whole LAB contents and blocks move | `--mode e1` | off |
-| E2: ALM moves between LABs | `--mode e2` | on |
-| E3: router feedback raises the cost around congested tiles | `--cong <file>` (section 4) | none |
-| E4a: chains may start at ALM 5 as well as ALM 0 (alm.md 3.4) | `--chain-head 0,5` | `0` |
-| E4b: other ALMs may fill a chain's spare LAB slots | `--chain-spare fill` | `empty` |
+| `--mode e1\|e2` | E1: LABs clustered first and frozen; E2: ALM moves between LABs | e2 |
+| `--chain-spare empty\|fill` | E4b: other ALMs may share a chain's LABs | **fill** (was empty) |
+| `--chain-head 0\|0,5\|any` | E4a: chain heads at ALM 0; also 5; also carry-initialiser heads anywhere (section 2) | **0,5** (was 0) |
+| `--chain-bypass on\|off` | LAB/MLAB carry bypass (section 2) | **on** (new) |
+| `--global best\|mincut\|qp` | start: both, the better (section 5); min-cut; quadratic | **best** (was qp) |
+| `--timing-weight F` | net cost factor 1 + F * crit^e | **4** (was 1) |
+| `--lab-inputs N --strict-inputs` | LAB input limit and count as `qcvfitter build` (docs/flow.md 3.2) | 46, all outputs local |
+| `--cong f` | E3: router feedback (section 4) | none |
 
-`--chain-spare fill` is required for the full design: with empty spares the
-chains' LABs are 61% full and it needs about 4,740 LABs of 4,191.
-
-Other options: `--seed N`, `--threads N`, `--qsf f` (pin locations, I/O
-standards), `--pins quartus.pin` (pin locations from a Quartus `.pin`),
-`--io-banks 3B,4A` (banks for pads without a location), `--fixed f.place`,
-`--origin X,Y` (for a relative `--fixed`), `--refine`, `--region
-X0,Y0,X1,Y1` (repeat for a union), `--only PREFIX` (subset by cell name or
-instance path), `--skip-type T,..` and `--exclude PREFIX` (leave objects
-unplaced), `--sta f`, `--cong f`, `--unfit-pack`, `--out-origin X,Y`,
-`--report f` (summary and per-temperature table), schedule and cost
-parameters `--inner --t0 --t0-acc --rlim --timing-weight --crit-exp
+Others: `--seed N`, `--threads N`, `--qsf f`, `--pins quartus.pin`,
+`--io-banks 3B,4A`, `--fixed f.place`, `--origin X,Y`, `--refine`,
+`--region X0,Y0,X1,Y1` (repeatable), `--only PREFIX`, `--skip-type T,..`,
+`--exclude PREFIX`, `--sta f`, `--unfit-pack`, `--out-origin X,Y`, `--report
+f`, schedule and cost parameters `--inner --t0 --t0-acc --rlim --crit-exp
 --cong-weight --cong-target --lab-swap --qp-rounds --qp-growth --qp-hier
---e1-fill --quench-only`.
+--e1-fill --quench-only`, min-cut parameters `--gp-leaf --gp-slack --gp-fill
+--gp-min-fill`.
+
+`--measure` debug probes (environment): `QCV_CUTS=c,..` nets crossing
+x = c + 0.5; `QCV_HIST=1` length histogram of 2-3 pin nets with and without
+a block; `QCV_LONG=N` the N longest 2-3 pin nets between ALMs.
+
+`tests/place_bench.sh` spells out the K3 modes (E2, E4 = fill + heads 0,5,
+E1; all timing weight 1, no bypass) next to the new defaults.
 
 ## 2. Model
 
 - **Atoms**: every `.pack` ALM and block. An ALM sits in a LAB tile slot
-  (`LAB.x.y.z`, or `MLAB.x.y.z` on MLAB tiles); a block sits on a site of its
-  Mistral type (`Device::sites`).
+  (`LAB.x.y.z`, or `MLAB.x.y.z` on MLAB tiles); a block on a site of its type.
 - **LAB state**: one `alm::LabState` per tile, all built MLAB-capable; the
-  placer itself checks "MLAB memory only on MLAB tiles", and, with
-  `--chain-spare empty`, "no non-chain ALM in a LAB holding chain ALMs".
-- **Chains**: ALM i of a chain with head (x, y, z0) is at slot (z0+i) mod 10
-  of LAB (x, y - (z0+i)/10); z0 = 0, or 0/5 with `--chain-head 0,5`.
+  placer itself checks "MLAB memory only on MLAB tiles", the carry rules
+  below, and, with `--chain-spare empty`, "no non-chain ALM in a chain's LAB".
+- **Chains** (K3b). The carry runs ALM 0 -> 9 in a LAB, then to the LAB
+  below (y - 1). Measured on Quartus's fdtd2d (`unfit`, 1,231 chains):
+  heads at ALM 5 (770), 0 (365) and 4 (96, a top half whose carry out ignores
+  its carry in); LAB to LAB from ALM 9 to 0 (1,005), from ALM 4 of an MLAB
+  to ALM 0 (62, MLAB bypass) and from ALM 9 to ALM 5 of a LAB tile (37, LAB
+  bypass, docs/asm.md 3). A chain placement is (column, head row, head slot
+  z0, shape):
+  - shape 0: consecutive slots;
+  - shape 1 (LAB bypass): the first LAB from z0 to 9, then ALMs 5-9 of each
+    LAB below, which must be LAB tiles; ALMs 0-4 there hold other logic;
+  - shape 2 (MLAB bypass, z0 < 5): the first LAB from z0 to 4, then ALMs 0-4
+    of each LAB below, the carry leaving from ALM 4 of MLAB tiles, the last
+    LAB contiguous.
+  Heads: ALM 0; ALM 5 with `--chain-head 0,5`; any ALM with `--chain-head
+  any` when the head is a **carry initialiser** (`alm::arith_carry_initialiser`:
+  the first adder half has LUT0 = !LUT1 for every input, so its carry out
+  does not depend on its carry in, and its sum is unused). Yosys's
+  subtract-style chains start with such a half; Quartus puts them at ALM 4.
+  `any` is not the default: asm's decode-and-compare self-check links such a
+  head to the preceding ALM's carry and rejects it (seen in `build` with
+  heads at ALMs 2 and 6), so it is for Quartus's packs only until asm
+  follows.
+- **Carry legality per LAB** (`carry_ok`, from slot contents): a chain ALM
+  at slot 5 whose predecessor is not at slot 4 entered by the bypass, so the
+  tile must be a LAB; one at slot 4 whose successor is not at slot 5 leaves
+  from ALM 4, so the tile must be an MLAB, and then no chain may also leave
+  from ALM 9 (one carry out per LAB).
 - **Groups** (`lab [mlab]`): all members in one LAB, MLAB groups on MLAB tiles.
-- **Nets**: netlist nets resolved through absorbed inverters (`NetCtx`),
-  connecting at least two atoms. Clock nets (a clock-network signal with a
-  `CLK*` sink) are left out.
-- **Pads**: `.qsf` or `--pins` locations are fixed. A pad without one gets a
-  bonded GPIO pad (HPS pins excluded) in a bank whose fixed pads use the same
-  I/O standard or no fixed pads (or `--io-banks`).
+- **Nets**: netlist nets resolved through absorbed inverters, connecting at
+  least two atoms; clock nets left out.
+- **Pads**: `.qsf` or `--pins` locations are fixed; others get a bonded pad
+  in a compatible bank.
+- **Unfit packs** (`--unfit-pack`): chains derived from the netlist's CO ->
+  CI (`pack_chains`, shared with the checker); a register's D source
+  inferred when the pack has no `x.reg` (pin path when D is not its half's
+  output); shared-arithmetic share nets are ALM-internal and constant inputs
+  take no pin (both in `alm::make_req`); decoded ALMs the model cannot
+  describe (two 6-input LUTs sharing inputs: 1,240 in fdtd2d) get
+  `alm::trusted_summary`: controls as `check_alm` finds them with LUT inputs
+  ignored, every net they read counted as a LAB input (an upper bound). The
+  checker reports how many; their LAB rules are still checked.
 
 ## 3. Moves
 
 A move is a list of (atom, new site); it is applied to the LAB states,
-rejected if any touched LAB becomes illegal, costed incrementally, then
+rejected if a touched LAB becomes illegal, costed incrementally, then
 accepted (Metropolis) or reverted.
 
 | Move | When |
 |---|---|
-| ALM move or swap: a free ALM to a random LAB in range; first slot (from a random one) that is empty or holds a swappable free ALM | E2 |
-| Span swap: a LAB (closed under the chains crossing it, so possibly several rows) trades its whole contents with the same rows elsewhere; the LAB states move with the contents, so only the MLAB-tile rule is rechecked | E1 (all ALM moves), E2 (10%, `--lab-swap`), chain and group moves |
-| Chain slot move: a chain to new slots; free ALMs found there take the slots it frees | E4 modes |
-| Chain swap: two chains of equal length with the same head slot trade slots | E2 |
-| Block move or swap: a site of the same type in range (pads: compatible banks) | always |
-
-Chains and groups are picked once per object, free ALMs and blocks once each.
-Locked atoms never move; a region confines every atom a move touches.
+| ALM move or swap to a random LAB in range | E2 |
+| Span swap: a LAB (closed under the chains crossing it) trades its whole contents with the same rows elsewhere | E1, E2 (10%), chains, groups |
+| Chain slot move: a chain to a new (head, shape); free ALMs found there take the slots it frees | chains |
+| Chain swap: two chains of equal length, head slot and shape trade slots | chains |
+| Block move or swap | always |
 
 ## 4. Cost
 
-Per net: `q(n) * HPWL * (1 + w_t * crit^e) * (1 + w_c * mean penalty over the net's box)`.
+Per net: `q(n) * HPWL * (1 + w_t * crit^e) * (1 + w_c * mean penalty over
+the net's box)`, plus in repair mode 20 per LAB input over the limit
+(section 6).
 
 - **Wirelength**: half-perimeter in tiles with VPR's crossing-count
-  correction q(n); incremental bounding boxes with edge counts.
-- **Timing**: `--sta f` gives net criticalities. Without it, `timing.cc`
-  levelises the netlist's combinational cells, with delays per cell (LUT 350
-  ps, carry 40 ps, multiplier 1.8 ns) and 100 ps + 40 ps per tile of HPWL per
-  net, and gives each net 1 - slack/longest path; recomputed every
-  temperature. The exponent e ramps from 1 to `--crit-exp` (8) as the range
-  shrinks. Default weight `--timing-weight 1`.
-- **Congestion**: per tile, H and V wire capacity is counted from Mistral's
-  routing graph (H3/H6/H14 and V2/V4/V12 nodes spread over their length,
-  floored at a quarter of the LAB-tile median). Demand: each net spreads
-  q*width H-wire tiles and q*height V-wire tiles evenly over its box (2-D
-  difference arrays, every temperature). Utilisation = max(H, V)
-  demand/capacity. The penalty is utilisation **relative to the mean over
-  occupied LABs** above `--cong-target` (1.5), because the absolute scale is
-  not calibrated (section 7: our full-design placement shows mean 1.6, the
-  scale where Quartus's placement would be about 0.5). Penalties go into a
-  prefix-sum grid, so a net's mean penalty costs O(1).
-- **Router feedback** (`--cong f`, experiment E3): lines `tile X Y V` add V
-  to that tile's penalty; `node NAME [V]` (a routing node, e.g. an overused
-  one) adds V (default 1) to its tile and V/2 to the eight around it. The
-  penalty is added to the estimate, so the LABs near reported congestion get
-  more expensive.
+  correction q(n).
+- **Timing** (K3b): `--sta f` gives fixed net criticalities; without it
+  `timing.cc` levelises the netlist and gives each **connection** (driver
+  atom -> sink atom) K5's placement estimate `sta::DelayModel::estimate` for
+  its tile distance times the fitted `route_scale` (docs/sta.md 3), cells
+  K5's default delays (`sta::CellTiming`: mean LUT input 451 ps, adder 1,212,
+  carry 36, register tCO 731 / tSU −196, blocks 1,000 / 200, multipliers
+  3,000), and a net's criticality is the largest of its connections'
+  1 - slack / longest path. Recomputed every temperature; the exponent ramps
+  from 1 to 8. One clock (the longest path); `qcvfitter sta` gives the real
+  per-clock figures. On fdtd2d the internal estimate did better than K5's
+  criticalities fed in once (`--sta`, worst slack −9.4 against −6.1 ns with
+  weight 4): fixed criticalities go stale as the placement changes.
+- **Congestion**: per tile H/V wire demand from net boxes against Mistral's
+  wire counts; the penalty is utilisation relative to the mean over occupied
+  LABs above `--cong-target` (the absolute scale is not calibrated).
+  `--cong f` adds router feedback.
 
-## 5. Schedule and start
+## 5. Start and schedule
 
-- **Start**: units (MLAB groups, chains with their spare-slot fillers under
-  `fill`, and LAB clusters of free ALMs from a VPR-style greedy attraction
-  clustering) get targets from an analytic step: a star-model quadratic
-  system over the units, the unplaced blocks and one centre per net of 3+
-  pins, solved by conjugate gradients, spread by recursive bisection over the
-  free LAB capacity, then re-solved with anchors to the spread positions
-  (`--qp-rounds` 30, anchor growth 1.3); blocks snap to free sites of their
-  type each round. Units go to the nearest legal tile, chains and groups
-  first. A unit that fits nowhere whole is placed ALM by ALM; a chain or
-  group that still fits nowhere evicts free ALMs, and a single ALM may eject
-  another, which is then re-homed (dense regions and partial placements need
-  this). E1 requires every cluster to fit whole.
-- **Annealing** (VPR): T0 is the temperature at which uphill trial moves
-  would be accepted at rate `--t0-acc` (0.05; the start is already
-  constructive); `inner * N^(4/3)` moves per temperature; acceptance rate
-  over legal, costed moves only; alpha 0.5/0.9/0.95/0.8 by acceptance; range
-  limit times (0.56 + acceptance); exit when T < 0.005 * cost / nets; a final
-  greedy pass at T = 0.
-- **Threads** (`--threads N`): each temperature runs two phases, column
-  strips then row bands, boundaries shifted every other temperature. A
-  worker moves only atoms that start the phase in its strip, to places in its
-  strip; it reads other atoms at their phase-start positions and keeps its
-  own net-box cache; a chain or group split over two strips is frozen for
-  that phase; a move touching anything else is refused. Every box and cost is
-  recomputed after each phase. The result depends only on the seed and the
-  thread count. Small designs (strips under 8 columns, 6 rows or 1,500
-  movable atoms) use the serial loop, so `--threads` does not change them.
-  Quality cost on the full design: HPWL 1.55M serial (450 s) against
-  1.70M with 4 threads (102 s) and about 1.9M with 16.
+- **Min-cut global placement** (K3b, `global.cc`). Nodes: free ALMs, chains
+  (their length in ALM slots), lab groups (10 slots and one empty MLAB tile),
+  DSP and M10K blocks; resources per tile: ALM slots, empty MLAB tiles, DSP
+  sites, M10K sites. Each region is cut where its ALM capacity halves (large
+  regions also try lines at 34-66% and the other direction: 78 of the 112 DSP
+  sites are in the left half); the nodes are bisected by a multilevel FM
+  partitioner (heavy-edge matching over nets of at most 40 pins, eight greedy
+  starts on the coarsest graph, FM at every level) so that each half's
+  demand fits: ALMs up to max(region fill + 2%, 1.1 x region fill, 60%)
+  capped at 95%, blocks up to their sites. Nets reaching outside the region
+  pin their side (terminal propagation, ignoring pins within 10% of the
+  line). Regions of a level run in parallel (`--threads`), deterministically.
+  Leaves (at most 4 tiles) give each node a target; free ALMs are clustered
+  into LABs within their leaf.
+- **Legaliser**: MLAB groups first (they need empty MLAB tiles, which chains
+  may take), then chains by length, then clusters, each at the nearest legal
+  tile to its target; what does not fit as a unit goes ALM by ALM to the
+  tiles nearest the target (it used to go to the first free slot in the
+  device's snake order, far away).
+- **`--global best`**: both starts are legalised and the one with the lower
+  HPWL is kept, except E1 and sparse designs (ALM fill under 30%), which
+  start quadratic: there the min-cut start had the lower start HPWL but
+  ended worse (calib1 E1, 8 seeds: 28,685 against 28,232).
+- **Annealing** (VPR schedule): T0 where uphill trial moves are accepted at
+  5%; `inner * N^(4/3)` moves per temperature; range limit from the device
+  size. Starting colder or with a short range from the min-cut start ended
+  worse on fdtd2d (931k at range 6, 770k at 20, 761k at the full range).
+- **Threads**: two phases per temperature, column strips then row bands; a
+  worker moves only atoms that start the phase in its strip.
 
-## 6. Constraints
+## 6. Constraints and partial placements
 
-- `L` objects of `--fixed` stay. Placed objects without `L` stay too, unless
-  `--refine`, which makes them starting positions. Absent or `-` objects are
-  placed. A chain or group must be placed whole or not at all.
-- Regions come from `--fixed` (`region`, `region=`, `default-region`) and
-  from `--region` (written as region `place`). `--region` binds ALMs, M10K
-  and DSP blocks; a `default-region` binds only object kinds that have sites
-  inside it (pads keep their pins). The output repeats the regions and
-  writes `region=` on each confined object, so the file can be checked alone.
-- A relative `--fixed` needs `--origin X,Y`; `--out-origin X,Y` writes the
-  result relative to that origin.
+- `L` objects of `--fixed` stay; placed objects without `L` stay too, unless
+  `--refine`. Regions from `--fixed` and `--region`.
+- **Repair mode** (K3b). Under the strict input count of `qcvfitter build`
+  (docs/flow.md 3.2: only FFx1 outputs feed their own LAB without a TD) a
+  kept part of a legal LAB can exceed the limit when its drivers are left
+  out. `place_kept` first removes the LAB's `--refine` atoms (whole chains
+  and groups); if the fixed rest exceeds only the input count, the LAB gets
+  that count as a ceiling that only falls, ALMs may join it only without
+  raising it, and each input over the limit costs 20, so the annealer brings
+  drivers back. The report says how many such LABs there were and how many
+  are still over the limit; the checker judges the final LABs as usual.
+  Test `place_k3b_strict_partial`.
 
 ## 7. Independent checker (`check.cc`)
 
-It shares no state with the annealer. From the `.place`, `.pack` and netlist:
-every kept object placed (`--partial` skips this); each on an existing site
-of its type, ALM site type matching the tile (LAB/MLAB); no site used twice;
-every LAB passes a fresh `LabState`; chains in carry order from an allowed
-head; groups in one LAB, MLAB groups on MLAB tiles; optionally no mixing in
-chain LABs; fixed objects of the constraint file at their sites; `region=`,
-`default-region` and `--region` met. Every test and benchmark run uses it;
-`test_place` also checks that it rejects broken placements (site used twice,
-chain out of order or at ALM 5 without `0,5`, fixed object moved, object
-outside its region, ALM on an M10K site, missing object).
+It shares no state with the annealer: every kept object placed; each on a
+site of its type; no site used twice; every LAB passes a fresh `LabState`;
+chains in carry order (consecutive, or LAB to LAB from ALM 9 or from ALM 4
+of an MLAB tile, into ALM 0 or ALM 5 of a LAB tile, the bypass forms only
+with `--chain-bypass on`), heads at an allowed slot, at most one chain
+leaving each LAB downward; groups in one LAB, MLAB groups on MLAB tiles;
+optionally no mixing in chain LABs; fixed objects and regions.
 
-## 8. Results (29 Nov; shared 16-core desktop, so times vary with load)
+## 8. Results (30 Nov; shared 16-core desktop, all at 4 threads unless said)
 
-### Calibration designs, 5 seeds each (`tests/place_bench.sh`, 1 thread, pads from Quartus's `calib.pin`)
+### 8.1 Full design, fdtd2d d204602
 
-All 45 runs legal. Mean LABs used and HPWL (tiles); E4 = `--chain-spare fill --chain-head 0,5`.
+Netlist regenerated with `synth/run.sh` (d204602's `hw/fdtd2d`), `prepack
+--local on` (section 9): 37,770 ALMs (90% of the device), 1,126 chains, 195
+MLAB groups, 99 DSP, 377 M10K. Placed with the command defaults, `--skip-type
+BNONE,CMUXHG --exclude HPS_ --threads 4`. Quartus: its placement of its own
+netlist (`unfit` of `hw/fdtd2d/build/qfit-base/base.rbf`, 37,073 ALMs) under
+the same cost function, congestion estimate and K5 timing estimate. Slack:
+`qcvfitter sta` without routing (every connection estimated), pixel clock
+(13.468 ns), with the design's `.sdc`.
 
-| Design | ALMs (ours) | E2 LABs | E2 HPWL | E4 LABs | E4 HPWL | E1 LABs | E1 HPWL | Quartus LABs | Quartus HPWL (its netlist) |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| calib1 | 2019 | 341.8 | 25,544 | 241.6 | 21,373 | 295.0 | 28,226 | 308 | 25,808 |
-| calib_logic | 270 | 35.2 | 3,288 | 35.2 | 3,288 | 28.0 | 2,942 | 54 | 2,992 |
-| calib_arith | 2565 | 478.6 | 32,683 | 299.6 | 25,208 | 405.0 | 37,009 | 308 | 28,172 |
+| | HPWL | / Quartus | LABs | congestion peak / mean | worst slack, pixel (modelled logic) | failing endpoints | place time (init + anneal) |
+|---|---:|---:|---:|---|---|---:|---:|
+| seed 1 | 692,980 | 1.26 | 4,167 | 1.55 / 0.67 | −7.01 (−4.42) ns | 6,470 | 92 s (8.9 + 83.6) |
+| seed 2 | 701,773 | 1.28 | 4,166 | 1.62 / 0.68 | −6.14 (−5.83) ns | 10,142 | 91 s (9.3 + 81.9) |
+| seed 3 | 709,532 | 1.29 | 4,158 | 1.80 / 0.68 | −7.26 (−5.62) ns | 10,544 | 91 s (8.2 + 82.6) |
+| Quartus | 548,640 | 1 | 3,877 | 1.31 / 0.46 | +1.23 ns | 0 | |
+| seed 1, default pack (dense) | 1,392,806 | 2.54 | 4,038 | 3.45 / 1.44 | −9.11 (−7.33) ns | 33,048 | 87 s |
+| K3 (before), dense pack, older netlist | 1,700,016 | 3.10 | 4,171 | 3.31 / 1.57 | | | 102 s |
 
-Mean placement time (init + anneal, 1 thread; plus about 1.4 s to load the
-device): calib1 2.1 / 2.7 / 6.0 s (E2 / E4 / E1), calib_logic 0.15 / 0.15 /
-0.42 s, calib_arith 2.8 / 3.9 / 6.6 s.
+Peak RSS 742 MiB. Timing weight 8 instead of 4 (older netlist, seed 1):
+HPWL +5% (728k), worst slack −3.9 ns. The worst paths go from a shared
+write-address register through address logic to an adder whose output feeds
+the M10K address inputs of many engines across the device (Yosys shares the
+logic among the engines): about 7 ns of wire to the farthest M10K wherever
+the adder sits. Duplicating such logic per engine would be synthesis's or
+prepack's job.
 
-- Quartus's HPWL is its own placement of its own netlist (read back by
-  `unfit`) under this cost function (`--measure`); the netlists differ (ours
-  has 2,019 ALMs where Quartus uses 2,190 for calib1).
-- E2 with empty chain spares spreads (many part-filled LABs: a 2-ALM chain
-  owns its LAB). E4's fill is what makes E2 dense; E1 is densest for logic
-  but has the worst wirelength on the arithmetic designs.
+**Not routed.** `qcvfitter route`'s netlist front end refuses M10K, DSP,
+MLAB memory, PLL, JTAG and HPS cells (docs/flow.md 3.1), so the full design
+cannot be routed yet; judged by wirelength, the congestion estimate and K5's
+placement-only timing.
 
-### Re-placing Quartus's own netlists (`unfit`, same ALMs, our locations)
+### 8.2 Re-placing Quartus's packed design (same ALMs, our locations)
 
-Blocks and pads fixed at Quartus's sites, `--unfit-pack --chain-spare fill
---chain-head 0,5 --skip-type CMUXVG,CMUXHG`, seed 1:
+`unfit` of `base.rbf`; blocks and pads fixed at Quartus's sites; `--unfit-pack
+--chain-head any --skip-type CMUXVG,CMUXHG --exclude GPIO_`, command
+defaults otherwise. All legal (1,240 decoded ALMs with trusted summaries).
 
-| Design | Quartus HPWL | ours | LABs Quartus / ours | ALMs placed without LAB constraints |
-|---|---:|---:|---:|---:|
-| calib1 | 25,808 | 20,529 (-20%) | 308 / 260 | 37 of 2,190 |
-| calib_logic | 2,992 | 3,082 (+3%) | 54 / 49 | 20 of 370 |
-| calib_arith | 28,172 | 21,138 (-25%) | 308 / 282 | 43 of 2,324 |
+| | HPWL | / Quartus | LABs | congestion peak / mean | worst slack (our sta, placement only) | time |
+|---|---:|---:|---:|---|---|---:|
+| seed 1 | 558,881 | 1.02 | 3,933 | 1.59 / 0.51 | −1.50 ns | 74 s |
+| seed 2 | 560,448 | 1.02 | 3,935 | 1.41 / 0.51 | −1.88 ns | 79 s |
+| seed 3 | 554,999 | 1.01 | 3,928 | 1.51 / 0.51 | −1.92 ns | 75 s |
+| Quartus | 548,640 | 1 | 3,877 | 1.31 / 0.46 | +1.23 ns | |
 
-Caveats: unfit writes no `chain` lines, so chains are derived from the
-netlist's CO -> CI nets; ALMs whose unfit encoding the legality model
-rejects ("register fed from an empty half", "three outputs") are placed
-without LAB constraints, and the checker reports them; Quartus optimises
-timing, not HPWL. The full design does not re-place this way (section 9).
+Annealing from Quartus's own placement: a T = 0 pass lowers it to 541,809;
+the default schedule melts it at the first temperature (HPWL 2.9M) and ends
+at 631k; a cold short-range anneal ends at 538k.
 
-### Dense: calib1 in shrinking regions (E2, `--chain-spare fill`, seed 1)
+### 8.3 Calibration designs, stand-alone (`tests/place_bench.sh`, 5 seeds, 1 thread)
 
-| Region | LAB tiles | ALM fill | LABs used | HPWL |
-|---|---:|---:|---:|---:|
-| whole device | 4191 | 4.8% | 260 | 21,724 |
-| 10,30-30,45 | 288 | 70.1% | 237 | 22,242 |
-| 10,30-29,44 | 255 | 79.2% | 231 | 22,390 |
-| 10,30-28,43 | 224 | 90.1% | 224 | 23,332 |
-| 10,30-27,43 | 210 | 96.1% | 210 | 24,275 |
+Mean LABs and HPWL. K3 columns are the figures this file had before K3b.
 
-All legal; at 99% the start finds no legal slot for some ALM. (The pads are
-fixed at the periphery, which is why the whole device is not much better.)
-ctest `place_dense_calib1` places the 90% case and then re-places it with
-half the objects fixed (`test_place <json> <pack> <place>`; 994 of 2,037
-fixed, legal).
+| Design | E2 K3 | E2 now | E4 K3 | E4 now | E1 K3 | E1 now | defaults now |
+|---|---|---|---|---|---|---|---|
+| calib1 | 341.8 / 25,544 | 338.6 / 25,258 | 241.6 / 21,373 | 242.4 / 21,578 | 295.0 / 28,226 | 295.0 / 28,217 | 240.0 / 21,526 |
+| calib_logic | 35.2 / 3,288 | 35.8 / 3,218 | 35.2 / 3,288 | 35.8 / 3,218 | 28.0 / 2,942 | 28.0 / 2,960 | 34.4 / 3,158 |
+| calib_arith | 478.6 / 32,683 | 474.0 / 32,679 | 299.6 / 25,208 | 296.4 / 25,314 | 405.0 / 37,009 | 405.0 / 36,844 | 295.6 / 25,928 |
 
-### One engine (`--only 'u_core.g_eng[0].'` of the full design)
+E4 calib1 (+1.0%), calib_arith (+0.4%) and E1 calib_logic (+0.6%) are within
+the seed-to-seed spread (calib_arith E4 seeds range over ±3.5%); the rest is
+equal or better. "Defaults now" carry timing weight 4, which trades HPWL for
+slack (section 8.4).
 
-1,491 ALMs (65 chains, 6 MLAB groups), 9 M10K, 3 DSP. A 15 x 6 region
-holds only about 70 LAB tiles, too few, since 6 rows is just the engine's
-three DSP blocks. Around the DSP column x=20, 15 columns wide:
+### 8.4 Calibration designs inside `qcvfitter build` (`tests/place_flow_bench.sh`, seeds 1-3)
 
-| Region | LAB tiles | fill | HPWL | anneal |
-|---|---:|---:|---:|---:|
-| 13,2-27,16 | 180 | 82.8% | 14,326 | 1.4 s |
-| 13,2-27,15 | 168 | 88.8% | 14,022 | 1.2 s |
-| 13,2-27,14 | | | no legal start | |
+Means of three seeds; `build` with `--lab-inputs 36` and the strict count;
+routed to zero overuse in every run. Quartus from docs/flow.md 2.
 
-Plus 2.5 s to read the 208 MB netlist, pack and device.
+| Design | placer options | LABs | routing nodes | worst slack (our sta, routed) |
+|---|---|---:|---:|---:|
+| calib1 | K3 defaults (as in flow.md 2) | 371 | 43,647 | 4.97 |
+| calib1 | K3b defaults | 273 | 41,621 | 5.97 |
+| calib1 | Quartus | 308 | 33,536 | 9.52 |
+| calib_logic | K3 defaults | 45 | 6,796 | 13.54 |
+| calib_logic | K3b defaults | 48 | 6,757 | 13.78 |
+| calib_logic | Quartus | 55 | 6,159 | 14.68 |
+| calib_arith | K3 defaults | 497 | 51,060 | 4.46 |
+| calib_arith | K3b defaults | 321 | 48,440 | 6.17 |
+| calib_arith | Quartus | 309 | 35,764 | 7.17 |
 
-### Full design (`/tmp/qcv/ref/fdtd2d-d204602.json`, 87-90% of the device)
+The router is still not timing-driven in `build`. Chain fill, heads at 0/5
+and the bypass make the LABs; the timing weight the slack (same chain
+options with weight 1: calib1 4.60, calib_arith 4.38 ns, with a wide seed spread).
 
-Pack: 37,927 ALMs (prepack with the window fix in section 10), 1,122
-chains, 221 MLAB groups, 598 blocks. Left unplaced: `--skip-type
-BNONE,JTAG,CMUXHG` (2 tristate buffers without a site type, 3 JTAG blocks
-on 1 site, 4 clock buffers on 2 CMUXHG sites) and `--exclude HPS_` (DDR
-pins are HPS-dedicated); `soc_system` (HPS_CLOCKS_RESETS) and the PLL are
-placed on their sites.
+### 8.5 One engine and dense fill
 
-| Mode | threads | LABs | HPWL | congestion peak / mean | anneal | total | peak RSS |
-|---|---:|---:|---:|---|---:|---:|---:|
-| E2 + fill | 4 | 4,171 | 1,700,016 | 3.31 / 1.57 | 101.7 s | 102 s | 701 MiB |
-| E2 + fill | 16 | 4,180 | 1,912,791 | 3.48 / 1.63 | 53.9 s | 54 s | |
-| E2 + fill | 1 | 4,191 | 1,552,456 | | 450 s | 451 s | |
-| E1 + fill | 4 | 3,887 | 1,985,542 | 4.34 / 2.11 | 165.9 s | 166 s | 696 MiB |
+- One engine (`--only 'u_core.g_eng[0].'`, now 1,510 ALMs and 88 chains)
+  in 13,2-27,16 (84% fill): 12,005 HPWL (min-cut start) against 13,199
+  (quadratic) and K3's 14,326 (1,491 ALMs then). It needs heads at 0/5 and
+  the bypass: with heads at ALM 0 only, 88 chains do not fit the region.
+- Dense: `place_dense_calib1` (90% of a region) passes, and
+  `place_k3b_strict_partial` does the same under the strict input count,
+  then re-places with half the objects fixed (the case flow.md 3.2 reported).
 
-Moves per second: 0.3 M serial, 1.3 M with 4 threads, 2.5 M with 16
-(about 22% of proposed moves are legal and costed on this design: 33% find
-no target, 44% make a LAB illegal). The 60 s target is met with 16 threads
-on a busy machine, not with 4.
+## 9. What caused the 3x gap
 
-**Quality gap.** Quartus's placement of its own fdtd2d netlist measures HPWL
-548,074 (108,015 nets, `hw/fdtd2d/build/qfit-base/base.rbf`), against our
-1.55-1.9M: about 3x worse, where the calibration designs are on par. The
-engines come out smeared over the device (per-engine standard deviation 10
-to 16 tiles; one engine alone fits 15 x 14 tiles at 3.3 HPWL per net, the
-whole design averages 12). Diagnosis so far: the 32 identical engines solve
-to the same spot in the quadratic step and spreading interleaves them, and
-the annealer cannot untangle them at the temperatures that keep a good start.
-`--qp-hier` (instance labels from the netlist hierarchy, propagated over
-nets to generated cells such as `u_core.c_e_*`, keeping each instance in one
-area during spreading) gives compact targets but places engines away from
-the DSP and M10K columns they need, and ends worse (2.09M against 1.88M with
-16 threads), so it is off by default. Resource-aware spreading (engines
-assigned to DSP columns, as design D's tile classes do) or a min-cut start
-are the next steps.
+1. **Prepack's dense packing glues the engines together.** Free register
+   slots were filled with any register of the same control set (all 32
+   engines share clock and enable) and leftover LUTs paired in netlist order
+   or over broadcast inputs: 10,328 of 35,337 ALMs hold cells named after two
+   different engines. Each such ALM ties two engines; no placement can keep
+   an engine compact. `prepack --local on` (opt-in, default unchanged:
+   prepack is not this package's) pairs LUTs only over nets of at most 16
+   sinks or within the netlist neighbourhood, and puts lone registers only
+   into ALMs within four nets of them: 3,670 mixed ALMs, 37,770 ALMs instead
+   of 35,337 (+7%), and the HPWL halves (1.39M -> 0.69M, same placer).
+   **Recommendation: make `--local on` prepack's default** (or let `build`
+   pass it).
+2. **A threading bug.** A worker filled its per-phase net-box cache after
+   the move was applied, so the first move on each net in a phase was costed
+   against a box already holding the new position. At T = 0 with 4 threads
+   it tripled the HPWL of Quartus's placement; fixed, fdtd2d went from 1.52M
+   to 1.35M (dense pack), and 4 threads now match 1 thread (761k against
+   758k).
+3. **The start.** The quadratic start interleaves identical engines; the
+   min-cut start keeps them whole and takes their DSP and M10K blocks along
+   (start HPWL 1.31-1.36M against 1.49M on the final netlist; final 761k
+   against 832k on the earlier netlist with the local pack).
+4. **Measured, not a cause:** timing and congestion terms cost about 1-2% of
+   HPWL (weight 1); serial against parallel annealing is equal now; with
+   Quartus's block positions fixed, our annealer matches Quartus (1.01x).
 
-## 9. Not run
+What still separates us from Quartus on fdtd2d: ALM-to-ALM 2-3 pin nets are
+twice as long in total (ours 422k over 93k nets, Quartus 213k over 80k; it
+keeps 35k of them inside one LAB, we 24k), our netlist has 9% more nets, and
+the shared address logic above. Timing: our placement's worst slack is
+−6 to −7 ns where Quartus's is +1.2 ns; on Quartus's own netlist we reach
+−1.5 to −1.9 ns.
 
-- **Routing our placements** (`qcvfitter route <json> <pack> <place>`): the
-  router's netlist front end runs but is not ready for real placer output,
-  so no placement was routed. It assigns ALM outputs by slot, so a LUT used
-  outside its ALM and `ff0` both claim `FFx0` ("source used by another
-  net"); the correct choice of FFx0/FFx1/FFx1L is alm.md 2.5. It skips nets
-  through absorbed inverters (it reads cell pins, not the `.pack`'s
-  `t.in`/`x.tout`). It does not route registers fed by the E/F pin path,
-  GPIO pads, or the clock from its pad through the clock buffer. That is
-  more than a minimal change, so `src/route/` is unchanged.
-- **Re-placing the full Quartus design** from its unfit pack: Quartus's
-  carry chains use the carry bypass (ALMs 5-9 of a chain's LAB hold other
-  logic), which alm.md's chain model lacks, so a derived 11-ALM
-  shared-arithmetic chain placed contiguously needs 82 LAB inputs. unfit
-  also writes opaque GPIO blocks on the same site as the pad block (excluded
-  with `--exclude GPIO_`) and clock muxes as `CMUXVG.x.y.1`, a slot the
-  device model does not list.
+## 10. Shared code changed (K3b)
 
-## 10. Shared code changed
+- `src/alm/alm.{h,cc}`: `arith_carry_initialiser`, `trusted_summary`.
+- `src/alm/packreq.{h,cc}`: `load_pack_reqs(..., trust_decoded)` (opt-in);
+  D source inferred without `x.reg` (packs from unfit only: prepack always
+  writes it); `NetCtx::share_net` (absorbed share LUTs, unfit only); constant
+  nets take no pin in `support_nets` (prepack never has constant inputs).
+- `src/prepack/prepack.{h,cc}`, `src/cmd/prepack.cc`: `--local on|off`
+  (default off; output unchanged when off).
 
-- `src/prepack/prepack.cc`: registers attached to a carry chain's ALMs (sum
-  registers, and lone registers with `--chain-spare fill`) must keep the
-  chain's LAB window legal (ALMs 10k..10k+9, head at ALM 0), not only the
-  ALM. Before, calib1 had a chain with two sync clears in one window, which
-  cannot be placed. Cost: fdtd2d 37,927 ALMs instead of 36,468 (registers
-  move to register ALMs); calibration designs unchanged in ALM count.
+## 11. Open
 
-## 11. Open questions
-
-1. Chain windows are checked for head ALM 0. With `--chain-head 0,5` a chain
-   whose ALM-5 window is illegal can only use head 0.
-2. The congestion scale: calibrate demand/capacity on Quartus's placements
-   (they can now be measured), or replace the estimate with router feedback.
-3. Clock-buffer and JTAG sites, and unfit's CMUXVG slot numbering (K4/K6, B5).
-4. The full-design quality gap (section 8).
+1. Make `prepack --local on` the default (section 9) after its owner's
+   tests; it costs 7% more ALMs on fdtd2d.
+2. asm: accept carry-initialiser heads off ALM 0/5 (then `--chain-head any`
+   can be the default; Quartus uses ALM 4).
+3. Route the full design once the router takes M10K/DSP/MLAB/PLL/JTAG/HPS.
+4. LAB-level clustering: Quartus keeps 45% more 2-pin nets inside a LAB.
+5. Timing: connection-based timing cost (the net-based weight cannot shorten
+   one long connection of a high-fanout net); duplication of logic shared by
+   engines.
+6. The congestion scale is still relative; calibrate it with routed
+   designs now that the flow routes.

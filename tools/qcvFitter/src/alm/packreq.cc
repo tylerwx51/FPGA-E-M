@@ -33,7 +33,7 @@ std::vector<Net> support_nets(const std::vector<int32_t> &in, uint64_t mask, con
   uint32_t s = lut_support(mask, n);
   for (int i = 0; i < n; i++) {
     int32_t net = in[idx ? idx[i] : i];
-    if (s >> i & 1 && net >= 0)
+    if (s >> i & 1 && net >= NET_FIRST_REAL) // constants take no pin
       v.push_back(net);
   }
   std::sort(v.begin(), v.end());
@@ -49,6 +49,7 @@ NetCtx::NetCtx(const Netlist &n) : nl(n) {
   global.assign(nn, 0);
   to_port.assign(nn, 0);
   absorbed.assign(n.cells.size(), 0);
+  share_net.assign(nn, 0);
   driver_cell.assign(nn, -1);
   for (size_t i = 0; i < nn; i++) {
     const qcv::Net &N = n.nets[i];
@@ -168,6 +169,8 @@ AlmReq make_req(const NetCtx &ctx, const ProtoAlm &a) {
       R.kind = HalfKind::ARITH;
       R.in0 = support_nets(H.in, H.mask & 0xffff, i0, 4);
       R.in1 = support_nets(H.in, H.mask >> 16 & 0xffff, i1, 4);
+      R.in1.erase(std::remove_if(R.in1.begin(), R.in1.end(), [&](Net n) { return ctx.share_net[n] != 0; }),
+                  R.in1.end());
     } else if (k == CellKind::MLAB) {
       R.kind = HalfKind::MLAB;
       q.mlab = true;
@@ -348,9 +351,21 @@ ProtoAlm proto_from_pack(const NetCtx &ctx, const PackedAlm &p) {
   for (int i = 0; i < 4; i++)
     if (!p.cell[SLOT_T_FF0 + i].empty())
       a.ff[i] = cell(p.cell[SLOT_T_FF0 + i]);
-  if (const std::string *r = p.get_ext("x.reg"))
+  if (const std::string *r = p.get_ext("x.reg")) {
     for (int i = 0; i < 4 && i < int(r->size()); i++)
       a.ffpin[i] = (*r)[i] == 'P';
+  } else {
+    // No x.reg (prepack always writes it when there are registers; unfit does
+    // not): a register whose D is not its half's own output takes the pin path.
+    for (int i = 0; i < 4; i++) {
+      if (a.ff[i] < 0)
+        continue;
+      int h = i / 2;
+      int32_t out = a.lut6 ? a.h[0].out : a.h[h].out;
+      int32_t d = nl.pin_net(uint32_t(a.ff[i]), "DATAIN");
+      a.ffpin[i] = d < NET_FIRST_REAL || d != out;
+    }
+  }
   for (const auto &n : p.absorbed)
     a.absorbed.push_back(uint32_t(cell(n)));
   return a;
@@ -367,7 +382,14 @@ void absorb_from_pack(NetCtx &ctx, const PackedNetlist &p) {
   for (const PackedAlm &a : p.alms)
     for (const auto &n : a.absorbed) {
       int32_t c = ctx.nl.find_cell(n);
-      if (c < 0 || ctx.nl.cells[c].kind != CellKind::NOT)
+      if (c >= 0 && ctx.nl.cells[c].kind != CellKind::NOT) {
+        // Only unfit absorbs other cells: the share-out LUT of a shared adder half.
+        for (uint32_t k = ctx.nl.cells[c].pin_begin; k < ctx.nl.cells[c].pin_end; k++)
+          if (ctx.nl.pins[k].dir == PinDir::OUT && ctx.nl.pins[k].net >= NET_FIRST_REAL)
+            ctx.share_net[ctx.nl.pins[k].net] = 1;
+        continue;
+      }
+      if (c < 0)
         continue;
       int32_t q = ctx.nl.pin_net(uint32_t(c), "Q");
       if (q >= 0 && outside.count(ctx.nl.nets[q].name))
@@ -377,7 +399,7 @@ void absorb_from_pack(NetCtx &ctx, const PackedNetlist &p) {
     }
 }
 
-PackReqs load_pack_reqs(const Netlist &nl, const PackedNetlist &p) {
+PackReqs load_pack_reqs(const Netlist &nl, const PackedNetlist &p, bool trust_decoded) {
   NetCtx ctx(nl);
   absorb_from_pack(ctx, p);
   std::unordered_map<std::string, int32_t> group;
@@ -390,8 +412,12 @@ PackReqs load_pack_reqs(const Netlist &nl, const PackedNetlist &p) {
   for (const PackedAlm &a : p.alms) {
     r.req.push_back(make_req(ctx, proto_from_pack(ctx, a)));
     AlmResult res;
-    if (!check_alm(r.req.back(), res))
-      r.bad.push_back(a.name + ": " + res.why);
+    if (!check_alm(r.req.back(), res)) {
+      if (trust_decoded && trusted_summary(r.req.back(), res.sum))
+        r.trusted.push_back(a.name);
+      else
+        r.bad.push_back(a.name + ": " + res.why);
+    }
     auto it = group.find(a.name);
     if (it != group.end())
       res.sum.group = it->second;

@@ -24,6 +24,9 @@ namespace qcv::place {
 std::string CheckReport::text() const {
   std::string s = "check     " + std::to_string(alms) + " ALMs, " + std::to_string(blocks) + " blocks, " +
                   std::to_string(labs) + " LABs, " + std::to_string(chains) + " chains: ";
+  if (trusted)
+    s = "check     " + std::to_string(trusted) +
+        " decoded ALMs in modes the pack cannot describe: LAB rules checked with every net they read as an input\n" + s;
   if (errors.empty())
     return s + "legal\n";
   s += std::to_string(errors.size()) + " problems\n";
@@ -44,7 +47,8 @@ CheckReport check(Device &dev, const Netlist &nl, const PackedNetlist &pack, con
     return rep;
   }
   const PlaceFile &pl = pl_in;
-  alm::PackReqs reqs = alm::load_pack_reqs(nl, pack);
+  alm::PackReqs reqs = alm::load_pack_reqs(nl, pack, opt.unfit_pack);
+  rep.trusted = reqs.trusted.size();
   for (const auto &b : reqs.bad)
     err("pack ALM rejected by the model: " + b);
 
@@ -143,10 +147,11 @@ CheckReport check(Device &dev, const Netlist &nl, const PackedNetlist &pack, con
     rep.blocks += pb[i] != nullptr;
 
   // LABs from scratch.
+  std::vector<std::vector<int32_t>> chains = pack_chains(nl, pack, opt.unfit_pack);
   std::vector<char> in_chain(pack.alms.size(), 0);
-  for (const auto &c : pack.chains)
-    for (auto &n : c.alms)
-      in_chain[alm_i.at(n)] = 1;
+  for (const auto &c : chains)
+    for (int32_t i : c)
+      in_chain[i] = 1;
   std::map<std::pair<int, int>, std::vector<int>> labs;
   for (size_t i = 0; i < pack.alms.size(); i++)
     if (pa[i])
@@ -171,24 +176,44 @@ CheckReport check(Device &dev, const Netlist &nl, const PackedNetlist &pack, con
       err("LAB " + std::to_string(x) + "." + std::to_string(y) + " holds chain and non-chain ALMs");
   }
 
-  // Chains.
-  for (const auto &c : pack.chains) {
-    const Placement *h = pa[alm_i.at(c.alms[0])];
+  // Chains. ALM 0 -> 9 within a LAB, then to the LAB below (y - 1); the
+  // carry leaves a LAB from ALM 9, or from ALM 4 of an MLAB tile (bypass),
+  // and enters at ALM 0, or at ALM 5 of a LAB tile (bypass); at most one chain
+  // leaves each LAB. Heads at ALM 0, at 5 with chain_mid, anywhere for a
+  // carry-initialiser head with chain_any.
+  std::map<std::pair<int, int>, int> exits;
+  for (const auto &c : chains) {
+    const Placement *h = pa[c[0]];
     if (!h)
       continue;
     rep.chains++;
+    std::string cname = pack.alms[c[0]].name;
     int z0 = h->site.z;
-    if (!(z0 == 0 || (opt.chain_mid && z0 == 5)))
-      err("chain " + c.name + " starts at ALM " + std::to_string(z0));
-    for (size_t k = 0; k < c.alms.size(); k++) {
-      const Placement *p = pa[alm_i.at(c.alms[k])];
-      int off = z0 + int(k);
-      if (!p || p->site.x != h->site.x || p->site.y != h->site.y - off / 10 || p->site.z != off % 10) {
-        err("chain " + c.name + ": ALM " + std::to_string(k) + " (" + c.alms[k] + ") not in carry order");
+    if (!(z0 == 0 || (opt.chain_mid && z0 == 5) || (opt.chain_any && chain_head_free(nl, pack, c[0]))))
+      err("chain " + cname + " starts at ALM " + std::to_string(z0));
+    for (size_t k = 1; k < c.size(); k++) {
+      const Placement *p = pa[c[k - 1]], *q = pa[c[k]];
+      bool ok = q && q->site.x == p->site.x;
+      if (ok && q->site.y == p->site.y) {
+        ok = q->site.z == p->site.z + 1;
+      } else if (ok && q->site.y == p->site.y - 1) {
+        bool out9 = p->site.z == 9, out4 = opt.chain_bypass && p->site.z == 4 && dev.is_mlab(p->site.x, p->site.y);
+        bool in0 = q->site.z == 0, in5 = opt.chain_bypass && q->site.z == 5 && !dev.is_mlab(q->site.x, q->site.y);
+        ok = (out9 || out4) && (in0 || in5);
+        exits[{p->site.x, p->site.y}]++;
+      } else {
+        ok = false;
+      }
+      if (!ok) {
+        err("chain " + cname + ": ALM " + std::to_string(k) + " (" + pack.alms[c[k]].name + ") not in carry order");
         break;
       }
     }
   }
+  for (auto &e : exits)
+    if (e.second > 1)
+      err("LAB " + std::to_string(e.first.first) + "." + std::to_string(e.first.second) + ": " +
+          std::to_string(e.second) + " chains leave it downward (one carry out)");
   // Groups.
   for (const auto &g : pack.labs) {
     const Placement *f = pa[alm_i.at(g.alms[0])];
