@@ -250,8 +250,16 @@ static int drc_negative(const std::string &root) {
     loaded(b);
     CV::bmux_type_t m;
     CV::bmux_setting_t s;
-    bool ok = bmux_from_name("M_CNT_HI_DIV_SETTING", m) && cv.bmux_get(CV::FPLL, fpll, m, 0, s) &&
-              cv.bmux_n_set(CV::FPLL, fpll, m, 0, s.s + 1);
+    bool ok = bmux_from_name("M_CNT_HI_DIV_SETTING", m) && cv.bmux_get(CV::FPLL, fpll, m, 0, s);
+    if (ok && s.type == CV::MT_NUM)
+      ok = cv.bmux_n_set(CV::FPLL, fpll, m, 0, uint32_t(s.s + 1));
+    else if (ok && s.type == CV::MT_RAM) {
+      std::vector<uint8_t> r = s.r;
+      r[0] = uint8_t(r[0] + 1);
+      ok = cv.bmux_r_set(CV::FPLL, fpll, m, 0, r);
+    } else
+      ok = false;
+    printf("  (M_CNT_HI_DIV_SETTING type %d, %s)\n", ok ? int(s.type) : -1, ok ? "incremented" : "not set");
     CHECK(ok);
     expect("D14 the feedback divider M changed (another VCO frequency)", "D14", run(b, save_rbf(cv)));
     // A counter a clock mux takes, disabled.
@@ -272,7 +280,27 @@ static int drc_negative(const std::string &root) {
   return check_result("test_f2a drc-negative");
 }
 
+// Development: what a routing node is (block port, its sources, what it drives).
+static int node(const char *name) {
+  Device dev;
+  const CV &cv = dev.cv();
+  rnode_t rn;
+  if (!parse_rnode(name, rn)) {
+    printf("not a node name\n");
+    return 1;
+  }
+  pnode_t p = cv.rnode_to_pnode(rn);
+  printf("%s: port %s\n", rnode_name(rn).c_str(), p ? CV::pn2s(p).c_str() : "-");
+  for (rnode_t s : rnode_sources_of(cv, rn)) {
+    pnode_t q = cv.rnode_to_pnode(s);
+    printf("  source %s%s\n", rnode_name(s).c_str(), q ? (" = " + CV::pn2s(q)).c_str() : "");
+  }
+  return 0;
+}
+
 int main(int argc, char **argv) {
+  if (argc == 3 && !strcmp(argv[1], "node"))
+    return node(argv[2]);
   if (argc == 3 && !strcmp(argv[1], "drc-negative"))
     return drc_negative(argv[2]);
   return unit();

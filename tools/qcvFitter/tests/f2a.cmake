@@ -41,3 +41,12 @@ if(YOSYS AND F2A_IVERILOG AND F2A_PYTHON)
                        FIXTURES_REQUIRED "f2a_blk_ram;f2a_blk_pll;f2a_blk_od;f2a_blk_mul" TIMEOUT 900
                        PASS_REGULAR_EXPRESSION "drc negative tests \\(F2a rules\\): 9 of 9 corruptions caught")
 endif()
+
+# 8703173's RTL in the pin-level harness against the commit's NumPy model
+# (opt-in: QCV_F2A_BS=1; about 2 minutes; needs verilator and the yosys-slang
+# plugin). The decoded-bitstream run needs a full build of the commit and is
+# run by hand: tests/f2a/bs_8703173.sh fit <work> <qcvfitter> <fit dir>.
+add_test(NAME f2a_bs_8703173_rtl
+         COMMAND sh -c "[ \"$QCV_F2A_BS\" = 1 ] || exit 77; exec ${F2A}/bs_8703173.sh rtl ${F2A_WORK}/bs_8703173")
+set_tests_properties(f2a_bs_8703173_rtl PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 1800
+                     PASS_REGULAR_EXPRESSION "run: rtl test-64: PASS")
