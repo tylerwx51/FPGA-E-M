@@ -189,14 +189,36 @@ what each package needs as test input:
 - **B1–B5, H1+H2, G1b, merged:** every block decodes and encodes; the shell is
   a file recorded from an existing fit; all ten commits synthesize inside the
   device.
-- **Running:** K3b (placement quality: full-design wirelength is 3× Quartus's),
-  F2a (blocks through the flow; commit 8703173 end to end, proven by pin-level
-  simulation), F2b (dual-clock and true-dual-port M10K, from two more Quartus
-  fits found in the `fpga-cpu-oss` checkout).
-- **Then:** first board test (a design with the JTAG hub and a probe, read
-  back by machine), M1 experiments, T2, design D, H3.
-- **Limits met:** the desktop's memory (agents cap at 8 GB and 4 jobs) and the
-  Opus rate limit (about three agents at a time).
+- **K3b, merged:** full-design wirelength 1.26–1.29× Quartus's (was 3×); the
+  packer no longer glues unrelated engines together (`--local on`, default in
+  `build`).
+- **F2a, merged:** commit 8703173 builds from RTL to a bitstream: routed, drc
+  passing, and the decoded bitstream matches the NumPy model at pin level
+  (rerun by the orchestrator). Build 801 s, 700 s of it routing. Timing fails:
+  −35.6 ns on the pixel clock.
+- **F2b, merged:** one `QCV_M10K` cell; dual-clock and true dual port encode,
+  backed by two more Quartus fits (`fpga-cpu-oss` checkout).
+- **D1, merged:** hierarchical synthesis (`QCV_HIER=1`): the 32 engines are one
+  module with one hash, +0.6% area, no logic shared across engines
+  (`docs/modules.md`).
+- **BRD, merged (`docs/board.md`):** first loads on the board. Confirmed on
+  silicon: the loader, the rewritten JTAG hub, the PLL, LAB logic, every M10K
+  configuration the flow emits, DSP modes, open-drain pads. Failed: the
+  full-size 8703173 bitstream loads but its hub does not enumerate (JTAG clock
+  domain is not timed; hold not analysed).
+- **M1, merged (`docs/m1.md`):** merging helps only under area pressure;
+  relaxed carry-chain rules matter more (26–35% fewer LABs); splitting under
+  congestion works (routing feedback from a 40-input placement); a global
+  36-input limit is as good where it fits.
+- **Running:** Q1 (timing closure on 8703173, now including the JTAG clock and
+  hold), F2c (MLAB memory and HPS through the flow; d204602 end to end in
+  simulation).
+- **Then:** board rerun of 8703173 after Q1; T2 (the other six pre-HPS
+  commits); design D tiles (D2–D5) after F2c; first HPS bitstream on the
+  board only after its stricter drc has been reviewed.
+- **Limits met:** the desktop's memory (8 GB and 4 jobs per agent), its disk
+  (filled once; 10 GB of scratch per agent, worktree builds cleared on merge)
+  and the Opus rate limit (about three agents at a time).
 
 ### Phase 2: block types (parallel)
 
