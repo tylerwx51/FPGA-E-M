@@ -1,0 +1,8421 @@
+[
+ {
+  "sha": "8703173",
+  "subject": "2026-11-20 Add 2D FDTD double-slit simulator with live HDMI output",
+  "top": "fdtd2d_top",
+  "rtl": [
+   "gen/fdtd_pkg.sv",
+   "rtl/ram_tdp.sv",
+   "rtl/ram_sdp.sv",
+   "rtl/rom.sv",
+   "rtl/fdtd_core.sv",
+   "rtl/video.sv",
+   "rtl/adv7513_init.sv",
+   "rtl/fdtd2d_top.sv"
+  ],
+  "make_gen_rc": "0",
+  "gen_files": [
+   "cmap.hex",
+   "fdtd_pkg.sv",
+   "mat_map.hex",
+   "ramp.hex",
+   "sine.hex"
+  ],
+  "vendor_ip": [
+   {
+    "module": "altera_pll",
+    "instance": "u_pll",
+    "file": "fdtd2d_top.sv",
+    "params": {
+     "fractional_vco_multiplier": "true",
+     "reference_clock_frequency": "50.0 MHz",
+     "operation_mode": "direct",
+     "number_of_clocks": "2",
+     "output_clock_frequency0": "74.250000 MHz",
+     "phase_shift0": "0 ps",
+     "duty_cycle0": "50",
+     "output_clock_frequency1": "74.250000 MHz",
+     "phase_shift1": "6734 ps",
+     "duty_cycle1": "50",
+     "pll_type": "General",
+     "pll_subtype": "General"
+    }
+   },
+   {
+    "module": "altsource_probe",
+    "instance": "u_status",
+    "file": "fdtd2d_top.sv",
+    "params": {
+     "sld_auto_instance_index": "YES",
+     "sld_instance_index": "0",
+     "instance_id": "STAT",
+     "probe_width": "80",
+     "source_width": "1",
+     "source_initial_value": "0",
+     "enable_metastability": "NO"
+    }
+   }
+  ],
+  "qsf": {
+   "pins": 46,
+   "pin_groups": {
+    "FPGA_CLK1_50": 1,
+    "HDMI_I2C_SCL": 1,
+    "HDMI_I2C_SDA": 1,
+    "HDMI_TX_CLK": 1,
+    "HDMI_TX_DE": 1,
+    "HDMI_TX_D[]": 24,
+    "HDMI_TX_HS": 1,
+    "HDMI_TX_INT": 1,
+    "HDMI_TX_VS": 1,
+    "KEY[]": 2,
+    "LED[]": 8,
+    "SW[]": 4
+   },
+   "io_standard_assignments": {
+    "3.3-V LVTTL": 5
+   },
+   "io_standard_targets": [
+    "3.3-V LVTTL: FPGA_CLK1_50",
+    "3.3-V LVTTL: HDMI_*",
+    "3.3-V LVTTL: KEY[*]",
+    "3.3-V LVTTL: LED[*]",
+    "3.3-V LVTTL: SW[*]"
+   ],
+   "other_instance_assignments": {
+    "FAST_OUTPUT_REGISTER": 4
+   },
+   "globals": [
+    "FAMILY=\"Cyclone V\"",
+    "DEVICE=5CSEBA6U23I7",
+    "TOP_LEVEL_ENTITY=fdtd2d_top",
+    "PROJECT_OUTPUT_DIRECTORY=output_files",
+    "LAST_QUARTUS_VERSION=\"25.1std.0 Lite Edition\"",
+    "AUTO_SHIFT_REGISTER_RECOGNITION=OFF",
+    "OPTIMIZE_HOLD_TIMING=\"ALL PATHS\"",
+    "OPTIMIZE_MULTI_CORNER_TIMING=ON"
+   ],
+   "hps_ddr_pins": 0
+  },
+  "sdc": [
+   "create_clock -name clk50 -period 20.000 [get_ports FPGA_CLK1_50]",
+   "create_clock -name altera_reserved_tck -period 33.333 [get_ports altera_reserved_tck]",
+   "derive_pll_clocks",
+   "derive_clock_uncertainty",
+   "set_clock_groups -asynchronous -group [get_clocks altera_reserved_tck]",
+   "set_false_path -from [get_ports {KEY[*] SW[*] HDMI_TX_INT HDMI_I2C_SCL HDMI_I2C_SDA}]",
+   "set_false_path -to   [get_ports {LED[*] HDMI_I2C_SCL HDMI_I2C_SDA}]",
+   "set_false_path -to [get_ports {HDMI_TX_D[*] HDMI_TX_DE HDMI_TX_HS HDMI_TX_VS HDMI_TX_CLK}]"
+  ],
+  "checks": {
+   "sim_files": [
+    "sim_top.sv",
+    "tb.cpp",
+    "tb_i2c.sv"
+   ],
+   "make_targets": [
+    "build",
+    "clean",
+    "gen",
+    "lint",
+    "model",
+    "program",
+    "sim",
+    "status",
+    "test",
+    "turbo"
+   ],
+   "status_probe_bits": 64,
+   "status_reads": "altsource_probe instance 0 (read twice 1 s apart; optional source write = turbo)",
+   "compare_py": true,
+   "live_view_snap": false,
+   "fdtd2d_server": false,
+   "host_jtag_vjtag_nodes": [],
+   "quartus_stp_callers": [
+    "hw/fdtd2d/Makefile",
+    "hw/fdtd2d/scripts/read_status.tcl"
+   ],
+   "make_test": "rc=0",
+   "make_test_live": null
+  },
+  "soc_system": {
+   "tracked": [],
+   "gitignored": [],
+   "generator": null
+  },
+  "synth_baseline": {
+   "wall_s": 154.72,
+   "maxrss_MB": 2446,
+   "notes": [
+    "elab rc=0"
+   ],
+   "errors": [],
+   "port_resizes": [
+    "Resizing cell port fdtd2d_top.u_pll.outclk from 2 bits to 1 bits."
+   ],
+   "counts": {
+    "LUT": 31921,
+    "ARITH": 59339,
+    "NOT": 6041,
+    "FF": 79431,
+    "MLAB": 0,
+    "M10K": 479,
+    "MUL18X18": 193,
+    "MUL27X27": 0,
+    "IO": 46,
+    "vendor_cells": {
+     "altera_pll": 1,
+     "altsource_probe": 1
+    },
+    "ALUT_halves": 91260,
+    "halves_pct": 108.9,
+    "DSP_blocks_min": 97
+   }
+  },
+  "synth_fixed": {
+   "wall_s": 154.42,
+   "maxrss_MB": 2434,
+   "notes": [
+    "elab rc=0",
+    "synth (fixed) rc=0"
+   ],
+   "errors": [],
+   "port_resizes": [],
+   "counts": {
+    "LUT": 31953,
+    "ARITH": 59339,
+    "NOT": 6041,
+    "FF": 79431,
+    "MLAB": 0,
+    "M10K": 479,
+    "MUL18X18": 193,
+    "MUL27X27": 0,
+    "IO": 46,
+    "vendor_cells": {
+     "altera_pll": 1,
+     "altsource_probe": 1
+    },
+    "ALUT_halves": 91292,
+    "halves_pct": 108.9,
+    "DSP_blocks_min": 97
+   }
+  },
+  "ram_blocks": [
+   {
+    "kind": "M10K",
+    "path": "u_core.u_ez",
+    "blocks": 128,
+    "block_cfg": {
+     "1024x10": 128
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_hx",
+    "blocks": 128,
+    "block_cfg": {
+     "1024x10": 128
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_hy",
+    "blocks": 128,
+    "block_cfg": {
+     "1024x10": 128
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_mat",
+    "blocks": 26,
+    "block_cfg": {
+     "1024x10": 26
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_ramp",
+    "blocks": 1,
+    "block_cfg": {
+     "512x20": 1
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_sine",
+    "blocks": 2,
+    "block_cfg": {
+     "1024x10": 2
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_disp",
+    "blocks": 64,
+    "block_cfg": {
+     "1024x10": 64
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_hdmi_cfg.wentry",
+    "blocks": 1,
+    "block_cfg": {
+     "512x20": 1
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_video.u_cmap",
+    "blocks": 1,
+    "block_cfg": {
+     "256x40": 1
+    },
+    "init": true
+   }
+  ],
+  "dsp": [
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.e11_p[*]",
+    "count": 64,
+    "operand_bits": [
+     "17x18"
+    ],
+    "inputs_registered": "64/64",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "64/64"
+   },
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.h5_pa[*]",
+    "count": 64,
+    "operand_bits": [
+     "17x18"
+    ],
+    "inputs_registered": "0/64",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "64/64"
+   },
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.h5_pb[*]",
+    "count": 64,
+    "operand_bits": [
+     "17x18"
+    ],
+    "inputs_registered": "0/64",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "64/64"
+   },
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.src_p1",
+    "count": 1,
+    "operand_bits": [
+     "18x17"
+    ],
+    "inputs_registered": "1/1",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "1/1"
+   }
+  ],
+  "rtl_memories": [
+   {
+    "name": "case ROM @ gen/fdtd_pkg.sv:22",
+    "copies": 128,
+    "depth": 16,
+    "width": 39,
+    "rd_ports": 1,
+    "sync_rd_ports": 0,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": true
+   },
+   {
+    "name": "case ROM @ rtl/adv7513_init.sv:35",
+    "copies": 1,
+    "depth": 32,
+    "width": 16,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": true
+   },
+   {
+    "name": "u_core.u_ez.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 1280,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_hx.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 1280,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_hy.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 1280,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_mat.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 256,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_ramp.mem",
+    "copies": 1,
+    "depth": 256,
+    "width": 17,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_sine.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 18,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": false
+   },
+   {
+    "name": "u_disp.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 640,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_video.u_cmap.mem",
+    "copies": 1,
+    "depth": 256,
+    "width": 24,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": false
+   }
+  ]
+ },
+ {
+  "sha": "3742404",
+  "subject": "2026-11-22 fdtd2d: live scene and parameter control over JTAG, plus a web UI",
+  "top": "fdtd2d_top",
+  "rtl": [
+   "gen/fdtd_pkg.sv",
+   "rtl/host_if.sv",
+   "rtl/ram_tdp.sv",
+   "rtl/ram_sdp.sv",
+   "rtl/rom.sv",
+   "rtl/fdtd_core.sv",
+   "rtl/video.sv",
+   "rtl/adv7513_init.sv",
+   "rtl/fdtd2d_top.sv"
+  ],
+  "make_gen_rc": "0",
+  "gen_files": [
+   "build_id.hex",
+   "build_id.mif",
+   "cmap.hex",
+   "cmap.mif",
+   "fdtd_pkg.sv",
+   "mat_map.hex",
+   "mat_map.mif",
+   "ramp.hex",
+   "ramp.mif",
+   "sine.hex",
+   "sine.mif"
+  ],
+  "vendor_ip": [
+   {
+    "module": "altera_pll",
+    "instance": "u_pll",
+    "file": "fdtd2d_top.sv",
+    "params": {
+     "fractional_vco_multiplier": "true",
+     "reference_clock_frequency": "50.0 MHz",
+     "operation_mode": "direct",
+     "number_of_clocks": "2",
+     "output_clock_frequency0": "74.250000 MHz",
+     "phase_shift0": "0 ps",
+     "duty_cycle0": "50",
+     "output_clock_frequency1": "74.250000 MHz",
+     "phase_shift1": "6734 ps",
+     "duty_cycle1": "50",
+     "pll_type": "General",
+     "pll_subtype": "General"
+    }
+   },
+   {
+    "module": "sld_virtual_jtag",
+    "instance": "u_vjtag",
+    "file": "fdtd2d_top.sv",
+    "params": {
+     "sld_auto_instance_index": "YES",
+     "sld_instance_index": "0",
+     "sld_ir_width": "1"
+    }
+   },
+   {
+    "module": "altsource_probe",
+    "instance": "u_status",
+    "file": "fdtd2d_top.sv",
+    "params": {
+     "sld_auto_instance_index": "YES",
+     "sld_instance_index": "0",
+     "instance_id": "STAT",
+     "probe_width": "80",
+     "source_width": "1",
+     "source_initial_value": "0",
+     "enable_metastability": "NO"
+    }
+   }
+  ],
+  "qsf": {
+   "pins": 46,
+   "pin_groups": {
+    "FPGA_CLK1_50": 1,
+    "HDMI_I2C_SCL": 1,
+    "HDMI_I2C_SDA": 1,
+    "HDMI_TX_CLK": 1,
+    "HDMI_TX_DE": 1,
+    "HDMI_TX_D[]": 24,
+    "HDMI_TX_HS": 1,
+    "HDMI_TX_INT": 1,
+    "HDMI_TX_VS": 1,
+    "KEY[]": 2,
+    "LED[]": 8,
+    "SW[]": 4
+   },
+   "io_standard_assignments": {
+    "3.3-V LVTTL": 5
+   },
+   "io_standard_targets": [
+    "3.3-V LVTTL: FPGA_CLK1_50",
+    "3.3-V LVTTL: HDMI_*",
+    "3.3-V LVTTL: KEY[*]",
+    "3.3-V LVTTL: LED[*]",
+    "3.3-V LVTTL: SW[*]"
+   ],
+   "other_instance_assignments": {
+    "FAST_OUTPUT_REGISTER": 4
+   },
+   "globals": [
+    "FAMILY=\"Cyclone V\"",
+    "DEVICE=5CSEBA6U23I7",
+    "TOP_LEVEL_ENTITY=fdtd2d_top",
+    "PROJECT_OUTPUT_DIRECTORY=output_files",
+    "LAST_QUARTUS_VERSION=\"25.1std.0 Lite Edition\"",
+    "AUTO_SHIFT_REGISTER_RECOGNITION=OFF",
+    "OPTIMIZE_HOLD_TIMING=\"ALL PATHS\"",
+    "OPTIMIZE_MULTI_CORNER_TIMING=ON"
+   ],
+   "hps_ddr_pins": 0
+  },
+  "sdc": [
+   "create_clock -name clk50 -period 20.000 [get_ports FPGA_CLK1_50]",
+   "create_clock -name altera_reserved_tck -period 33.333 [get_ports altera_reserved_tck]",
+   "derive_pll_clocks",
+   "derive_clock_uncertainty",
+   "set_clock_groups -asynchronous -group [get_clocks altera_reserved_tck]",
+   "set_false_path -from [get_ports {KEY[*] SW[*] HDMI_TX_INT HDMI_I2C_SCL HDMI_I2C_SDA}]",
+   "set_false_path -to   [get_ports {LED[*] HDMI_I2C_SCL HDMI_I2C_SDA}]",
+   "set_false_path -to [get_ports {HDMI_TX_D[*] HDMI_TX_DE HDMI_TX_HS HDMI_TX_VS HDMI_TX_CLK}]"
+  ],
+  "checks": {
+   "sim_files": [
+    "sim_top.sv",
+    "tb.cpp",
+    "tb_i2c.sv"
+   ],
+   "make_targets": [
+    "build",
+    "clean",
+    "fit",
+    "gen",
+    "lint",
+    "model",
+    "program",
+    "serve",
+    "sim",
+    "status",
+    "test",
+    "test-live",
+    "turbo"
+   ],
+   "status_probe_bits": 64,
+   "status_reads": "altsource_probe instance 0 (read twice 1 s apart; optional source write = turbo)",
+   "compare_py": true,
+   "live_view_snap": false,
+   "fdtd2d_server": true,
+   "host_jtag_vjtag_nodes": [
+    "idx"
+   ],
+   "quartus_stp_callers": [
+    "hw/fdtd2d/Makefile",
+    "hw/fdtd2d/scripts/read_status.tcl",
+    "tools/fdtd2d-server/host_jtag.tcl",
+    "tools/fdtd2d-server/server.py"
+   ],
+   "make_test": "rc=0",
+   "make_test_live": "rc=0"
+  },
+  "soc_system": {
+   "tracked": [],
+   "gitignored": [],
+   "generator": null
+  },
+  "synth_baseline": {
+   "wall_s": 156.33,
+   "maxrss_MB": 2435,
+   "notes": [
+    "rom.sv: VERILATOR guard renamed to QCV_HEXROM in a copy",
+    "elab rc=0"
+   ],
+   "errors": [],
+   "port_resizes": [
+    "Resizing cell port fdtd2d_top.u_pll.outclk from 2 bits to 1 bits."
+   ],
+   "counts": {
+    "LUT": 32094,
+    "ARITH": 59430,
+    "NOT": 6159,
+    "FF": 80886,
+    "MLAB": 0,
+    "M10K": 505,
+    "MUL18X18": 193,
+    "MUL27X27": 1,
+    "IO": 46,
+    "vendor_cells": {
+     "altera_pll": 1,
+     "altsource_probe": 1,
+     "sld_virtual_jtag": 1
+    },
+    "ALUT_halves": 91524,
+    "halves_pct": 109.2,
+    "DSP_blocks_min": 98
+   }
+  },
+  "synth_fixed": {
+   "wall_s": 159.47,
+   "maxrss_MB": 2387,
+   "notes": [
+    "rom.sv: VERILATOR guard renamed to QCV_HEXROM in a copy",
+    "elab rc=0",
+    "synth (fixed) rc=0"
+   ],
+   "errors": [],
+   "port_resizes": [],
+   "counts": {
+    "LUT": 32073,
+    "ARITH": 59430,
+    "NOT": 6159,
+    "FF": 80886,
+    "MLAB": 0,
+    "M10K": 505,
+    "MUL18X18": 193,
+    "MUL27X27": 1,
+    "IO": 46,
+    "vendor_cells": {
+     "altera_pll": 1,
+     "altsource_probe": 1,
+     "sld_virtual_jtag": 1
+    },
+    "ALUT_halves": 91503,
+    "halves_pct": 109.2,
+    "DSP_blocks_min": 98
+   }
+  },
+  "ram_blocks": [
+   {
+    "kind": "M10K",
+    "path": "u_core.u_ez",
+    "blocks": 128,
+    "block_cfg": {
+     "1024x10": 128
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_hx",
+    "blocks": 128,
+    "block_cfg": {
+     "1024x10": 128
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_hy",
+    "blocks": 128,
+    "block_cfg": {
+     "1024x10": 128
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_mat",
+    "blocks": 52,
+    "block_cfg": {
+     "2048x5": 52
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_ramp",
+    "blocks": 1,
+    "block_cfg": {
+     "512x20": 1
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_sine",
+    "blocks": 2,
+    "block_cfg": {
+     "1024x10": 2
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_disp",
+    "blocks": 64,
+    "block_cfg": {
+     "1024x10": 64
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_hdmi_cfg.wentry",
+    "blocks": 1,
+    "block_cfg": {
+     "512x20": 1
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_video.u_cmap",
+    "blocks": 1,
+    "block_cfg": {
+     "256x40": 1
+    },
+    "init": true
+   }
+  ],
+  "dsp": [
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.e11_p[*]",
+    "count": 64,
+    "operand_bits": [
+     "17x18"
+    ],
+    "inputs_registered": "64/64",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "64/64"
+   },
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.h5_pa[*]",
+    "count": 64,
+    "operand_bits": [
+     "17x18"
+    ],
+    "inputs_registered": "0/64",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "64/64"
+   },
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.h5_pb[*]",
+    "count": 64,
+    "operand_bits": [
+     "17x18"
+    ],
+    "inputs_registered": "0/64",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "64/64"
+   },
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.src_p1",
+    "count": 1,
+    "operand_bits": [
+     "18x17"
+    ],
+    "inputs_registered": "1/1",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "1/1"
+   },
+   {
+    "kind": "MUL27X27",
+    "path": "u_core.src_p2",
+    "count": 1,
+    "operand_bits": [
+     "20x20"
+    ],
+    "inputs_registered": "1/1",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "1/1"
+   }
+  ],
+  "rtl_memories": [
+   {
+    "name": "case ROM @ gen/fdtd_pkg.sv:35",
+    "copies": 128,
+    "depth": 16,
+    "width": 39,
+    "rd_ports": 1,
+    "sync_rd_ports": 0,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": true
+   },
+   {
+    "name": "case ROM @ rtl/adv7513_init.sv:35",
+    "copies": 1,
+    "depth": 32,
+    "width": 16,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": true
+   },
+   {
+    "name": "u_core.u_ez.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 1280,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_hx.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 1280,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_hy.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 1280,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_mat.mem",
+    "copies": 1,
+    "depth": 2048,
+    "width": 256,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": true,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_ramp.mem",
+    "copies": 1,
+    "depth": 256,
+    "width": 17,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_sine.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 18,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": false
+   },
+   {
+    "name": "u_disp.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 640,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_host.s_amp",
+    "copies": 1,
+    "depth": 2,
+    "width": 20,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 2,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_video.u_cmap.mem",
+    "copies": 1,
+    "depth": 256,
+    "width": 24,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": false
+   }
+  ]
+ },
+ {
+  "sha": "464b3d3",
+  "subject": "2026-11-22 fdtd2d: live view of the field at 30 fps over JTAG",
+  "top": "fdtd2d_top",
+  "rtl": [
+   "gen/fdtd_pkg.sv",
+   "rtl/host_if.sv",
+   "rtl/snap.sv",
+   "rtl/ram_tdp.sv",
+   "rtl/rom.sv",
+   "rtl/fdtd_core.sv",
+   "rtl/video.sv",
+   "rtl/adv7513_init.sv",
+   "rtl/fdtd2d_top.sv"
+  ],
+  "make_gen_rc": "0",
+  "gen_files": [
+   "build_id.hex",
+   "build_id.mif",
+   "cmap.hex",
+   "cmap.mif",
+   "fdtd_pkg.sv",
+   "mat_map.hex",
+   "mat_map.mif",
+   "ramp.hex",
+   "ramp.mif",
+   "sine.hex",
+   "sine.mif"
+  ],
+  "vendor_ip": [
+   {
+    "module": "altera_pll",
+    "instance": "u_pll",
+    "file": "fdtd2d_top.sv",
+    "params": {
+     "fractional_vco_multiplier": "true",
+     "reference_clock_frequency": "50.0 MHz",
+     "operation_mode": "direct",
+     "number_of_clocks": "2",
+     "output_clock_frequency0": "74.250000 MHz",
+     "phase_shift0": "0 ps",
+     "duty_cycle0": "50",
+     "output_clock_frequency1": "74.250000 MHz",
+     "phase_shift1": "6734 ps",
+     "duty_cycle1": "50",
+     "pll_type": "General",
+     "pll_subtype": "General"
+    }
+   },
+   {
+    "module": "sld_virtual_jtag",
+    "instance": "u_vjtag",
+    "file": "fdtd2d_top.sv",
+    "params": {
+     "sld_auto_instance_index": "YES",
+     "sld_instance_index": "0",
+     "sld_ir_width": "1"
+    }
+   },
+   {
+    "module": "sld_virtual_jtag",
+    "instance": "u_snap_vjtag",
+    "file": "fdtd2d_top.sv",
+    "params": {
+     "sld_auto_instance_index": "YES",
+     "sld_instance_index": "0",
+     "sld_ir_width": "2"
+    }
+   },
+   {
+    "module": "altsource_probe",
+    "instance": "u_status",
+    "file": "fdtd2d_top.sv",
+    "params": {
+     "sld_auto_instance_index": "YES",
+     "sld_instance_index": "0",
+     "instance_id": "STAT",
+     "probe_width": "80",
+     "source_width": "1",
+     "source_initial_value": "0",
+     "enable_metastability": "NO"
+    }
+   }
+  ],
+  "qsf": {
+   "pins": 46,
+   "pin_groups": {
+    "FPGA_CLK1_50": 1,
+    "HDMI_I2C_SCL": 1,
+    "HDMI_I2C_SDA": 1,
+    "HDMI_TX_CLK": 1,
+    "HDMI_TX_DE": 1,
+    "HDMI_TX_D[]": 24,
+    "HDMI_TX_HS": 1,
+    "HDMI_TX_INT": 1,
+    "HDMI_TX_VS": 1,
+    "KEY[]": 2,
+    "LED[]": 8,
+    "SW[]": 4
+   },
+   "io_standard_assignments": {
+    "3.3-V LVTTL": 5
+   },
+   "io_standard_targets": [
+    "3.3-V LVTTL: FPGA_CLK1_50",
+    "3.3-V LVTTL: HDMI_*",
+    "3.3-V LVTTL: KEY[*]",
+    "3.3-V LVTTL: LED[*]",
+    "3.3-V LVTTL: SW[*]"
+   ],
+   "other_instance_assignments": {
+    "FAST_OUTPUT_REGISTER": 4
+   },
+   "globals": [
+    "FAMILY=\"Cyclone V\"",
+    "DEVICE=5CSEBA6U23I7",
+    "TOP_LEVEL_ENTITY=fdtd2d_top",
+    "PROJECT_OUTPUT_DIRECTORY=output_files",
+    "LAST_QUARTUS_VERSION=\"25.1std.0 Lite Edition\"",
+    "AUTO_SHIFT_REGISTER_RECOGNITION=OFF",
+    "OPTIMIZE_HOLD_TIMING=\"ALL PATHS\"",
+    "OPTIMIZE_MULTI_CORNER_TIMING=ON"
+   ],
+   "hps_ddr_pins": 0
+  },
+  "sdc": [
+   "create_clock -name clk50 -period 20.000 [get_ports FPGA_CLK1_50]",
+   "create_clock -name altera_reserved_tck -period 33.333 [get_ports altera_reserved_tck]",
+   "derive_pll_clocks",
+   "derive_clock_uncertainty",
+   "set_clock_groups -asynchronous -group [get_clocks altera_reserved_tck]",
+   "set_false_path -from [get_ports {KEY[*] SW[*] HDMI_TX_INT HDMI_I2C_SCL HDMI_I2C_SDA}]",
+   "set_false_path -to   [get_ports {LED[*] HDMI_I2C_SCL HDMI_I2C_SDA}]",
+   "set_false_path -to [get_ports {HDMI_TX_D[*] HDMI_TX_DE HDMI_TX_HS HDMI_TX_VS HDMI_TX_CLK}]"
+  ],
+  "checks": {
+   "sim_files": [
+    "sim_top.sv",
+    "tb.cpp",
+    "tb_i2c.sv"
+   ],
+   "make_targets": [
+    "build",
+    "clean",
+    "fit",
+    "gen",
+    "lint",
+    "model",
+    "program",
+    "serve",
+    "sim",
+    "status",
+    "test",
+    "test-live",
+    "turbo"
+   ],
+   "status_probe_bits": 64,
+   "status_reads": "altsource_probe instance 0 (read twice 1 s apart; optional source write = turbo)",
+   "compare_py": true,
+   "live_view_snap": true,
+   "fdtd2d_server": true,
+   "host_jtag_vjtag_nodes": [
+    "idx",
+    "sj"
+   ],
+   "quartus_stp_callers": [
+    "hw/fdtd2d/Makefile",
+    "hw/fdtd2d/scripts/read_status.tcl",
+    "tools/fdtd2d-server/host_jtag.tcl",
+    "tools/fdtd2d-server/server.py"
+   ],
+   "make_test": "rc=0",
+   "make_test_live": "rc=0"
+  },
+  "soc_system": {
+   "tracked": [],
+   "gitignored": [],
+   "generator": null
+  },
+  "synth_baseline": {
+   "wall_s": 163.42,
+   "maxrss_MB": 2411,
+   "notes": [
+    "rom.sv: VERILATOR guard renamed to QCV_HEXROM in a copy",
+    "elab rc=0"
+   ],
+   "errors": [],
+   "port_resizes": [
+    "Resizing cell port fdtd2d_top.u_pll.outclk from 2 bits to 1 bits.",
+    "Resizing cell port fdtd2d_top.u_snap_vjtag.ir_in from 2 bits to 1 bits."
+   ],
+   "counts": {
+    "LUT": 32076,
+    "ARITH": 59430,
+    "NOT": 6163,
+    "FF": 80886,
+    "MLAB": 0,
+    "M10K": 505,
+    "MUL18X18": 193,
+    "MUL27X27": 1,
+    "IO": 46,
+    "vendor_cells": {
+     "altera_pll": 1,
+     "altsource_probe": 1,
+     "sld_virtual_jtag": 1
+    },
+    "ALUT_halves": 91506,
+    "halves_pct": 109.2,
+    "DSP_blocks_min": 98
+   }
+  },
+  "synth_fixed": {
+   "wall_s": 177.91,
+   "maxrss_MB": 2912,
+   "notes": [
+    "rom.sv: VERILATOR guard renamed to QCV_HEXROM in a copy",
+    "elab rc=0",
+    "synth (fixed) rc=0"
+   ],
+   "errors": [],
+   "port_resizes": [],
+   "counts": {
+    "LUT": 40518,
+    "ARITH": 59480,
+    "NOT": 6171,
+    "FF": 83130,
+    "MLAB": 12288,
+    "M10K": 633,
+    "MUL18X18": 193,
+    "MUL27X27": 1,
+    "IO": 46,
+    "vendor_cells": {
+     "altera_pll": 1,
+     "sld_virtual_jtag": 2,
+     "altsource_probe": 1
+    },
+    "ALUT_halves": 112286,
+    "halves_pct": 134.0,
+    "DSP_blocks_min": 98
+   }
+  },
+  "ram_blocks": [
+   {
+    "kind": "M10K",
+    "path": "u_core.u_ez",
+    "blocks": 128,
+    "block_cfg": {
+     "1024x10": 128
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_hx",
+    "blocks": 128,
+    "block_cfg": {
+     "1024x10": 128
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_hy",
+    "blocks": 128,
+    "block_cfg": {
+     "1024x10": 128
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_mat",
+    "blocks": 52,
+    "block_cfg": {
+     "2048x5": 52
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_ramp",
+    "blocks": 1,
+    "block_cfg": {
+     "512x20": 1
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_sine",
+    "blocks": 2,
+    "block_cfg": {
+     "1024x10": 2
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_disp",
+    "blocks": 128,
+    "block_cfg": {
+     "1024x10": 128
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_hdmi_cfg.wentry",
+    "blocks": 1,
+    "block_cfg": {
+     "512x20": 1
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_snap",
+    "blocks": 42,
+    "block_cfg": {
+     "512x20": 42
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_snap.s_wd",
+    "blocks": 22,
+    "block_cfg": {
+     "512x20": 22
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_video.u_cmap",
+    "blocks": 1,
+    "block_cfg": {
+     "256x40": 1
+    },
+    "init": true
+   },
+   {
+    "kind": "MLAB",
+    "path": "u_snap",
+    "blocks": 12288,
+    "block_cfg": {
+     "32x1": 12288
+    },
+    "init": false
+   }
+  ],
+  "dsp": [
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.e11_p[*]",
+    "count": 64,
+    "operand_bits": [
+     "17x18"
+    ],
+    "inputs_registered": "64/64",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "64/64"
+   },
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.h5_pa[*]",
+    "count": 64,
+    "operand_bits": [
+     "17x18"
+    ],
+    "inputs_registered": "0/64",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "64/64"
+   },
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.h5_pb[*]",
+    "count": 64,
+    "operand_bits": [
+     "17x18"
+    ],
+    "inputs_registered": "0/64",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "64/64"
+   },
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.src_p1",
+    "count": 1,
+    "operand_bits": [
+     "18x17"
+    ],
+    "inputs_registered": "1/1",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "1/1"
+   },
+   {
+    "kind": "MUL27X27",
+    "path": "u_core.src_p2",
+    "count": 1,
+    "operand_bits": [
+     "20x20"
+    ],
+    "inputs_registered": "1/1",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "1/1"
+   }
+  ],
+  "rtl_memories": [
+   {
+    "name": "case ROM @ gen/fdtd_pkg.sv:35",
+    "copies": 128,
+    "depth": 16,
+    "width": 39,
+    "rd_ports": 1,
+    "sync_rd_ports": 0,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": true
+   },
+   {
+    "name": "case ROM @ gen/fdtd_pkg.sv:58",
+    "copies": 64,
+    "depth": 256,
+    "width": 6,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": true
+   },
+   {
+    "name": "case ROM @ rtl/adv7513_init.sv:35",
+    "copies": 1,
+    "depth": 32,
+    "width": 16,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": true
+   },
+   {
+    "name": "u_core.u_ez.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 1280,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_hx.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 1280,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_hy.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 1280,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_mat.mem",
+    "copies": 1,
+    "depth": 2048,
+    "width": 256,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": true,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_ramp.mem",
+    "copies": 1,
+    "depth": 256,
+    "width": 17,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_sine.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 18,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": false
+   },
+   {
+    "name": "u_disp.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 640,
+    "rd_ports": 2,
+    "sync_rd_ports": 2,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_host.s_amp",
+    "copies": 1,
+    "depth": 2,
+    "width": 20,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 2,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_snap.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 384,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_video.u_cmap.mem",
+    "copies": 1,
+    "depth": 256,
+    "width": 24,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": false
+   }
+  ]
+ },
+ {
+  "sha": "4e11b2c",
+  "subject": "2026-11-22 fdtd2d: bury the two-fibers source inside the upper core",
+  "top": "fdtd2d_top",
+  "rtl": [
+   "gen/fdtd_pkg.sv",
+   "rtl/host_if.sv",
+   "rtl/snap.sv",
+   "rtl/ram_tdp.sv",
+   "rtl/rom.sv",
+   "rtl/fdtd_core.sv",
+   "rtl/video.sv",
+   "rtl/adv7513_init.sv",
+   "rtl/fdtd2d_top.sv"
+  ],
+  "make_gen_rc": "0",
+  "gen_files": [
+   "build_id.hex",
+   "build_id.mif",
+   "cmap.hex",
+   "cmap.mif",
+   "fdtd_pkg.sv",
+   "mat_map.hex",
+   "mat_map.mif",
+   "ramp.hex",
+   "ramp.mif",
+   "sine.hex",
+   "sine.mif"
+  ],
+  "vendor_ip": [
+   {
+    "module": "altera_pll",
+    "instance": "u_pll",
+    "file": "fdtd2d_top.sv",
+    "params": {
+     "fractional_vco_multiplier": "true",
+     "reference_clock_frequency": "50.0 MHz",
+     "operation_mode": "direct",
+     "number_of_clocks": "2",
+     "output_clock_frequency0": "74.250000 MHz",
+     "phase_shift0": "0 ps",
+     "duty_cycle0": "50",
+     "output_clock_frequency1": "74.250000 MHz",
+     "phase_shift1": "6734 ps",
+     "duty_cycle1": "50",
+     "pll_type": "General",
+     "pll_subtype": "General"
+    }
+   },
+   {
+    "module": "sld_virtual_jtag",
+    "instance": "u_vjtag",
+    "file": "fdtd2d_top.sv",
+    "params": {
+     "sld_auto_instance_index": "YES",
+     "sld_instance_index": "0",
+     "sld_ir_width": "1"
+    }
+   },
+   {
+    "module": "sld_virtual_jtag",
+    "instance": "u_snap_vjtag",
+    "file": "fdtd2d_top.sv",
+    "params": {
+     "sld_auto_instance_index": "YES",
+     "sld_instance_index": "0",
+     "sld_ir_width": "2"
+    }
+   },
+   {
+    "module": "altsource_probe",
+    "instance": "u_status",
+    "file": "fdtd2d_top.sv",
+    "params": {
+     "sld_auto_instance_index": "YES",
+     "sld_instance_index": "0",
+     "instance_id": "STAT",
+     "probe_width": "80",
+     "source_width": "1",
+     "source_initial_value": "0",
+     "enable_metastability": "NO"
+    }
+   }
+  ],
+  "qsf": {
+   "pins": 46,
+   "pin_groups": {
+    "FPGA_CLK1_50": 1,
+    "HDMI_I2C_SCL": 1,
+    "HDMI_I2C_SDA": 1,
+    "HDMI_TX_CLK": 1,
+    "HDMI_TX_DE": 1,
+    "HDMI_TX_D[]": 24,
+    "HDMI_TX_HS": 1,
+    "HDMI_TX_INT": 1,
+    "HDMI_TX_VS": 1,
+    "KEY[]": 2,
+    "LED[]": 8,
+    "SW[]": 4
+   },
+   "io_standard_assignments": {
+    "3.3-V LVTTL": 5
+   },
+   "io_standard_targets": [
+    "3.3-V LVTTL: FPGA_CLK1_50",
+    "3.3-V LVTTL: HDMI_*",
+    "3.3-V LVTTL: KEY[*]",
+    "3.3-V LVTTL: LED[*]",
+    "3.3-V LVTTL: SW[*]"
+   ],
+   "other_instance_assignments": {
+    "FAST_OUTPUT_REGISTER": 4
+   },
+   "globals": [
+    "FAMILY=\"Cyclone V\"",
+    "DEVICE=5CSEBA6U23I7",
+    "TOP_LEVEL_ENTITY=fdtd2d_top",
+    "PROJECT_OUTPUT_DIRECTORY=output_files",
+    "LAST_QUARTUS_VERSION=\"25.1std.0 Lite Edition\"",
+    "AUTO_SHIFT_REGISTER_RECOGNITION=OFF",
+    "OPTIMIZE_HOLD_TIMING=\"ALL PATHS\"",
+    "OPTIMIZE_MULTI_CORNER_TIMING=ON"
+   ],
+   "hps_ddr_pins": 0
+  },
+  "sdc": [
+   "create_clock -name clk50 -period 20.000 [get_ports FPGA_CLK1_50]",
+   "create_clock -name altera_reserved_tck -period 33.333 [get_ports altera_reserved_tck]",
+   "derive_pll_clocks",
+   "derive_clock_uncertainty",
+   "set_clock_groups -asynchronous -group [get_clocks altera_reserved_tck]",
+   "set_false_path -from [get_ports {KEY[*] SW[*] HDMI_TX_INT HDMI_I2C_SCL HDMI_I2C_SDA}]",
+   "set_false_path -to   [get_ports {LED[*] HDMI_I2C_SCL HDMI_I2C_SDA}]",
+   "set_false_path -to [get_ports {HDMI_TX_D[*] HDMI_TX_DE HDMI_TX_HS HDMI_TX_VS HDMI_TX_CLK}]"
+  ],
+  "checks": {
+   "sim_files": [
+    "sim_top.sv",
+    "tb.cpp",
+    "tb_i2c.sv"
+   ],
+   "make_targets": [
+    "build",
+    "clean",
+    "fit",
+    "gen",
+    "lint",
+    "model",
+    "program",
+    "serve",
+    "sim",
+    "status",
+    "test",
+    "test-live",
+    "turbo"
+   ],
+   "status_probe_bits": 64,
+   "status_reads": "altsource_probe instance 0 (read twice 1 s apart; optional source write = turbo)",
+   "compare_py": true,
+   "live_view_snap": true,
+   "fdtd2d_server": true,
+   "host_jtag_vjtag_nodes": [
+    "idx",
+    "sj"
+   ],
+   "quartus_stp_callers": [
+    "hw/fdtd2d/Makefile",
+    "hw/fdtd2d/scripts/read_status.tcl",
+    "tools/fdtd2d-server/host_jtag.tcl",
+    "tools/fdtd2d-server/server.py"
+   ],
+   "make_test": "rc=0",
+   "make_test_live": "rc=0"
+  },
+  "soc_system": {
+   "tracked": [],
+   "gitignored": [],
+   "generator": null
+  },
+  "synth_baseline": {
+   "wall_s": 163.06,
+   "maxrss_MB": 2401,
+   "notes": [
+    "rom.sv: VERILATOR guard renamed to QCV_HEXROM in a copy",
+    "elab rc=0"
+   ],
+   "errors": [],
+   "port_resizes": [
+    "Resizing cell port fdtd2d_top.u_pll.outclk from 2 bits to 1 bits.",
+    "Resizing cell port fdtd2d_top.u_snap_vjtag.ir_in from 2 bits to 1 bits."
+   ],
+   "counts": {
+    "LUT": 32076,
+    "ARITH": 59430,
+    "NOT": 6163,
+    "FF": 80886,
+    "MLAB": 0,
+    "M10K": 505,
+    "MUL18X18": 193,
+    "MUL27X27": 1,
+    "IO": 46,
+    "vendor_cells": {
+     "altera_pll": 1,
+     "altsource_probe": 1,
+     "sld_virtual_jtag": 1
+    },
+    "ALUT_halves": 91506,
+    "halves_pct": 109.2,
+    "DSP_blocks_min": 98
+   }
+  },
+  "synth_fixed": {
+   "wall_s": 178.13,
+   "maxrss_MB": 2861,
+   "notes": [
+    "rom.sv: VERILATOR guard renamed to QCV_HEXROM in a copy",
+    "elab rc=0",
+    "synth (fixed) rc=0"
+   ],
+   "errors": [],
+   "port_resizes": [],
+   "counts": {
+    "LUT": 40518,
+    "ARITH": 59480,
+    "NOT": 6171,
+    "FF": 83130,
+    "MLAB": 12288,
+    "M10K": 633,
+    "MUL18X18": 193,
+    "MUL27X27": 1,
+    "IO": 46,
+    "vendor_cells": {
+     "altera_pll": 1,
+     "sld_virtual_jtag": 2,
+     "altsource_probe": 1
+    },
+    "ALUT_halves": 112286,
+    "halves_pct": 134.0,
+    "DSP_blocks_min": 98
+   }
+  },
+  "ram_blocks": [
+   {
+    "kind": "M10K",
+    "path": "u_core.u_ez",
+    "blocks": 128,
+    "block_cfg": {
+     "1024x10": 128
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_hx",
+    "blocks": 128,
+    "block_cfg": {
+     "1024x10": 128
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_hy",
+    "blocks": 128,
+    "block_cfg": {
+     "1024x10": 128
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_mat",
+    "blocks": 52,
+    "block_cfg": {
+     "2048x5": 52
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_ramp",
+    "blocks": 1,
+    "block_cfg": {
+     "512x20": 1
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_sine",
+    "blocks": 2,
+    "block_cfg": {
+     "1024x10": 2
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_disp",
+    "blocks": 128,
+    "block_cfg": {
+     "1024x10": 128
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_hdmi_cfg.wentry",
+    "blocks": 1,
+    "block_cfg": {
+     "512x20": 1
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_snap",
+    "blocks": 42,
+    "block_cfg": {
+     "512x20": 42
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_snap.s_wd",
+    "blocks": 22,
+    "block_cfg": {
+     "512x20": 22
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_video.u_cmap",
+    "blocks": 1,
+    "block_cfg": {
+     "256x40": 1
+    },
+    "init": true
+   },
+   {
+    "kind": "MLAB",
+    "path": "u_snap",
+    "blocks": 12288,
+    "block_cfg": {
+     "32x1": 12288
+    },
+    "init": false
+   }
+  ],
+  "dsp": [
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.e11_p[*]",
+    "count": 64,
+    "operand_bits": [
+     "17x18"
+    ],
+    "inputs_registered": "64/64",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "64/64"
+   },
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.h5_pa[*]",
+    "count": 64,
+    "operand_bits": [
+     "17x18"
+    ],
+    "inputs_registered": "0/64",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "64/64"
+   },
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.h5_pb[*]",
+    "count": 64,
+    "operand_bits": [
+     "17x18"
+    ],
+    "inputs_registered": "0/64",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "64/64"
+   },
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.src_p1",
+    "count": 1,
+    "operand_bits": [
+     "18x17"
+    ],
+    "inputs_registered": "1/1",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "1/1"
+   },
+   {
+    "kind": "MUL27X27",
+    "path": "u_core.src_p2",
+    "count": 1,
+    "operand_bits": [
+     "20x20"
+    ],
+    "inputs_registered": "1/1",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "1/1"
+   }
+  ],
+  "rtl_memories": [
+   {
+    "name": "case ROM @ gen/fdtd_pkg.sv:35",
+    "copies": 128,
+    "depth": 16,
+    "width": 39,
+    "rd_ports": 1,
+    "sync_rd_ports": 0,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": true
+   },
+   {
+    "name": "case ROM @ gen/fdtd_pkg.sv:58",
+    "copies": 64,
+    "depth": 256,
+    "width": 6,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": true
+   },
+   {
+    "name": "case ROM @ rtl/adv7513_init.sv:35",
+    "copies": 1,
+    "depth": 32,
+    "width": 16,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": true
+   },
+   {
+    "name": "u_core.u_ez.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 1280,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_hx.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 1280,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_hy.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 1280,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_mat.mem",
+    "copies": 1,
+    "depth": 2048,
+    "width": 256,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": true,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_ramp.mem",
+    "copies": 1,
+    "depth": 256,
+    "width": 17,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_sine.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 18,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": false
+   },
+   {
+    "name": "u_disp.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 640,
+    "rd_ports": 2,
+    "sync_rd_ports": 2,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_host.s_amp",
+    "copies": 1,
+    "depth": 2,
+    "width": 20,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 2,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_snap.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 384,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_video.u_cmap.mem",
+    "copies": 1,
+    "depth": 256,
+    "width": 24,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": false
+   }
+  ]
+ },
+ {
+  "sha": "c4cd91c",
+  "subject": "2026-11-22 fdtd2d: run the two-fibers cores out to the grid edges",
+  "top": "fdtd2d_top",
+  "rtl": [
+   "gen/fdtd_pkg.sv",
+   "rtl/host_if.sv",
+   "rtl/snap.sv",
+   "rtl/ram_tdp.sv",
+   "rtl/rom.sv",
+   "rtl/fdtd_core.sv",
+   "rtl/video.sv",
+   "rtl/adv7513_init.sv",
+   "rtl/fdtd2d_top.sv"
+  ],
+  "make_gen_rc": "0",
+  "gen_files": [
+   "build_id.hex",
+   "build_id.mif",
+   "cmap.hex",
+   "cmap.mif",
+   "fdtd_pkg.sv",
+   "mat_map.hex",
+   "mat_map.mif",
+   "ramp.hex",
+   "ramp.mif",
+   "sine.hex",
+   "sine.mif"
+  ],
+  "vendor_ip": [
+   {
+    "module": "altera_pll",
+    "instance": "u_pll",
+    "file": "fdtd2d_top.sv",
+    "params": {
+     "fractional_vco_multiplier": "true",
+     "reference_clock_frequency": "50.0 MHz",
+     "operation_mode": "direct",
+     "number_of_clocks": "2",
+     "output_clock_frequency0": "74.250000 MHz",
+     "phase_shift0": "0 ps",
+     "duty_cycle0": "50",
+     "output_clock_frequency1": "74.250000 MHz",
+     "phase_shift1": "6734 ps",
+     "duty_cycle1": "50",
+     "pll_type": "General",
+     "pll_subtype": "General"
+    }
+   },
+   {
+    "module": "sld_virtual_jtag",
+    "instance": "u_vjtag",
+    "file": "fdtd2d_top.sv",
+    "params": {
+     "sld_auto_instance_index": "YES",
+     "sld_instance_index": "0",
+     "sld_ir_width": "1"
+    }
+   },
+   {
+    "module": "sld_virtual_jtag",
+    "instance": "u_snap_vjtag",
+    "file": "fdtd2d_top.sv",
+    "params": {
+     "sld_auto_instance_index": "YES",
+     "sld_instance_index": "0",
+     "sld_ir_width": "2"
+    }
+   },
+   {
+    "module": "altsource_probe",
+    "instance": "u_status",
+    "file": "fdtd2d_top.sv",
+    "params": {
+     "sld_auto_instance_index": "YES",
+     "sld_instance_index": "0",
+     "instance_id": "STAT",
+     "probe_width": "80",
+     "source_width": "1",
+     "source_initial_value": "0",
+     "enable_metastability": "NO"
+    }
+   }
+  ],
+  "qsf": {
+   "pins": 46,
+   "pin_groups": {
+    "FPGA_CLK1_50": 1,
+    "HDMI_I2C_SCL": 1,
+    "HDMI_I2C_SDA": 1,
+    "HDMI_TX_CLK": 1,
+    "HDMI_TX_DE": 1,
+    "HDMI_TX_D[]": 24,
+    "HDMI_TX_HS": 1,
+    "HDMI_TX_INT": 1,
+    "HDMI_TX_VS": 1,
+    "KEY[]": 2,
+    "LED[]": 8,
+    "SW[]": 4
+   },
+   "io_standard_assignments": {
+    "3.3-V LVTTL": 5
+   },
+   "io_standard_targets": [
+    "3.3-V LVTTL: FPGA_CLK1_50",
+    "3.3-V LVTTL: HDMI_*",
+    "3.3-V LVTTL: KEY[*]",
+    "3.3-V LVTTL: LED[*]",
+    "3.3-V LVTTL: SW[*]"
+   ],
+   "other_instance_assignments": {
+    "FAST_OUTPUT_REGISTER": 4
+   },
+   "globals": [
+    "FAMILY=\"Cyclone V\"",
+    "DEVICE=5CSEBA6U23I7",
+    "TOP_LEVEL_ENTITY=fdtd2d_top",
+    "PROJECT_OUTPUT_DIRECTORY=output_files",
+    "LAST_QUARTUS_VERSION=\"25.1std.0 Lite Edition\"",
+    "AUTO_SHIFT_REGISTER_RECOGNITION=OFF",
+    "OPTIMIZE_HOLD_TIMING=\"ALL PATHS\"",
+    "OPTIMIZE_MULTI_CORNER_TIMING=ON"
+   ],
+   "hps_ddr_pins": 0
+  },
+  "sdc": [
+   "create_clock -name clk50 -period 20.000 [get_ports FPGA_CLK1_50]",
+   "create_clock -name altera_reserved_tck -period 33.333 [get_ports altera_reserved_tck]",
+   "derive_pll_clocks",
+   "derive_clock_uncertainty",
+   "set_clock_groups -asynchronous -group [get_clocks altera_reserved_tck]",
+   "set_false_path -from [get_ports {KEY[*] SW[*] HDMI_TX_INT HDMI_I2C_SCL HDMI_I2C_SDA}]",
+   "set_false_path -to   [get_ports {LED[*] HDMI_I2C_SCL HDMI_I2C_SDA}]",
+   "set_false_path -to [get_ports {HDMI_TX_D[*] HDMI_TX_DE HDMI_TX_HS HDMI_TX_VS HDMI_TX_CLK}]"
+  ],
+  "checks": {
+   "sim_files": [
+    "sim_top.sv",
+    "tb.cpp",
+    "tb_i2c.sv"
+   ],
+   "make_targets": [
+    "build",
+    "clean",
+    "fit",
+    "gen",
+    "lint",
+    "model",
+    "program",
+    "serve",
+    "sim",
+    "status",
+    "test",
+    "test-live",
+    "turbo"
+   ],
+   "status_probe_bits": 64,
+   "status_reads": "altsource_probe instance 0 (read twice 1 s apart; optional source write = turbo)",
+   "compare_py": true,
+   "live_view_snap": true,
+   "fdtd2d_server": true,
+   "host_jtag_vjtag_nodes": [
+    "idx",
+    "sj"
+   ],
+   "quartus_stp_callers": [
+    "hw/fdtd2d/Makefile",
+    "hw/fdtd2d/scripts/read_status.tcl",
+    "tools/fdtd2d-server/host_jtag.tcl",
+    "tools/fdtd2d-server/server.py"
+   ],
+   "make_test": "rc=0",
+   "make_test_live": "rc=0"
+  },
+  "soc_system": {
+   "tracked": [],
+   "gitignored": [],
+   "generator": null
+  },
+  "synth_baseline": {
+   "wall_s": 162.13,
+   "maxrss_MB": 2449,
+   "notes": [
+    "rom.sv: VERILATOR guard renamed to QCV_HEXROM in a copy",
+    "elab rc=0"
+   ],
+   "errors": [],
+   "port_resizes": [
+    "Resizing cell port fdtd2d_top.u_pll.outclk from 2 bits to 1 bits.",
+    "Resizing cell port fdtd2d_top.u_snap_vjtag.ir_in from 2 bits to 1 bits."
+   ],
+   "counts": {
+    "LUT": 32076,
+    "ARITH": 59430,
+    "NOT": 6163,
+    "FF": 80886,
+    "MLAB": 0,
+    "M10K": 505,
+    "MUL18X18": 193,
+    "MUL27X27": 1,
+    "IO": 46,
+    "vendor_cells": {
+     "altera_pll": 1,
+     "altsource_probe": 1,
+     "sld_virtual_jtag": 1
+    },
+    "ALUT_halves": 91506,
+    "halves_pct": 109.2,
+    "DSP_blocks_min": 98
+   }
+  },
+  "synth_fixed": {
+   "wall_s": 178.15,
+   "maxrss_MB": 2903,
+   "notes": [
+    "rom.sv: VERILATOR guard renamed to QCV_HEXROM in a copy",
+    "elab rc=0",
+    "synth (fixed) rc=0"
+   ],
+   "errors": [],
+   "port_resizes": [],
+   "counts": {
+    "LUT": 40518,
+    "ARITH": 59480,
+    "NOT": 6171,
+    "FF": 83130,
+    "MLAB": 12288,
+    "M10K": 633,
+    "MUL18X18": 193,
+    "MUL27X27": 1,
+    "IO": 46,
+    "vendor_cells": {
+     "altera_pll": 1,
+     "sld_virtual_jtag": 2,
+     "altsource_probe": 1
+    },
+    "ALUT_halves": 112286,
+    "halves_pct": 134.0,
+    "DSP_blocks_min": 98
+   }
+  },
+  "ram_blocks": [
+   {
+    "kind": "M10K",
+    "path": "u_core.u_ez",
+    "blocks": 128,
+    "block_cfg": {
+     "1024x10": 128
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_hx",
+    "blocks": 128,
+    "block_cfg": {
+     "1024x10": 128
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_hy",
+    "blocks": 128,
+    "block_cfg": {
+     "1024x10": 128
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_mat",
+    "blocks": 52,
+    "block_cfg": {
+     "2048x5": 52
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_ramp",
+    "blocks": 1,
+    "block_cfg": {
+     "512x20": 1
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_sine",
+    "blocks": 2,
+    "block_cfg": {
+     "1024x10": 2
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_disp",
+    "blocks": 128,
+    "block_cfg": {
+     "1024x10": 128
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_hdmi_cfg.wentry",
+    "blocks": 1,
+    "block_cfg": {
+     "512x20": 1
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_snap",
+    "blocks": 42,
+    "block_cfg": {
+     "512x20": 42
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_snap.s_wd",
+    "blocks": 22,
+    "block_cfg": {
+     "512x20": 22
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_video.u_cmap",
+    "blocks": 1,
+    "block_cfg": {
+     "256x40": 1
+    },
+    "init": true
+   },
+   {
+    "kind": "MLAB",
+    "path": "u_snap",
+    "blocks": 12288,
+    "block_cfg": {
+     "32x1": 12288
+    },
+    "init": false
+   }
+  ],
+  "dsp": [
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.e11_p[*]",
+    "count": 64,
+    "operand_bits": [
+     "17x18"
+    ],
+    "inputs_registered": "64/64",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "64/64"
+   },
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.h5_pa[*]",
+    "count": 64,
+    "operand_bits": [
+     "17x18"
+    ],
+    "inputs_registered": "0/64",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "64/64"
+   },
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.h5_pb[*]",
+    "count": 64,
+    "operand_bits": [
+     "17x18"
+    ],
+    "inputs_registered": "0/64",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "64/64"
+   },
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.src_p1",
+    "count": 1,
+    "operand_bits": [
+     "18x17"
+    ],
+    "inputs_registered": "1/1",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "1/1"
+   },
+   {
+    "kind": "MUL27X27",
+    "path": "u_core.src_p2",
+    "count": 1,
+    "operand_bits": [
+     "20x20"
+    ],
+    "inputs_registered": "1/1",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "1/1"
+   }
+  ],
+  "rtl_memories": [
+   {
+    "name": "case ROM @ gen/fdtd_pkg.sv:35",
+    "copies": 128,
+    "depth": 16,
+    "width": 39,
+    "rd_ports": 1,
+    "sync_rd_ports": 0,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": true
+   },
+   {
+    "name": "case ROM @ gen/fdtd_pkg.sv:58",
+    "copies": 64,
+    "depth": 256,
+    "width": 6,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": true
+   },
+   {
+    "name": "case ROM @ rtl/adv7513_init.sv:35",
+    "copies": 1,
+    "depth": 32,
+    "width": 16,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": true
+   },
+   {
+    "name": "u_core.u_ez.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 1280,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_hx.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 1280,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_hy.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 1280,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_mat.mem",
+    "copies": 1,
+    "depth": 2048,
+    "width": 256,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": true,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_ramp.mem",
+    "copies": 1,
+    "depth": 256,
+    "width": 17,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_sine.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 18,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": false
+   },
+   {
+    "name": "u_disp.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 640,
+    "rd_ports": 2,
+    "sync_rd_ports": 2,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_host.s_amp",
+    "copies": 1,
+    "depth": 2,
+    "width": 20,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 2,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_snap.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 384,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_video.u_cmap.mem",
+    "copies": 1,
+    "depth": 256,
+    "width": 24,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": false
+   }
+  ]
+ },
+ {
+  "sha": "4beca2d",
+  "subject": "2026-11-22 fdtd2d: graded glass for the lens, and a material table set over JTAG",
+  "top": "fdtd2d_top",
+  "rtl": [
+   "gen/fdtd_pkg.sv",
+   "rtl/host_if.sv",
+   "rtl/snap.sv",
+   "rtl/ram_tdp.sv",
+   "rtl/rom.sv",
+   "rtl/fdtd_core.sv",
+   "rtl/video.sv",
+   "rtl/adv7513_init.sv",
+   "rtl/fdtd2d_top.sv"
+  ],
+  "make_gen_rc": "0",
+  "gen_files": [
+   "build_id.hex",
+   "build_id.mif",
+   "cmap.hex",
+   "cmap.mif",
+   "fdtd_pkg.sv",
+   "mat_lut.hex",
+   "mat_lut.mif",
+   "mat_map.hex",
+   "mat_map.mif",
+   "ramp.hex",
+   "ramp.mif",
+   "sine.hex",
+   "sine.mif"
+  ],
+  "vendor_ip": [
+   {
+    "module": "altera_pll",
+    "instance": "u_pll",
+    "file": "fdtd2d_top.sv",
+    "params": {
+     "fractional_vco_multiplier": "true",
+     "reference_clock_frequency": "50.0 MHz",
+     "operation_mode": "direct",
+     "number_of_clocks": "2",
+     "output_clock_frequency0": "74.250000 MHz",
+     "phase_shift0": "0 ps",
+     "duty_cycle0": "50",
+     "output_clock_frequency1": "74.250000 MHz",
+     "phase_shift1": "6734 ps",
+     "duty_cycle1": "50",
+     "pll_type": "General",
+     "pll_subtype": "General"
+    }
+   },
+   {
+    "module": "sld_virtual_jtag",
+    "instance": "u_vjtag",
+    "file": "fdtd2d_top.sv",
+    "params": {
+     "sld_auto_instance_index": "YES",
+     "sld_instance_index": "0",
+     "sld_ir_width": "1"
+    }
+   },
+   {
+    "module": "sld_virtual_jtag",
+    "instance": "u_snap_vjtag",
+    "file": "fdtd2d_top.sv",
+    "params": {
+     "sld_auto_instance_index": "YES",
+     "sld_instance_index": "0",
+     "sld_ir_width": "2"
+    }
+   },
+   {
+    "module": "altsource_probe",
+    "instance": "u_status",
+    "file": "fdtd2d_top.sv",
+    "params": {
+     "sld_auto_instance_index": "YES",
+     "sld_instance_index": "0",
+     "instance_id": "STAT",
+     "probe_width": "80",
+     "source_width": "1",
+     "source_initial_value": "0",
+     "enable_metastability": "NO"
+    }
+   }
+  ],
+  "qsf": {
+   "pins": 46,
+   "pin_groups": {
+    "FPGA_CLK1_50": 1,
+    "HDMI_I2C_SCL": 1,
+    "HDMI_I2C_SDA": 1,
+    "HDMI_TX_CLK": 1,
+    "HDMI_TX_DE": 1,
+    "HDMI_TX_D[]": 24,
+    "HDMI_TX_HS": 1,
+    "HDMI_TX_INT": 1,
+    "HDMI_TX_VS": 1,
+    "KEY[]": 2,
+    "LED[]": 8,
+    "SW[]": 4
+   },
+   "io_standard_assignments": {
+    "3.3-V LVTTL": 5
+   },
+   "io_standard_targets": [
+    "3.3-V LVTTL: FPGA_CLK1_50",
+    "3.3-V LVTTL: HDMI_*",
+    "3.3-V LVTTL: KEY[*]",
+    "3.3-V LVTTL: LED[*]",
+    "3.3-V LVTTL: SW[*]"
+   ],
+   "other_instance_assignments": {
+    "FAST_OUTPUT_REGISTER": 4
+   },
+   "globals": [
+    "FAMILY=\"Cyclone V\"",
+    "DEVICE=5CSEBA6U23I7",
+    "TOP_LEVEL_ENTITY=fdtd2d_top",
+    "PROJECT_OUTPUT_DIRECTORY=output_files",
+    "LAST_QUARTUS_VERSION=\"25.1std.0 Lite Edition\"",
+    "AUTO_SHIFT_REGISTER_RECOGNITION=OFF",
+    "OPTIMIZE_HOLD_TIMING=\"ALL PATHS\"",
+    "OPTIMIZE_MULTI_CORNER_TIMING=ON"
+   ],
+   "hps_ddr_pins": 0
+  },
+  "sdc": [
+   "create_clock -name clk50 -period 20.000 [get_ports FPGA_CLK1_50]",
+   "create_clock -name altera_reserved_tck -period 33.333 [get_ports altera_reserved_tck]",
+   "derive_pll_clocks",
+   "derive_clock_uncertainty",
+   "set_clock_groups -asynchronous -group [get_clocks altera_reserved_tck]",
+   "set_false_path -from [get_ports {KEY[*] SW[*] HDMI_TX_INT HDMI_I2C_SCL HDMI_I2C_SDA}]",
+   "set_false_path -to   [get_ports {LED[*] HDMI_I2C_SCL HDMI_I2C_SDA}]",
+   "set_false_path -to [get_ports {HDMI_TX_D[*] HDMI_TX_DE HDMI_TX_HS HDMI_TX_VS HDMI_TX_CLK}]"
+  ],
+  "checks": {
+   "sim_files": [
+    "sim_top.sv",
+    "tb.cpp",
+    "tb_i2c.sv"
+   ],
+   "make_targets": [
+    "build",
+    "clean",
+    "fit",
+    "gen",
+    "lint",
+    "model",
+    "program",
+    "serve",
+    "sim",
+    "status",
+    "test",
+    "test-live",
+    "turbo"
+   ],
+   "status_probe_bits": 64,
+   "status_reads": "altsource_probe instance 0 (read twice 1 s apart; optional source write = turbo)",
+   "compare_py": true,
+   "live_view_snap": true,
+   "fdtd2d_server": true,
+   "host_jtag_vjtag_nodes": [
+    "idx",
+    "sj"
+   ],
+   "quartus_stp_callers": [
+    "hw/fdtd2d/Makefile",
+    "hw/fdtd2d/scripts/read_status.tcl",
+    "tools/fdtd2d-server/host_jtag.tcl",
+    "tools/fdtd2d-server/server.py"
+   ],
+   "make_test": "rc=0",
+   "make_test_live": "rc=0"
+  },
+  "soc_system": {
+   "tracked": [],
+   "gitignored": [],
+   "generator": null
+  },
+  "synth_baseline": {
+   "wall_s": 208.05,
+   "maxrss_MB": 2265,
+   "notes": [
+    "rom.sv: VERILATOR guard renamed to QCV_HEXROM in a copy",
+    "elab rc=0"
+   ],
+   "errors": [],
+   "port_resizes": [
+    "Resizing cell port fdtd2d_top.u_pll.outclk from 2 bits to 1 bits.",
+    "Resizing cell port fdtd2d_top.u_snap_vjtag.ir_in from 2 bits to 1 bits."
+   ],
+   "counts": {
+    "LUT": 29349,
+    "ARITH": 59448,
+    "NOT": 5910,
+    "FF": 81167,
+    "MLAB": 2624,
+    "M10K": 506,
+    "MUL18X18": 193,
+    "MUL27X27": 1,
+    "IO": 46,
+    "vendor_cells": {
+     "altera_pll": 1,
+     "altsource_probe": 1,
+     "sld_virtual_jtag": 1
+    },
+    "ALUT_halves": 91421,
+    "halves_pct": 109.1,
+    "DSP_blocks_min": 98
+   }
+  },
+  "synth_fixed": {
+   "wall_s": 187.78,
+   "maxrss_MB": 2927,
+   "notes": [
+    "rom.sv: VERILATOR guard renamed to QCV_HEXROM in a copy",
+    "elab rc=0",
+    "synth (fixed) rc=0"
+   ],
+   "errors": [],
+   "port_resizes": [],
+   "counts": {
+    "LUT": 37939,
+    "ARITH": 59498,
+    "NOT": 5918,
+    "FF": 83412,
+    "MLAB": 14912,
+    "M10K": 634,
+    "MUL18X18": 193,
+    "MUL27X27": 1,
+    "IO": 46,
+    "vendor_cells": {
+     "altera_pll": 1,
+     "sld_virtual_jtag": 2,
+     "altsource_probe": 1
+    },
+    "ALUT_halves": 112349,
+    "halves_pct": 134.0,
+    "DSP_blocks_min": 98
+   }
+  },
+  "ram_blocks": [
+   {
+    "kind": "M10K",
+    "path": "u_core.u_ez",
+    "blocks": 128,
+    "block_cfg": {
+     "1024x10": 128
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_hx",
+    "blocks": 128,
+    "block_cfg": {
+     "1024x10": 128
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_hy",
+    "blocks": 128,
+    "block_cfg": {
+     "1024x10": 128
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_mat",
+    "blocks": 52,
+    "block_cfg": {
+     "2048x5": 52
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_ramp",
+    "blocks": 1,
+    "block_cfg": {
+     "512x20": 1
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_sine",
+    "blocks": 2,
+    "block_cfg": {
+     "1024x10": 2
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_disp",
+    "blocks": 128,
+    "block_cfg": {
+     "1024x10": 128
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_hdmi_cfg.wentry",
+    "blocks": 1,
+    "block_cfg": {
+     "512x20": 1
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_host.u_mat_rom",
+    "blocks": 1,
+    "block_cfg": {
+     "256x40": 1
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_snap",
+    "blocks": 42,
+    "block_cfg": {
+     "512x20": 42
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_snap.s_wd",
+    "blocks": 22,
+    "block_cfg": {
+     "512x20": 22
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_video.u_cmap",
+    "blocks": 1,
+    "block_cfg": {
+     "256x40": 1
+    },
+    "init": true
+   },
+   {
+    "kind": "MLAB",
+    "path": "u_core.g_ke[*].u_ke",
+    "blocks": 1472,
+    "block_cfg": {
+     "32x1": 1472
+    },
+    "init": false
+   },
+   {
+    "kind": "MLAB",
+    "path": "u_core.g_kh[*].u_kh",
+    "blocks": 1152,
+    "block_cfg": {
+     "32x1": 1152
+    },
+    "init": false
+   },
+   {
+    "kind": "MLAB",
+    "path": "u_snap",
+    "blocks": 12288,
+    "block_cfg": {
+     "32x1": 12288
+    },
+    "init": false
+   }
+  ],
+  "dsp": [
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.e11_p[*]",
+    "count": 64,
+    "operand_bits": [
+     "18x18"
+    ],
+    "inputs_registered": "64/64",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "64/64"
+   },
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.h5_pa[*]",
+    "count": 64,
+    "operand_bits": [
+     "18x18"
+    ],
+    "inputs_registered": "0/64",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "64/64"
+   },
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.h5_pb[*]",
+    "count": 64,
+    "operand_bits": [
+     "18x18"
+    ],
+    "inputs_registered": "0/64",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "64/64"
+   },
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.src_p1",
+    "count": 1,
+    "operand_bits": [
+     "18x17"
+    ],
+    "inputs_registered": "1/1",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "1/1"
+   },
+   {
+    "kind": "MUL27X27",
+    "path": "u_core.src_p2",
+    "count": 1,
+    "operand_bits": [
+     "20x20"
+    ],
+    "inputs_registered": "1/1",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "1/1"
+   }
+  ],
+  "rtl_memories": [
+   {
+    "name": "case ROM @ gen/fdtd_pkg.sv:36",
+    "copies": 64,
+    "depth": 256,
+    "width": 6,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": true
+   },
+   {
+    "name": "case ROM @ rtl/adv7513_init.sv:35",
+    "copies": 1,
+    "depth": 32,
+    "width": 16,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": true
+   },
+   {
+    "name": "u_core.g_ke[*].u_ke.mem",
+    "copies": 64,
+    "depth": 32,
+    "width": 23,
+    "rd_ports": 1,
+    "sync_rd_ports": 0,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.g_kh[*].u_kh.mem",
+    "copies": 64,
+    "depth": 32,
+    "width": 18,
+    "rd_ports": 1,
+    "sync_rd_ports": 0,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_ez.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 1280,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_hx.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 1280,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_hy.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 1280,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_mat.mem",
+    "copies": 1,
+    "depth": 2048,
+    "width": 256,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": true,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_ramp.mem",
+    "copies": 1,
+    "depth": 256,
+    "width": 17,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_sine.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 18,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": false
+   },
+   {
+    "name": "u_disp.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 640,
+    "rd_ports": 2,
+    "sync_rd_ports": 2,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_host.s_amp",
+    "copies": 1,
+    "depth": 2,
+    "width": 20,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 2,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_host.u_mat_rom.mem",
+    "copies": 1,
+    "depth": 16,
+    "width": 39,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": false
+   },
+   {
+    "name": "u_snap.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 384,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_video.u_cmap.mem",
+    "copies": 1,
+    "depth": 256,
+    "width": 24,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": false
+   }
+  ]
+ },
+ {
+  "sha": "ba384c5",
+  "subject": "2026-11-25 fdtd2d: phased array scene, steered by a per-row source phase",
+  "top": "fdtd2d_top",
+  "rtl": [
+   "gen/fdtd_pkg.sv",
+   "rtl/host_if.sv",
+   "rtl/snap.sv",
+   "rtl/ram_tdp.sv",
+   "rtl/rom.sv",
+   "rtl/fdtd_core.sv",
+   "rtl/video.sv",
+   "rtl/adv7513_init.sv",
+   "rtl/fdtd2d_top.sv"
+  ],
+  "make_gen_rc": "0",
+  "gen_files": [
+   "build_id.hex",
+   "build_id.mif",
+   "cmap.hex",
+   "cmap.mif",
+   "fdtd_pkg.sv",
+   "mat_lut.hex",
+   "mat_lut.mif",
+   "mat_map.hex",
+   "mat_map.mif",
+   "ramp.hex",
+   "ramp.mif",
+   "sine.hex",
+   "sine.mif"
+  ],
+  "vendor_ip": [
+   {
+    "module": "altera_pll",
+    "instance": "u_pll",
+    "file": "fdtd2d_top.sv",
+    "params": {
+     "fractional_vco_multiplier": "true",
+     "reference_clock_frequency": "50.0 MHz",
+     "operation_mode": "direct",
+     "number_of_clocks": "2",
+     "output_clock_frequency0": "74.250000 MHz",
+     "phase_shift0": "0 ps",
+     "duty_cycle0": "50",
+     "output_clock_frequency1": "74.250000 MHz",
+     "phase_shift1": "6734 ps",
+     "duty_cycle1": "50",
+     "pll_type": "General",
+     "pll_subtype": "General"
+    }
+   },
+   {
+    "module": "sld_virtual_jtag",
+    "instance": "u_vjtag",
+    "file": "fdtd2d_top.sv",
+    "params": {
+     "sld_auto_instance_index": "YES",
+     "sld_instance_index": "0",
+     "sld_ir_width": "1"
+    }
+   },
+   {
+    "module": "sld_virtual_jtag",
+    "instance": "u_snap_vjtag",
+    "file": "fdtd2d_top.sv",
+    "params": {
+     "sld_auto_instance_index": "YES",
+     "sld_instance_index": "0",
+     "sld_ir_width": "2"
+    }
+   },
+   {
+    "module": "altsource_probe",
+    "instance": "u_status",
+    "file": "fdtd2d_top.sv",
+    "params": {
+     "sld_auto_instance_index": "YES",
+     "sld_instance_index": "0",
+     "instance_id": "STAT",
+     "probe_width": "80",
+     "source_width": "1",
+     "source_initial_value": "0",
+     "enable_metastability": "NO"
+    }
+   }
+  ],
+  "qsf": {
+   "pins": 46,
+   "pin_groups": {
+    "FPGA_CLK1_50": 1,
+    "HDMI_I2C_SCL": 1,
+    "HDMI_I2C_SDA": 1,
+    "HDMI_TX_CLK": 1,
+    "HDMI_TX_DE": 1,
+    "HDMI_TX_D[]": 24,
+    "HDMI_TX_HS": 1,
+    "HDMI_TX_INT": 1,
+    "HDMI_TX_VS": 1,
+    "KEY[]": 2,
+    "LED[]": 8,
+    "SW[]": 4
+   },
+   "io_standard_assignments": {
+    "3.3-V LVTTL": 5
+   },
+   "io_standard_targets": [
+    "3.3-V LVTTL: FPGA_CLK1_50",
+    "3.3-V LVTTL: HDMI_*",
+    "3.3-V LVTTL: KEY[*]",
+    "3.3-V LVTTL: LED[*]",
+    "3.3-V LVTTL: SW[*]"
+   ],
+   "other_instance_assignments": {
+    "FAST_OUTPUT_REGISTER": 4
+   },
+   "globals": [
+    "FAMILY=\"Cyclone V\"",
+    "DEVICE=5CSEBA6U23I7",
+    "TOP_LEVEL_ENTITY=fdtd2d_top",
+    "PROJECT_OUTPUT_DIRECTORY=output_files",
+    "LAST_QUARTUS_VERSION=\"25.1std.0 Lite Edition\"",
+    "AUTO_SHIFT_REGISTER_RECOGNITION=OFF",
+    "OPTIMIZE_HOLD_TIMING=\"ALL PATHS\"",
+    "OPTIMIZE_MULTI_CORNER_TIMING=ON"
+   ],
+   "hps_ddr_pins": 0
+  },
+  "sdc": [
+   "create_clock -name clk50 -period 20.000 [get_ports FPGA_CLK1_50]",
+   "create_clock -name altera_reserved_tck -period 33.333 [get_ports altera_reserved_tck]",
+   "derive_pll_clocks",
+   "derive_clock_uncertainty",
+   "set_clock_groups -asynchronous -group [get_clocks altera_reserved_tck]",
+   "set_false_path -from [get_ports {KEY[*] SW[*] HDMI_TX_INT HDMI_I2C_SCL HDMI_I2C_SDA}]",
+   "set_false_path -to   [get_ports {LED[*] HDMI_I2C_SCL HDMI_I2C_SDA}]",
+   "set_false_path -to [get_ports {HDMI_TX_D[*] HDMI_TX_DE HDMI_TX_HS HDMI_TX_VS HDMI_TX_CLK}]"
+  ],
+  "checks": {
+   "sim_files": [
+    "sim_top.sv",
+    "tb.cpp",
+    "tb_i2c.sv"
+   ],
+   "make_targets": [
+    "build",
+    "clean",
+    "fit",
+    "gen",
+    "lint",
+    "model",
+    "program",
+    "serve",
+    "sim",
+    "status",
+    "test",
+    "test-live",
+    "turbo"
+   ],
+   "status_probe_bits": 64,
+   "status_reads": "altsource_probe instance 0 (read twice 1 s apart; optional source write = turbo)",
+   "compare_py": true,
+   "live_view_snap": true,
+   "fdtd2d_server": true,
+   "host_jtag_vjtag_nodes": [
+    "idx",
+    "sj"
+   ],
+   "quartus_stp_callers": [
+    "hw/fdtd2d/Makefile",
+    "hw/fdtd2d/scripts/read_status.tcl",
+    "tools/fdtd2d-server/host_jtag.tcl",
+    "tools/fdtd2d-server/server.py"
+   ],
+   "make_test": "rc=0",
+   "make_test_live": "rc=0"
+  },
+  "soc_system": {
+   "tracked": [],
+   "gitignored": [],
+   "generator": null
+  },
+  "synth_baseline": {
+   "wall_s": 208.07,
+   "maxrss_MB": 2286,
+   "notes": [
+    "rom.sv: VERILATOR guard renamed to QCV_HEXROM in a copy",
+    "elab rc=0"
+   ],
+   "errors": [],
+   "port_resizes": [
+    "Resizing cell port fdtd2d_top.u_pll.outclk from 2 bits to 1 bits.",
+    "Resizing cell port fdtd2d_top.u_snap_vjtag.ir_in from 2 bits to 1 bits."
+   ],
+   "counts": {
+    "LUT": 29836,
+    "ARITH": 59640,
+    "NOT": 5903,
+    "FF": 81433,
+    "MLAB": 2624,
+    "M10K": 506,
+    "MUL18X18": 193,
+    "MUL27X27": 1,
+    "IO": 46,
+    "vendor_cells": {
+     "altera_pll": 1,
+     "altsource_probe": 1,
+     "sld_virtual_jtag": 1
+    },
+    "ALUT_halves": 92100,
+    "halves_pct": 109.9,
+    "DSP_blocks_min": 98
+   }
+  },
+  "synth_fixed": {
+   "wall_s": 185.04,
+   "maxrss_MB": 2899,
+   "notes": [
+    "rom.sv: VERILATOR guard renamed to QCV_HEXROM in a copy",
+    "elab rc=0",
+    "synth (fixed) rc=0"
+   ],
+   "errors": [],
+   "port_resizes": [],
+   "counts": {
+    "LUT": 38240,
+    "ARITH": 59690,
+    "NOT": 5911,
+    "FF": 83678,
+    "MLAB": 14912,
+    "M10K": 634,
+    "MUL18X18": 193,
+    "MUL27X27": 1,
+    "IO": 46,
+    "vendor_cells": {
+     "altera_pll": 1,
+     "sld_virtual_jtag": 2,
+     "altsource_probe": 1
+    },
+    "ALUT_halves": 112842,
+    "halves_pct": 134.6,
+    "DSP_blocks_min": 98
+   }
+  },
+  "ram_blocks": [
+   {
+    "kind": "M10K",
+    "path": "u_core.u_ez",
+    "blocks": 128,
+    "block_cfg": {
+     "1024x10": 128
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_hx",
+    "blocks": 128,
+    "block_cfg": {
+     "1024x10": 128
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_hy",
+    "blocks": 128,
+    "block_cfg": {
+     "1024x10": 128
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_mat",
+    "blocks": 52,
+    "block_cfg": {
+     "2048x5": 52
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_ramp",
+    "blocks": 1,
+    "block_cfg": {
+     "512x20": 1
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_sine",
+    "blocks": 2,
+    "block_cfg": {
+     "1024x10": 2
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_disp",
+    "blocks": 128,
+    "block_cfg": {
+     "1024x10": 128
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_hdmi_cfg.wentry",
+    "blocks": 1,
+    "block_cfg": {
+     "512x20": 1
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_host.u_mat_rom",
+    "blocks": 1,
+    "block_cfg": {
+     "256x40": 1
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_snap",
+    "blocks": 42,
+    "block_cfg": {
+     "512x20": 42
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_snap.s_wd",
+    "blocks": 22,
+    "block_cfg": {
+     "512x20": 22
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_video.u_cmap",
+    "blocks": 1,
+    "block_cfg": {
+     "256x40": 1
+    },
+    "init": true
+   },
+   {
+    "kind": "MLAB",
+    "path": "u_core.g_ke[*].u_ke",
+    "blocks": 1472,
+    "block_cfg": {
+     "32x1": 1472
+    },
+    "init": false
+   },
+   {
+    "kind": "MLAB",
+    "path": "u_core.g_kh[*].u_kh",
+    "blocks": 1152,
+    "block_cfg": {
+     "32x1": 1152
+    },
+    "init": false
+   },
+   {
+    "kind": "MLAB",
+    "path": "u_snap",
+    "blocks": 12288,
+    "block_cfg": {
+     "32x1": 12288
+    },
+    "init": false
+   }
+  ],
+  "dsp": [
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.e11_p[*]",
+    "count": 64,
+    "operand_bits": [
+     "18x18"
+    ],
+    "inputs_registered": "64/64",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "64/64"
+   },
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.h5_pa[*]",
+    "count": 64,
+    "operand_bits": [
+     "18x18"
+    ],
+    "inputs_registered": "0/64",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "64/64"
+   },
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.h5_pb[*]",
+    "count": 64,
+    "operand_bits": [
+     "18x18"
+    ],
+    "inputs_registered": "0/64",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "64/64"
+   },
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.src_p1",
+    "count": 1,
+    "operand_bits": [
+     "18x17"
+    ],
+    "inputs_registered": "1/1",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "1/1"
+   },
+   {
+    "kind": "MUL27X27",
+    "path": "u_core.src_p2",
+    "count": 1,
+    "operand_bits": [
+     "20x20"
+    ],
+    "inputs_registered": "1/1",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "1/1"
+   }
+  ],
+  "rtl_memories": [
+   {
+    "name": "case ROM @ gen/fdtd_pkg.sv:36",
+    "copies": 64,
+    "depth": 256,
+    "width": 6,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": true
+   },
+   {
+    "name": "case ROM @ rtl/adv7513_init.sv:35",
+    "copies": 1,
+    "depth": 32,
+    "width": 16,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": true
+   },
+   {
+    "name": "u_core.g_ke[*].u_ke.mem",
+    "copies": 64,
+    "depth": 32,
+    "width": 23,
+    "rd_ports": 1,
+    "sync_rd_ports": 0,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.g_kh[*].u_kh.mem",
+    "copies": 64,
+    "depth": 32,
+    "width": 18,
+    "rd_ports": 1,
+    "sync_rd_ports": 0,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_ez.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 1280,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_hx.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 1280,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_hy.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 1280,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_mat.mem",
+    "copies": 1,
+    "depth": 2048,
+    "width": 256,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": true,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_ramp.mem",
+    "copies": 1,
+    "depth": 256,
+    "width": 17,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_sine.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 18,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": false
+   },
+   {
+    "name": "u_disp.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 640,
+    "rd_ports": 2,
+    "sync_rd_ports": 2,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_host.s_amp",
+    "copies": 1,
+    "depth": 2,
+    "width": 20,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 2,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_host.u_mat_rom.mem",
+    "copies": 1,
+    "depth": 16,
+    "width": 39,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": false
+   },
+   {
+    "name": "u_snap.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 384,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_video.u_cmap.mem",
+    "copies": 1,
+    "depth": 256,
+    "width": 24,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": false
+   }
+  ]
+ },
+ {
+  "sha": "3e99f5d",
+  "subject": "2026-11-25 fdtd2d: grids in the HPS DDR3, 32 chained step engines, 512x512 scenes",
+  "top": "fdtd2d_top",
+  "rtl": [
+   "gen/fdtd_pkg.sv",
+   "rtl/host_if.sv",
+   "rtl/snap.sv",
+   "rtl/ram_tdp.sv",
+   "rtl/rom.sv",
+   "rtl/fifo.sv",
+   "rtl/fdtd_engine.sv",
+   "rtl/fdtd_srcgen.sv",
+   "rtl/fdtd_core.sv",
+   "rtl/video.sv",
+   "rtl/adv7513_init.sv",
+   "rtl/fdtd2d_top.sv"
+  ],
+  "make_gen_rc": "0",
+  "gen_files": [
+   "build_id.hex",
+   "fdtd_pkg.sv",
+   "map_rle.hex",
+   "map_rle.mif",
+   "mat_lut.hex",
+   "mat_lut.mif",
+   "pal.hex",
+   "pal.mif",
+   "ramp.hex",
+   "ramp.mif",
+   "sine.hex",
+   "sine.mif"
+  ],
+  "vendor_ip": [
+   {
+    "module": "altera_pll",
+    "instance": "u_pll",
+    "file": "fdtd2d_top.sv",
+    "params": {
+     "fractional_vco_multiplier": "true",
+     "reference_clock_frequency": "50.0 MHz",
+     "operation_mode": "direct",
+     "number_of_clocks": "2",
+     "output_clock_frequency0": "74.250000 MHz",
+     "phase_shift0": "0 ps",
+     "duty_cycle0": "50",
+     "output_clock_frequency1": "74.250000 MHz",
+     "phase_shift1": "6734 ps",
+     "duty_cycle1": "50",
+     "pll_type": "General",
+     "pll_subtype": "General"
+    }
+   },
+   {
+    "module": "sld_virtual_jtag",
+    "instance": "u_vjtag",
+    "file": "fdtd2d_top.sv",
+    "params": {
+     "sld_auto_instance_index": "YES",
+     "sld_instance_index": "0",
+     "sld_ir_width": "1"
+    }
+   },
+   {
+    "module": "sld_virtual_jtag",
+    "instance": "u_snap_vjtag",
+    "file": "fdtd2d_top.sv",
+    "params": {
+     "sld_auto_instance_index": "YES",
+     "sld_instance_index": "0",
+     "sld_ir_width": "2"
+    }
+   },
+   {
+    "module": "altsource_probe",
+    "instance": "u_status",
+    "file": "fdtd2d_top.sv",
+    "params": {
+     "sld_auto_instance_index": "YES",
+     "sld_instance_index": "0",
+     "instance_id": "STAT",
+     "probe_width": "128",
+     "source_width": "1",
+     "source_initial_value": "0",
+     "enable_metastability": "NO"
+    }
+   },
+   {
+    "module": "soc_system",
+    "instance": "u_soc",
+    "file": "fdtd2d_top.sv",
+    "ports_connected": [
+     "clk_clk",
+     "reset_reset_n",
+     "f2h_sdram0_address",
+     "f2h_sdram0_burstcount",
+     "f2h_sdram0_waitrequest",
+     "f2h_sdram0_readdata",
+     "f2h_sdram0_readdatavalid",
+     "f2h_sdram0_read",
+     "f2h_sdram1_address",
+     "f2h_sdram1_burstcount",
+     "f2h_sdram1_waitrequest",
+     "f2h_sdram1_writedata",
+     "f2h_sdram1_byteenable",
+     "f2h_sdram1_write",
+     "memory_mem_a",
+     "memory_mem_ba",
+     "memory_mem_ck",
+     "memory_mem_ck_n",
+     "memory_mem_cke",
+     "memory_mem_cs_n",
+     "memory_mem_ras_n",
+     "memory_mem_cas_n",
+     "memory_mem_we_n",
+     "memory_mem_reset_n",
+     "memory_mem_dq",
+     "memory_mem_dqs",
+     "memory_mem_dqs_n",
+     "memory_mem_odt",
+     "memory_mem_dm",
+     "memory_oct_rzqin"
+    ],
+    "ports_open": [
+     "h2f_reset_reset_n"
+    ],
+    "ports_tied": {
+     "reset_reset_n": "1'b1"
+    }
+   }
+  ],
+  "qsf": {
+   "pins": 46,
+   "pin_groups": {
+    "FPGA_CLK1_50": 1,
+    "HDMI_I2C_SCL": 1,
+    "HDMI_I2C_SDA": 1,
+    "HDMI_TX_CLK": 1,
+    "HDMI_TX_DE": 1,
+    "HDMI_TX_D[]": 24,
+    "HDMI_TX_HS": 1,
+    "HDMI_TX_INT": 1,
+    "HDMI_TX_VS": 1,
+    "KEY[]": 2,
+    "LED[]": 8,
+    "SW[]": 4
+   },
+   "io_standard_assignments": {
+    "3.3-V LVTTL": 5,
+    "SSTL-15 CLASS I": 62,
+    "DIFFERENTIAL 1.5-V SSTL CLASS I": 10
+   },
+   "io_standard_targets": [
+    "3.3-V LVTTL: FPGA_CLK1_50",
+    "3.3-V LVTTL: HDMI_*",
+    "3.3-V LVTTL: KEY[*]",
+    "3.3-V LVTTL: LED[*]",
+    "3.3-V LVTTL: SW[*]",
+    "DIFFERENTIAL 1.5-V SSTL CLASS I: HPS_DDR3_CK_N",
+    "DIFFERENTIAL 1.5-V SSTL CLASS I: HPS_DDR3_CK_P",
+    "DIFFERENTIAL 1.5-V SSTL CLASS I: HPS_DDR3_DQS_N[]",
+    "DIFFERENTIAL 1.5-V SSTL CLASS I: HPS_DDR3_DQS_P[]",
+    "SSTL-15 CLASS I: HPS_DDR3_ADDR[]",
+    "SSTL-15 CLASS I: HPS_DDR3_BA[]",
+    "SSTL-15 CLASS I: HPS_DDR3_CAS_N",
+    "SSTL-15 CLASS I: HPS_DDR3_CKE",
+    "SSTL-15 CLASS I: HPS_DDR3_CS_N",
+    "SSTL-15 CLASS I: HPS_DDR3_DM[]",
+    "SSTL-15 CLASS I: HPS_DDR3_DQ[]",
+    "SSTL-15 CLASS I: HPS_DDR3_ODT",
+    "SSTL-15 CLASS I: HPS_DDR3_RAS_N",
+    "SSTL-15 CLASS I: HPS_DDR3_RESET_N",
+    "SSTL-15 CLASS I: HPS_DDR3_RZQ",
+    "SSTL-15 CLASS I: HPS_DDR3_WE_N"
+   ],
+   "other_instance_assignments": {
+    "FAST_OUTPUT_REGISTER": 4,
+    "INPUT_TERMINATION": 40,
+    "OUTPUT_TERMINATION": 46,
+    "D5_DELAY": 2,
+    "CURRENT_STRENGTH_NEW": 25,
+    "PACKAGE_SKEW_COMPENSATION": 71,
+    "GLOBAL_SIGNAL": 14,
+    "ENABLE_BENEFICIAL_SKEW_OPTIMIZATION_FOR_NON_GLOBAL_CLOCKS": 1,
+    "PLL_COMPENSATION_MODE": 1
+   },
+   "globals": [
+    "FAMILY=\"Cyclone V\"",
+    "DEVICE=5CSEBA6U23I7",
+    "TOP_LEVEL_ENTITY=fdtd2d_top",
+    "PROJECT_OUTPUT_DIRECTORY=output_files",
+    "LAST_QUARTUS_VERSION=\"25.1std.0 Lite Edition\"",
+    "NUM_PARALLEL_PROCESSORS=ALL",
+    "AUTO_SHIFT_REGISTER_RECOGNITION=OFF",
+    "OPTIMIZE_HOLD_TIMING=\"ALL PATHS\"",
+    "OPTIMIZE_MULTI_CORNER_TIMING=ON",
+    "USE_DLL_FREQUENCY_FOR_DQS_DELAY_CHAIN=ON",
+    "UNIPHY_SEQUENCER_DQS_CONFIG_ENABLE=ON",
+    "ECO_REGENERATE_REPORT=ON",
+    "SEED=2"
+   ],
+   "hps_ddr_pins": 72
+  },
+  "sdc": [
+   "create_clock -name clk50 -period 20.000 [get_ports FPGA_CLK1_50]",
+   "create_clock -name altera_reserved_tck -period 33.333 [get_ports altera_reserved_tck]",
+   "derive_pll_clocks",
+   "derive_clock_uncertainty",
+   "set_clock_groups -asynchronous -group [get_clocks altera_reserved_tck]",
+   "set_false_path -from [get_ports {KEY[*] SW[*] HDMI_TX_INT HDMI_I2C_SCL HDMI_I2C_SDA}]",
+   "set_false_path -to   [get_ports {LED[*] HDMI_I2C_SCL HDMI_I2C_SDA}]",
+   "set_false_path -to [get_ports {HDMI_TX_D[*] HDMI_TX_DE HDMI_TX_HS HDMI_TX_VS HDMI_TX_CLK}]"
+  ],
+  "checks": {
+   "sim_files": [
+    "ddr_model.sv",
+    "sim_top.sv",
+    "tb.cpp",
+    "tb_i2c.sv"
+   ],
+   "make_targets": [
+    "build",
+    "clean",
+    "fit",
+    "gen",
+    "lint",
+    "model",
+    "pins",
+    "program",
+    "qsys",
+    "rbf",
+    "sdcard",
+    "serve",
+    "sim",
+    "status",
+    "test",
+    "test-live",
+    "turbo"
+   ],
+   "status_probe_bits": 128,
+   "status_reads": "altsource_probe instance 0 (read twice 1 s apart; optional source write = turbo)",
+   "compare_py": true,
+   "live_view_snap": true,
+   "fdtd2d_server": true,
+   "host_jtag_vjtag_nodes": [
+    "idx",
+    "sj"
+   ],
+   "quartus_stp_callers": [
+    "hw/fdtd2d/Makefile",
+    "hw/fdtd2d/scripts/read_status.tcl",
+    "tools/fdtd2d-server/host_jtag.tcl",
+    "tools/fdtd2d-server/server.py"
+   ],
+   "make_test": "rc=2 (build_id.py needs soc_system.qip); with placeholder gen/build_id.hex rc=0",
+   "make_test_live": "rc=0"
+  },
+  "soc_system": {
+   "tracked": [],
+   "gitignored": [
+    "soc_system/",
+    "soc_system.qsys",
+    "soc_system.sopcinfo"
+   ],
+   "generator": "hw/hps_ddr/make_soc.tcl"
+  },
+  "synth_baseline": {
+   "wall_s": 174.02,
+   "maxrss_MB": 2299,
+   "notes": [
+    "gen/build_id.hex missing (make gen does not produce it here): placeholder 00000001 in /tmp/qcv/out/3e99f5d/gen/build_id.hex",
+    "rom.sv: VERILATOR guard renamed to QCV_HEXROM in a copy",
+    "elab rc=0"
+   ],
+   "errors": [],
+   "port_resizes": [
+    "Resizing cell port fdtd2d_top.u_pll.outclk from 2 bits to 1 bits.",
+    "Resizing cell port fdtd2d_top.u_snap_vjtag.ir_in from 2 bits to 1 bits."
+   ],
+   "counts": {
+    "LUT": 30104,
+    "ARITH": 55421,
+    "NOT": 6018,
+    "FF": 81922,
+    "MLAB": 2508,
+    "M10K": 350,
+    "MUL18X18": 194,
+    "MUL27X27": 2,
+    "IO": 118,
+    "vendor_cells": {
+     "altera_pll": 1,
+     "soc_system": 1,
+     "altsource_probe": 1,
+     "sld_virtual_jtag": 1
+    },
+    "ALUT_halves": 88033,
+    "halves_pct": 105.0,
+    "DSP_blocks_min": 99
+   }
+  },
+  "synth_fixed": {
+   "wall_s": 148.52,
+   "maxrss_MB": 2629,
+   "notes": [
+    "gen/build_id.hex missing (make gen does not produce it here): placeholder 00000001 in /tmp/qcv/outfix/3e99f5d/gen/build_id.hex",
+    "rom.sv: VERILATOR guard renamed to QCV_HEXROM in a copy",
+    "elab rc=0",
+    "synth (fixed) rc=0"
+   ],
+   "errors": [],
+   "port_resizes": [],
+   "counts": {
+    "LUT": 31034,
+    "ARITH": 55654,
+    "NOT": 6028,
+    "FF": 83436,
+    "MLAB": 3020,
+    "M10K": 350,
+    "MUL18X18": 194,
+    "MUL27X27": 2,
+    "IO": 118,
+    "vendor_cells": {
+     "altera_pll": 1,
+     "sld_virtual_jtag": 2,
+     "soc_system": 1,
+     "altsource_probe": 1
+    },
+    "ALUT_halves": 89708,
+    "halves_pct": 107.0,
+    "DSP_blocks_min": 99
+   }
+  },
+  "ram_blocks": [
+   {
+    "kind": "M10K",
+    "path": "u_core.g_eng[*].u_eng.u_hb",
+    "blocks": 64,
+    "block_cfg": {
+     "512x20": 64
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.g_eng[*].u_eng.u_rbe",
+    "blocks": 96,
+    "block_cfg": {
+     "512x20": 96
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.g_eng[*].u_eng.u_rbh",
+    "blocks": 128,
+    "block_cfg": {
+     "512x20": 128
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_fldf",
+    "blocks": 7,
+    "block_cfg": {
+     "256x40": 7
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_hmf",
+    "blocks": 8,
+    "block_cfg": {
+     "256x40": 8
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_ldf",
+    "blocks": 8,
+    "block_cfg": {
+     "256x40": 8
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_loader.u_rom",
+    "blocks": 3,
+    "block_cfg": {
+     "2048x5": 3
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_loader.u_rom",
+    "blocks": 3,
+    "block_cfg": {
+     "2048x5": 3
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_mapf",
+    "blocks": 7,
+    "block_cfg": {
+     "256x40": 7
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_src.u_ramp",
+    "blocks": 1,
+    "block_cfg": {
+     "512x20": 1
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_src.u_sine",
+    "blocks": 2,
+    "block_cfg": {
+     "1024x10": 2
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_wdf",
+    "blocks": 7,
+    "block_cfg": {
+     "256x40": 7
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_wff",
+    "blocks": 6,
+    "block_cfg": {
+     "256x40": 6
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_hdmi_cfg.wentry",
+    "blocks": 1,
+    "block_cfg": {
+     "512x20": 1
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_host.u_mat_rom",
+    "blocks": 1,
+    "block_cfg": {
+     "256x40": 1
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_video.lb",
+    "blocks": 7,
+    "block_cfg": {
+     "256x40": 7
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_video.u_pal",
+    "blocks": 1,
+    "block_cfg": {
+     "256x40": 1
+    },
+    "init": true
+   },
+   {
+    "kind": "MLAB",
+    "path": "u_core.g_cls[*].u_cls",
+    "blocks": 4,
+    "block_cfg": {
+     "32x1": 4
+    },
+    "init": false
+   },
+   {
+    "kind": "MLAB",
+    "path": "u_core.g_eng[*].u_eng.g_ke[*].u_ke",
+    "blocks": 1344,
+    "block_cfg": {
+     "32x1": 1344
+    },
+    "init": false
+   },
+   {
+    "kind": "MLAB",
+    "path": "u_core.g_eng[*].u_eng.g_kh[*].u_kh",
+    "blocks": 1152,
+    "block_cfg": {
+     "32x1": 1152
+    },
+    "init": false
+   },
+   {
+    "kind": "MLAB",
+    "path": "u_core.route",
+    "blocks": 8,
+    "block_cfg": {
+     "32x1": 8
+    },
+    "init": false
+   },
+   {
+    "kind": "MLAB",
+    "path": "u_snap.u_ring",
+    "blocks": 512,
+    "block_cfg": {
+     "32x1": 512
+    },
+    "init": false
+   }
+  ],
+  "dsp": [
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.g_eng[*].u_eng.e10_p[*]",
+    "count": 64,
+    "operand_bits": [
+     "18x18"
+    ],
+    "inputs_registered": "64/64",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "64/64"
+   },
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.g_eng[*].u_eng.h6_pa[*]",
+    "count": 64,
+    "operand_bits": [
+     "18x18"
+    ],
+    "inputs_registered": "0/64",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "64/64"
+   },
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.g_eng[*].u_eng.h6_pb[*]",
+    "count": 64,
+    "operand_bits": [
+     "18x18"
+    ],
+    "inputs_registered": "0/64",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "64/64"
+   },
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.u_src.p7",
+    "count": 1,
+    "operand_bits": [
+     "18x17"
+    ],
+    "inputs_registered": "1/1",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "1/1"
+   },
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.u_src.rowp2",
+    "count": 1,
+    "operand_bits": [
+     "10x5"
+    ],
+    "inputs_registered": "1/1",
+    "output_bits_used": [
+     5
+    ],
+    "output_to_ff_only": "0/1"
+   },
+   {
+    "kind": "MUL27X27",
+    "path": "u_core.u_src.p9",
+    "count": 1,
+    "operand_bits": [
+     "20x20"
+    ],
+    "inputs_registered": "1/1",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "1/1"
+   },
+   {
+    "kind": "MUL27X27",
+    "path": "u_core.u_src.rowp2",
+    "count": 1,
+    "operand_bits": [
+     "27x10"
+    ],
+    "inputs_registered": "1/1",
+    "output_bits_used": [
+     32
+    ],
+    "output_to_ff_only": "0/1"
+   }
+  ],
+  "rtl_memories": [
+   {
+    "name": "case ROM @ gen/fdtd_pkg.sv:62",
+    "copies": 1,
+    "depth": 32,
+    "width": 4,
+    "rd_ports": 1,
+    "sync_rd_ports": 0,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": true
+   },
+   {
+    "name": "case ROM @ gen/fdtd_pkg.sv:93",
+    "copies": 2,
+    "depth": 256,
+    "width": 6,
+    "rd_ports": 1,
+    "sync_rd_ports": 0,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": true
+   },
+   {
+    "name": "case ROM @ rtl/adv7513_init.sv:35",
+    "copies": 1,
+    "depth": 32,
+    "width": 16,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": true
+   },
+   {
+    "name": "u_core.g_cls[*].u_cls.mem",
+    "copies": 2,
+    "depth": 32,
+    "width": 2,
+    "rd_ports": 1,
+    "sync_rd_ports": 0,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.g_eng[*].u_eng.g_ke[*].u_ke.mem",
+    "copies": 64,
+    "depth": 32,
+    "width": 23,
+    "rd_ports": 1,
+    "sync_rd_ports": 0,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.g_eng[*].u_eng.g_kh[*].u_kh.mem",
+    "copies": 64,
+    "depth": 32,
+    "width": 18,
+    "rd_ports": 1,
+    "sync_rd_ports": 0,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.g_eng[*].u_eng.u_hb.mem",
+    "copies": 32,
+    "depth": 512,
+    "width": 40,
+    "rd_ports": 1,
+    "sync_rd_ports": 0,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.g_eng[*].u_eng.u_rbe.mem",
+    "copies": 32,
+    "depth": 512,
+    "width": 48,
+    "rd_ports": 1,
+    "sync_rd_ports": 0,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.g_eng[*].u_eng.u_rbh.mem",
+    "copies": 32,
+    "depth": 512,
+    "width": 80,
+    "rd_ports": 1,
+    "sync_rd_ports": 0,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.route",
+    "copies": 1,
+    "depth": 32,
+    "width": 8,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_fldf.mem",
+    "copies": 1,
+    "depth": 256,
+    "width": 256,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_hmf.mem",
+    "copies": 1,
+    "depth": 16,
+    "width": 283,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_ldf.mem",
+    "copies": 1,
+    "depth": 16,
+    "width": 283,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_loader.u_rom.mem",
+    "copies": 1,
+    "depth": 4096,
+    "width": 15,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_mapf.mem",
+    "copies": 1,
+    "depth": 32,
+    "width": 256,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_src.u_ramp.mem",
+    "copies": 1,
+    "depth": 256,
+    "width": 17,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_src.u_sine.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 18,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_wdf.mem",
+    "copies": 1,
+    "depth": 16,
+    "width": 256,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_wff.mem",
+    "copies": 1,
+    "depth": 64,
+    "width": 256,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_host.u_mat_rom.mem",
+    "copies": 1,
+    "depth": 16,
+    "width": 39,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": false
+   },
+   {
+    "name": "u_snap.u_ring.mem",
+    "copies": 1,
+    "depth": 64,
+    "width": 256,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_video.lb",
+    "copies": 1,
+    "depth": 32,
+    "width": 256,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_video.u_pal.mem",
+    "copies": 1,
+    "depth": 256,
+    "width": 24,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": false
+   }
+  ],
+  "d1": {
+   "engine_modules": 32,
+   "distinct_bodies": 1,
+   "groups": {
+    "104d8d14994683dd": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23,
+     24,
+     25,
+     26,
+     27,
+     28,
+     29,
+     30,
+     31
+    ]
+   },
+   "instance_constant_inputs": {},
+   "instances_checked": 32,
+   "synth_per_engine_count_classes": [
+    {
+     "engines": [
+      0
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 120,
+      "MISTRAL_ALUT3": 135,
+      "MISTRAL_ALUT4": 84,
+      "MISTRAL_ALUT5": 151,
+      "MISTRAL_ALUT6": 60,
+      "MISTRAL_ALUT_ARITH": 1117,
+      "MISTRAL_FF": 2111,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 108
+     }
+    },
+    {
+     "engines": [
+      1
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 142,
+      "MISTRAL_ALUT3": 130,
+      "MISTRAL_ALUT4": 92,
+      "MISTRAL_ALUT5": 156,
+      "MISTRAL_ALUT6": 54,
+      "MISTRAL_ALUT_ARITH": 1185,
+      "MISTRAL_FF": 2065,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      2
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 143,
+      "MISTRAL_ALUT3": 127,
+      "MISTRAL_ALUT4": 88,
+      "MISTRAL_ALUT5": 147,
+      "MISTRAL_ALUT6": 57,
+      "MISTRAL_ALUT_ARITH": 1062,
+      "MISTRAL_FF": 2063,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      3
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 149,
+      "MISTRAL_ALUT3": 129,
+      "MISTRAL_ALUT4": 90,
+      "MISTRAL_ALUT5": 144,
+      "MISTRAL_ALUT6": 56,
+      "MISTRAL_ALUT_ARITH": 1062,
+      "MISTRAL_FF": 2063,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      4
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 142,
+      "MISTRAL_ALUT3": 126,
+      "MISTRAL_ALUT4": 87,
+      "MISTRAL_ALUT5": 147,
+      "MISTRAL_ALUT6": 57,
+      "MISTRAL_ALUT_ARITH": 1062,
+      "MISTRAL_FF": 2063,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      5
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 137,
+      "MISTRAL_ALUT3": 128,
+      "MISTRAL_ALUT4": 86,
+      "MISTRAL_ALUT5": 145,
+      "MISTRAL_ALUT6": 63,
+      "MISTRAL_ALUT_ARITH": 1062,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      6
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 135,
+      "MISTRAL_ALUT3": 129,
+      "MISTRAL_ALUT4": 80,
+      "MISTRAL_ALUT5": 149,
+      "MISTRAL_ALUT6": 49,
+      "MISTRAL_ALUT_ARITH": 939,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      7
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 149,
+      "MISTRAL_ALUT3": 129,
+      "MISTRAL_ALUT4": 87,
+      "MISTRAL_ALUT5": 307,
+      "MISTRAL_ALUT6": 55,
+      "MISTRAL_ALUT_ARITH": 1073,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      8
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 168,
+      "MISTRAL_ALUT3": 131,
+      "MISTRAL_ALUT4": 90,
+      "MISTRAL_ALUT5": 159,
+      "MISTRAL_ALUT6": 56,
+      "MISTRAL_ALUT_ARITH": 1185,
+      "MISTRAL_FF": 2082,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      9
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 136,
+      "MISTRAL_ALUT3": 127,
+      "MISTRAL_ALUT4": 92,
+      "MISTRAL_ALUT5": 144,
+      "MISTRAL_ALUT6": 59,
+      "MISTRAL_ALUT_ARITH": 1071,
+      "MISTRAL_FF": 2063,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 146
+     }
+    },
+    {
+     "engines": [
+      10
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 135,
+      "MISTRAL_ALUT3": 136,
+      "MISTRAL_ALUT4": 77,
+      "MISTRAL_ALUT5": 161,
+      "MISTRAL_ALUT6": 54,
+      "MISTRAL_ALUT_ARITH": 1185,
+      "MISTRAL_FF": 2065,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      11
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 159,
+      "MISTRAL_ALUT3": 128,
+      "MISTRAL_ALUT4": 87,
+      "MISTRAL_ALUT5": 157,
+      "MISTRAL_ALUT6": 59,
+      "MISTRAL_ALUT_ARITH": 1185,
+      "MISTRAL_FF": 2082,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      12
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 136,
+      "MISTRAL_ALUT3": 126,
+      "MISTRAL_ALUT4": 91,
+      "MISTRAL_ALUT5": 137,
+      "MISTRAL_ALUT6": 57,
+      "MISTRAL_ALUT_ARITH": 939,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      13
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 139,
+      "MISTRAL_ALUT3": 127,
+      "MISTRAL_ALUT4": 82,
+      "MISTRAL_ALUT5": 146,
+      "MISTRAL_ALUT6": 62,
+      "MISTRAL_ALUT_ARITH": 1062,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      14
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 137,
+      "MISTRAL_ALUT3": 128,
+      "MISTRAL_ALUT4": 91,
+      "MISTRAL_ALUT5": 152,
+      "MISTRAL_ALUT6": 61,
+      "MISTRAL_ALUT_ARITH": 1185,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      15
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 144,
+      "MISTRAL_ALUT3": 130,
+      "MISTRAL_ALUT4": 90,
+      "MISTRAL_ALUT5": 144,
+      "MISTRAL_ALUT6": 56,
+      "MISTRAL_ALUT_ARITH": 1062,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      16
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 139,
+      "MISTRAL_ALUT3": 128,
+      "MISTRAL_ALUT4": 92,
+      "MISTRAL_ALUT5": 154,
+      "MISTRAL_ALUT6": 59,
+      "MISTRAL_ALUT_ARITH": 1185,
+      "MISTRAL_FF": 2067,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      17
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 144,
+      "MISTRAL_ALUT3": 134,
+      "MISTRAL_ALUT4": 85,
+      "MISTRAL_ALUT5": 137,
+      "MISTRAL_ALUT6": 49,
+      "MISTRAL_ALUT_ARITH": 939,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      18
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 164,
+      "MISTRAL_ALUT3": 132,
+      "MISTRAL_ALUT4": 89,
+      "MISTRAL_ALUT5": 164,
+      "MISTRAL_ALUT6": 56,
+      "MISTRAL_ALUT_ARITH": 1185,
+      "MISTRAL_FF": 2082,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      19
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 135,
+      "MISTRAL_ALUT3": 126,
+      "MISTRAL_ALUT4": 89,
+      "MISTRAL_ALUT5": 149,
+      "MISTRAL_ALUT6": 54,
+      "MISTRAL_ALUT_ARITH": 1062,
+      "MISTRAL_FF": 2063,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      20
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 137,
+      "MISTRAL_ALUT3": 128,
+      "MISTRAL_ALUT4": 90,
+      "MISTRAL_ALUT5": 149,
+      "MISTRAL_ALUT6": 57,
+      "MISTRAL_ALUT_ARITH": 1062,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      21
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 137,
+      "MISTRAL_ALUT3": 129,
+      "MISTRAL_ALUT4": 87,
+      "MISTRAL_ALUT5": 158,
+      "MISTRAL_ALUT6": 56,
+      "MISTRAL_ALUT_ARITH": 1185,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      22
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 134,
+      "MISTRAL_ALUT3": 125,
+      "MISTRAL_ALUT4": 86,
+      "MISTRAL_ALUT5": 143,
+      "MISTRAL_ALUT6": 51,
+      "MISTRAL_ALUT_ARITH": 939,
+      "MISTRAL_FF": 2063,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      23
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 155,
+      "MISTRAL_ALUT3": 131,
+      "MISTRAL_ALUT4": 87,
+      "MISTRAL_ALUT5": 160,
+      "MISTRAL_ALUT6": 55,
+      "MISTRAL_ALUT_ARITH": 1185,
+      "MISTRAL_FF": 2081,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      24
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 147,
+      "MISTRAL_ALUT3": 132,
+      "MISTRAL_ALUT4": 94,
+      "MISTRAL_ALUT5": 159,
+      "MISTRAL_ALUT6": 57,
+      "MISTRAL_ALUT_ARITH": 1308,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      25
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 155,
+      "MISTRAL_ALUT3": 128,
+      "MISTRAL_ALUT4": 78,
+      "MISTRAL_ALUT5": 158,
+      "MISTRAL_ALUT6": 64,
+      "MISTRAL_ALUT_ARITH": 1185,
+      "MISTRAL_FF": 2082,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      26
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 143,
+      "MISTRAL_ALUT3": 130,
+      "MISTRAL_ALUT4": 83,
+      "MISTRAL_ALUT5": 146,
+      "MISTRAL_ALUT6": 62,
+      "MISTRAL_ALUT_ARITH": 1062,
+      "MISTRAL_FF": 2070,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      27
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 135,
+      "MISTRAL_ALUT3": 128,
+      "MISTRAL_ALUT4": 80,
+      "MISTRAL_ALUT5": 154,
+      "MISTRAL_ALUT6": 63,
+      "MISTRAL_ALUT_ARITH": 1185,
+      "MISTRAL_FF": 2065,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      28
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 138,
+      "MISTRAL_ALUT3": 130,
+      "MISTRAL_ALUT4": 92,
+      "MISTRAL_ALUT5": 158,
+      "MISTRAL_ALUT6": 61,
+      "MISTRAL_ALUT_ARITH": 1308,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      29
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 138,
+      "MISTRAL_ALUT3": 133,
+      "MISTRAL_ALUT4": 84,
+      "MISTRAL_ALUT5": 158,
+      "MISTRAL_ALUT6": 59,
+      "MISTRAL_ALUT_ARITH": 1185,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      30
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 134,
+      "MISTRAL_ALUT3": 125,
+      "MISTRAL_ALUT4": 87,
+      "MISTRAL_ALUT5": 145,
+      "MISTRAL_ALUT6": 50,
+      "MISTRAL_ALUT_ARITH": 939,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      31
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 95,
+      "MISTRAL_ALUT3": 94,
+      "MISTRAL_ALUT4": 87,
+      "MISTRAL_ALUT5": 98,
+      "MISTRAL_ALUT6": 60,
+      "MISTRAL_ALUT_ARITH": 1062,
+      "MISTRAL_FF": 2026,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 107
+     }
+    }
+   ]
+  }
+ },
+ {
+  "sha": "018451f",
+  "subject": "2026-11-27 qfit: incremental fitter on top of the Quartus fit; make build uses it first",
+  "top": "fdtd2d_top",
+  "rtl": [
+   "gen/fdtd_pkg.sv",
+   "rtl/host_if.sv",
+   "rtl/snap.sv",
+   "rtl/ram_tdp.sv",
+   "rtl/rom.sv",
+   "rtl/fifo.sv",
+   "rtl/fdtd_engine.sv",
+   "rtl/fdtd_srcgen.sv",
+   "rtl/fdtd_core.sv",
+   "rtl/video.sv",
+   "rtl/adv7513_init.sv",
+   "rtl/fdtd2d_top.sv"
+  ],
+  "make_gen_rc": "0",
+  "gen_files": [
+   "build_id.hex",
+   "fdtd_pkg.sv",
+   "map_rle.hex",
+   "map_rle.mif",
+   "mat_lut.hex",
+   "mat_lut.mif",
+   "pal.hex",
+   "pal.mif",
+   "ramp.hex",
+   "ramp.mif",
+   "sine.hex",
+   "sine.mif"
+  ],
+  "vendor_ip": [
+   {
+    "module": "altera_pll",
+    "instance": "u_pll",
+    "file": "fdtd2d_top.sv",
+    "params": {
+     "fractional_vco_multiplier": "true",
+     "reference_clock_frequency": "50.0 MHz",
+     "operation_mode": "direct",
+     "number_of_clocks": "2",
+     "output_clock_frequency0": "74.250000 MHz",
+     "phase_shift0": "0 ps",
+     "duty_cycle0": "50",
+     "output_clock_frequency1": "74.250000 MHz",
+     "phase_shift1": "6734 ps",
+     "duty_cycle1": "50",
+     "pll_type": "General",
+     "pll_subtype": "General"
+    }
+   },
+   {
+    "module": "sld_virtual_jtag",
+    "instance": "u_vjtag",
+    "file": "fdtd2d_top.sv",
+    "params": {
+     "sld_auto_instance_index": "YES",
+     "sld_instance_index": "0",
+     "sld_ir_width": "1"
+    }
+   },
+   {
+    "module": "sld_virtual_jtag",
+    "instance": "u_snap_vjtag",
+    "file": "fdtd2d_top.sv",
+    "params": {
+     "sld_auto_instance_index": "YES",
+     "sld_instance_index": "0",
+     "sld_ir_width": "2"
+    }
+   },
+   {
+    "module": "altsource_probe",
+    "instance": "u_status",
+    "file": "fdtd2d_top.sv",
+    "params": {
+     "sld_auto_instance_index": "YES",
+     "sld_instance_index": "0",
+     "instance_id": "STAT",
+     "probe_width": "128",
+     "source_width": "1",
+     "source_initial_value": "0",
+     "enable_metastability": "NO"
+    }
+   },
+   {
+    "module": "soc_system",
+    "instance": "u_soc",
+    "file": "fdtd2d_top.sv",
+    "ports_connected": [
+     "clk_clk",
+     "reset_reset_n",
+     "f2h_sdram0_address",
+     "f2h_sdram0_burstcount",
+     "f2h_sdram0_waitrequest",
+     "f2h_sdram0_readdata",
+     "f2h_sdram0_readdatavalid",
+     "f2h_sdram0_read",
+     "f2h_sdram1_address",
+     "f2h_sdram1_burstcount",
+     "f2h_sdram1_waitrequest",
+     "f2h_sdram1_writedata",
+     "f2h_sdram1_byteenable",
+     "f2h_sdram1_write",
+     "memory_mem_a",
+     "memory_mem_ba",
+     "memory_mem_ck",
+     "memory_mem_ck_n",
+     "memory_mem_cke",
+     "memory_mem_cs_n",
+     "memory_mem_ras_n",
+     "memory_mem_cas_n",
+     "memory_mem_we_n",
+     "memory_mem_reset_n",
+     "memory_mem_dq",
+     "memory_mem_dqs",
+     "memory_mem_dqs_n",
+     "memory_mem_odt",
+     "memory_mem_dm",
+     "memory_oct_rzqin"
+    ],
+    "ports_open": [
+     "h2f_reset_reset_n"
+    ],
+    "ports_tied": {
+     "reset_reset_n": "1'b1"
+    }
+   }
+  ],
+  "qsf": {
+   "pins": 46,
+   "pin_groups": {
+    "FPGA_CLK1_50": 1,
+    "HDMI_I2C_SCL": 1,
+    "HDMI_I2C_SDA": 1,
+    "HDMI_TX_CLK": 1,
+    "HDMI_TX_DE": 1,
+    "HDMI_TX_D[]": 24,
+    "HDMI_TX_HS": 1,
+    "HDMI_TX_INT": 1,
+    "HDMI_TX_VS": 1,
+    "KEY[]": 2,
+    "LED[]": 8,
+    "SW[]": 4
+   },
+   "io_standard_assignments": {
+    "3.3-V LVTTL": 5,
+    "SSTL-15 CLASS I": 62,
+    "DIFFERENTIAL 1.5-V SSTL CLASS I": 10
+   },
+   "io_standard_targets": [
+    "3.3-V LVTTL: FPGA_CLK1_50",
+    "3.3-V LVTTL: HDMI_*",
+    "3.3-V LVTTL: KEY[*]",
+    "3.3-V LVTTL: LED[*]",
+    "3.3-V LVTTL: SW[*]",
+    "DIFFERENTIAL 1.5-V SSTL CLASS I: HPS_DDR3_CK_N",
+    "DIFFERENTIAL 1.5-V SSTL CLASS I: HPS_DDR3_CK_P",
+    "DIFFERENTIAL 1.5-V SSTL CLASS I: HPS_DDR3_DQS_N[]",
+    "DIFFERENTIAL 1.5-V SSTL CLASS I: HPS_DDR3_DQS_P[]",
+    "SSTL-15 CLASS I: HPS_DDR3_ADDR[]",
+    "SSTL-15 CLASS I: HPS_DDR3_BA[]",
+    "SSTL-15 CLASS I: HPS_DDR3_CAS_N",
+    "SSTL-15 CLASS I: HPS_DDR3_CKE",
+    "SSTL-15 CLASS I: HPS_DDR3_CS_N",
+    "SSTL-15 CLASS I: HPS_DDR3_DM[]",
+    "SSTL-15 CLASS I: HPS_DDR3_DQ[]",
+    "SSTL-15 CLASS I: HPS_DDR3_ODT",
+    "SSTL-15 CLASS I: HPS_DDR3_RAS_N",
+    "SSTL-15 CLASS I: HPS_DDR3_RESET_N",
+    "SSTL-15 CLASS I: HPS_DDR3_RZQ",
+    "SSTL-15 CLASS I: HPS_DDR3_WE_N"
+   ],
+   "other_instance_assignments": {
+    "FAST_OUTPUT_REGISTER": 4,
+    "INPUT_TERMINATION": 40,
+    "OUTPUT_TERMINATION": 46,
+    "D5_DELAY": 2,
+    "CURRENT_STRENGTH_NEW": 25,
+    "PACKAGE_SKEW_COMPENSATION": 71,
+    "GLOBAL_SIGNAL": 14,
+    "ENABLE_BENEFICIAL_SKEW_OPTIMIZATION_FOR_NON_GLOBAL_CLOCKS": 1,
+    "PLL_COMPENSATION_MODE": 1
+   },
+   "globals": [
+    "FAMILY=\"Cyclone V\"",
+    "DEVICE=5CSEBA6U23I7",
+    "TOP_LEVEL_ENTITY=fdtd2d_top",
+    "PROJECT_OUTPUT_DIRECTORY=output_files",
+    "LAST_QUARTUS_VERSION=\"25.1std.0 Lite Edition\"",
+    "NUM_PARALLEL_PROCESSORS=ALL",
+    "AUTO_SHIFT_REGISTER_RECOGNITION=OFF",
+    "OPTIMIZE_HOLD_TIMING=\"ALL PATHS\"",
+    "OPTIMIZE_MULTI_CORNER_TIMING=ON",
+    "USE_DLL_FREQUENCY_FOR_DQS_DELAY_CHAIN=ON",
+    "UNIPHY_SEQUENCER_DQS_CONFIG_ENABLE=ON",
+    "ECO_REGENERATE_REPORT=ON",
+    "SEED=2"
+   ],
+   "hps_ddr_pins": 72
+  },
+  "sdc": [
+   "create_clock -name clk50 -period 20.000 [get_ports FPGA_CLK1_50]",
+   "create_clock -name altera_reserved_tck -period 33.333 [get_ports altera_reserved_tck]",
+   "derive_pll_clocks",
+   "derive_clock_uncertainty",
+   "set_clock_groups -asynchronous -group [get_clocks altera_reserved_tck]",
+   "set_false_path -from [get_ports {KEY[*] SW[*] HDMI_TX_INT HDMI_I2C_SCL HDMI_I2C_SDA}]",
+   "set_false_path -to   [get_ports {LED[*] HDMI_I2C_SCL HDMI_I2C_SDA}]",
+   "set_false_path -to [get_ports {HDMI_TX_D[*] HDMI_TX_DE HDMI_TX_HS HDMI_TX_VS HDMI_TX_CLK}]"
+  ],
+  "checks": {
+   "sim_files": [
+    "ddr_model.sv",
+    "sim_top.sv",
+    "tb.cpp",
+    "tb_i2c.sv"
+   ],
+   "make_targets": [
+    "build",
+    "clean",
+    "fit",
+    "gen",
+    "lint",
+    "model",
+    "pins",
+    "program",
+    "qfit-base",
+    "qsys",
+    "rbf",
+    "sdcard",
+    "serve",
+    "sim",
+    "status",
+    "test",
+    "test-live",
+    "turbo"
+   ],
+   "status_probe_bits": 128,
+   "status_reads": "altsource_probe instance 0 (read twice 1 s apart; optional source write = turbo)",
+   "compare_py": true,
+   "live_view_snap": true,
+   "fdtd2d_server": true,
+   "host_jtag_vjtag_nodes": [
+    "idx",
+    "sj"
+   ],
+   "quartus_stp_callers": [
+    "hw/fdtd2d/Makefile",
+    "hw/fdtd2d/scripts/read_status.tcl",
+    "tools/fdtd2d-server/host_jtag.tcl",
+    "tools/fdtd2d-server/server.py"
+   ],
+   "make_test": "rc=2 (build_id.py needs soc_system.qip); with placeholder gen/build_id.hex rc=0",
+   "make_test_live": "rc=0"
+  },
+  "soc_system": {
+   "tracked": [],
+   "gitignored": [
+    "soc_system/",
+    "soc_system.qsys",
+    "soc_system.sopcinfo"
+   ],
+   "generator": "hw/hps_ddr/make_soc.tcl"
+  },
+  "synth_baseline": {
+   "wall_s": 172.53,
+   "maxrss_MB": 2295,
+   "notes": [
+    "gen/build_id.hex missing (make gen does not produce it here): placeholder 00000001 in /tmp/qcv/out/018451f/gen/build_id.hex",
+    "rom.sv: VERILATOR guard renamed to QCV_HEXROM in a copy",
+    "elab rc=0"
+   ],
+   "errors": [],
+   "port_resizes": [
+    "Resizing cell port fdtd2d_top.u_pll.outclk from 2 bits to 1 bits.",
+    "Resizing cell port fdtd2d_top.u_snap_vjtag.ir_in from 2 bits to 1 bits."
+   ],
+   "counts": {
+    "LUT": 30104,
+    "ARITH": 55421,
+    "NOT": 6018,
+    "FF": 81922,
+    "MLAB": 2508,
+    "M10K": 350,
+    "MUL18X18": 194,
+    "MUL27X27": 2,
+    "IO": 118,
+    "vendor_cells": {
+     "altera_pll": 1,
+     "soc_system": 1,
+     "altsource_probe": 1,
+     "sld_virtual_jtag": 1
+    },
+    "ALUT_halves": 88033,
+    "halves_pct": 105.0,
+    "DSP_blocks_min": 99
+   }
+  },
+  "synth_fixed": {
+   "wall_s": 149.17,
+   "maxrss_MB": 2635,
+   "notes": [
+    "gen/build_id.hex missing (make gen does not produce it here): placeholder 00000001 in /tmp/qcv/outfix/018451f/gen/build_id.hex",
+    "rom.sv: VERILATOR guard renamed to QCV_HEXROM in a copy",
+    "elab rc=0",
+    "synth (fixed) rc=0"
+   ],
+   "errors": [],
+   "port_resizes": [],
+   "counts": {
+    "LUT": 31034,
+    "ARITH": 55654,
+    "NOT": 6028,
+    "FF": 83436,
+    "MLAB": 3020,
+    "M10K": 350,
+    "MUL18X18": 194,
+    "MUL27X27": 2,
+    "IO": 118,
+    "vendor_cells": {
+     "altera_pll": 1,
+     "sld_virtual_jtag": 2,
+     "soc_system": 1,
+     "altsource_probe": 1
+    },
+    "ALUT_halves": 89708,
+    "halves_pct": 107.0,
+    "DSP_blocks_min": 99
+   }
+  },
+  "ram_blocks": [
+   {
+    "kind": "M10K",
+    "path": "u_core.g_eng[*].u_eng.u_hb",
+    "blocks": 64,
+    "block_cfg": {
+     "512x20": 64
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.g_eng[*].u_eng.u_rbe",
+    "blocks": 96,
+    "block_cfg": {
+     "512x20": 96
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.g_eng[*].u_eng.u_rbh",
+    "blocks": 128,
+    "block_cfg": {
+     "512x20": 128
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_fldf",
+    "blocks": 7,
+    "block_cfg": {
+     "256x40": 7
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_hmf",
+    "blocks": 8,
+    "block_cfg": {
+     "256x40": 8
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_ldf",
+    "blocks": 8,
+    "block_cfg": {
+     "256x40": 8
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_loader.u_rom",
+    "blocks": 3,
+    "block_cfg": {
+     "2048x5": 3
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_loader.u_rom",
+    "blocks": 3,
+    "block_cfg": {
+     "2048x5": 3
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_mapf",
+    "blocks": 7,
+    "block_cfg": {
+     "256x40": 7
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_src.u_ramp",
+    "blocks": 1,
+    "block_cfg": {
+     "512x20": 1
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_src.u_sine",
+    "blocks": 2,
+    "block_cfg": {
+     "1024x10": 2
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_wdf",
+    "blocks": 7,
+    "block_cfg": {
+     "256x40": 7
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_wff",
+    "blocks": 6,
+    "block_cfg": {
+     "256x40": 6
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_hdmi_cfg.wentry",
+    "blocks": 1,
+    "block_cfg": {
+     "512x20": 1
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_host.u_mat_rom",
+    "blocks": 1,
+    "block_cfg": {
+     "256x40": 1
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_video.lb",
+    "blocks": 7,
+    "block_cfg": {
+     "256x40": 7
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_video.u_pal",
+    "blocks": 1,
+    "block_cfg": {
+     "256x40": 1
+    },
+    "init": true
+   },
+   {
+    "kind": "MLAB",
+    "path": "u_core.g_cls[*].u_cls",
+    "blocks": 4,
+    "block_cfg": {
+     "32x1": 4
+    },
+    "init": false
+   },
+   {
+    "kind": "MLAB",
+    "path": "u_core.g_eng[*].u_eng.g_ke[*].u_ke",
+    "blocks": 1344,
+    "block_cfg": {
+     "32x1": 1344
+    },
+    "init": false
+   },
+   {
+    "kind": "MLAB",
+    "path": "u_core.g_eng[*].u_eng.g_kh[*].u_kh",
+    "blocks": 1152,
+    "block_cfg": {
+     "32x1": 1152
+    },
+    "init": false
+   },
+   {
+    "kind": "MLAB",
+    "path": "u_core.route",
+    "blocks": 8,
+    "block_cfg": {
+     "32x1": 8
+    },
+    "init": false
+   },
+   {
+    "kind": "MLAB",
+    "path": "u_snap.u_ring",
+    "blocks": 512,
+    "block_cfg": {
+     "32x1": 512
+    },
+    "init": false
+   }
+  ],
+  "dsp": [
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.g_eng[*].u_eng.e10_p[*]",
+    "count": 64,
+    "operand_bits": [
+     "18x18"
+    ],
+    "inputs_registered": "64/64",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "64/64"
+   },
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.g_eng[*].u_eng.h6_pa[*]",
+    "count": 64,
+    "operand_bits": [
+     "18x18"
+    ],
+    "inputs_registered": "0/64",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "64/64"
+   },
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.g_eng[*].u_eng.h6_pb[*]",
+    "count": 64,
+    "operand_bits": [
+     "18x18"
+    ],
+    "inputs_registered": "0/64",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "64/64"
+   },
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.u_src.p7",
+    "count": 1,
+    "operand_bits": [
+     "18x17"
+    ],
+    "inputs_registered": "1/1",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "1/1"
+   },
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.u_src.rowp2",
+    "count": 1,
+    "operand_bits": [
+     "10x5"
+    ],
+    "inputs_registered": "1/1",
+    "output_bits_used": [
+     5
+    ],
+    "output_to_ff_only": "0/1"
+   },
+   {
+    "kind": "MUL27X27",
+    "path": "u_core.u_src.p9",
+    "count": 1,
+    "operand_bits": [
+     "20x20"
+    ],
+    "inputs_registered": "1/1",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "1/1"
+   },
+   {
+    "kind": "MUL27X27",
+    "path": "u_core.u_src.rowp2",
+    "count": 1,
+    "operand_bits": [
+     "27x10"
+    ],
+    "inputs_registered": "1/1",
+    "output_bits_used": [
+     32
+    ],
+    "output_to_ff_only": "0/1"
+   }
+  ],
+  "rtl_memories": [
+   {
+    "name": "case ROM @ gen/fdtd_pkg.sv:62",
+    "copies": 1,
+    "depth": 32,
+    "width": 4,
+    "rd_ports": 1,
+    "sync_rd_ports": 0,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": true
+   },
+   {
+    "name": "case ROM @ gen/fdtd_pkg.sv:93",
+    "copies": 2,
+    "depth": 256,
+    "width": 6,
+    "rd_ports": 1,
+    "sync_rd_ports": 0,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": true
+   },
+   {
+    "name": "case ROM @ rtl/adv7513_init.sv:35",
+    "copies": 1,
+    "depth": 32,
+    "width": 16,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": true
+   },
+   {
+    "name": "u_core.g_cls[*].u_cls.mem",
+    "copies": 2,
+    "depth": 32,
+    "width": 2,
+    "rd_ports": 1,
+    "sync_rd_ports": 0,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.g_eng[*].u_eng.g_ke[*].u_ke.mem",
+    "copies": 64,
+    "depth": 32,
+    "width": 23,
+    "rd_ports": 1,
+    "sync_rd_ports": 0,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.g_eng[*].u_eng.g_kh[*].u_kh.mem",
+    "copies": 64,
+    "depth": 32,
+    "width": 18,
+    "rd_ports": 1,
+    "sync_rd_ports": 0,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.g_eng[*].u_eng.u_hb.mem",
+    "copies": 32,
+    "depth": 512,
+    "width": 40,
+    "rd_ports": 1,
+    "sync_rd_ports": 0,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.g_eng[*].u_eng.u_rbe.mem",
+    "copies": 32,
+    "depth": 512,
+    "width": 48,
+    "rd_ports": 1,
+    "sync_rd_ports": 0,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.g_eng[*].u_eng.u_rbh.mem",
+    "copies": 32,
+    "depth": 512,
+    "width": 80,
+    "rd_ports": 1,
+    "sync_rd_ports": 0,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.route",
+    "copies": 1,
+    "depth": 32,
+    "width": 8,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_fldf.mem",
+    "copies": 1,
+    "depth": 256,
+    "width": 256,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_hmf.mem",
+    "copies": 1,
+    "depth": 16,
+    "width": 283,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_ldf.mem",
+    "copies": 1,
+    "depth": 16,
+    "width": 283,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_loader.u_rom.mem",
+    "copies": 1,
+    "depth": 4096,
+    "width": 15,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_mapf.mem",
+    "copies": 1,
+    "depth": 32,
+    "width": 256,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_src.u_ramp.mem",
+    "copies": 1,
+    "depth": 256,
+    "width": 17,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_src.u_sine.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 18,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_wdf.mem",
+    "copies": 1,
+    "depth": 16,
+    "width": 256,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_wff.mem",
+    "copies": 1,
+    "depth": 64,
+    "width": 256,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_host.u_mat_rom.mem",
+    "copies": 1,
+    "depth": 16,
+    "width": 39,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": false
+   },
+   {
+    "name": "u_snap.u_ring.mem",
+    "copies": 1,
+    "depth": 64,
+    "width": 256,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_video.lb",
+    "copies": 1,
+    "depth": 32,
+    "width": 256,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_video.u_pal.mem",
+    "copies": 1,
+    "depth": 256,
+    "width": 24,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": false
+   }
+  ],
+  "d1": {
+   "engine_modules": 32,
+   "distinct_bodies": 1,
+   "groups": {
+    "104d8d14994683dd": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23,
+     24,
+     25,
+     26,
+     27,
+     28,
+     29,
+     30,
+     31
+    ]
+   },
+   "instance_constant_inputs": {},
+   "instances_checked": 32,
+   "synth_per_engine_count_classes": [
+    {
+     "engines": [
+      0
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 120,
+      "MISTRAL_ALUT3": 135,
+      "MISTRAL_ALUT4": 84,
+      "MISTRAL_ALUT5": 151,
+      "MISTRAL_ALUT6": 60,
+      "MISTRAL_ALUT_ARITH": 1117,
+      "MISTRAL_FF": 2111,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 108
+     }
+    },
+    {
+     "engines": [
+      1
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 142,
+      "MISTRAL_ALUT3": 130,
+      "MISTRAL_ALUT4": 92,
+      "MISTRAL_ALUT5": 156,
+      "MISTRAL_ALUT6": 54,
+      "MISTRAL_ALUT_ARITH": 1185,
+      "MISTRAL_FF": 2065,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      2
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 143,
+      "MISTRAL_ALUT3": 127,
+      "MISTRAL_ALUT4": 88,
+      "MISTRAL_ALUT5": 147,
+      "MISTRAL_ALUT6": 57,
+      "MISTRAL_ALUT_ARITH": 1062,
+      "MISTRAL_FF": 2063,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      3
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 149,
+      "MISTRAL_ALUT3": 129,
+      "MISTRAL_ALUT4": 90,
+      "MISTRAL_ALUT5": 144,
+      "MISTRAL_ALUT6": 56,
+      "MISTRAL_ALUT_ARITH": 1062,
+      "MISTRAL_FF": 2063,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      4
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 142,
+      "MISTRAL_ALUT3": 126,
+      "MISTRAL_ALUT4": 87,
+      "MISTRAL_ALUT5": 147,
+      "MISTRAL_ALUT6": 57,
+      "MISTRAL_ALUT_ARITH": 1062,
+      "MISTRAL_FF": 2063,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      5
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 137,
+      "MISTRAL_ALUT3": 128,
+      "MISTRAL_ALUT4": 86,
+      "MISTRAL_ALUT5": 145,
+      "MISTRAL_ALUT6": 63,
+      "MISTRAL_ALUT_ARITH": 1062,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      6
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 135,
+      "MISTRAL_ALUT3": 129,
+      "MISTRAL_ALUT4": 80,
+      "MISTRAL_ALUT5": 149,
+      "MISTRAL_ALUT6": 49,
+      "MISTRAL_ALUT_ARITH": 939,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      7
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 149,
+      "MISTRAL_ALUT3": 129,
+      "MISTRAL_ALUT4": 87,
+      "MISTRAL_ALUT5": 307,
+      "MISTRAL_ALUT6": 55,
+      "MISTRAL_ALUT_ARITH": 1073,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      8
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 168,
+      "MISTRAL_ALUT3": 131,
+      "MISTRAL_ALUT4": 90,
+      "MISTRAL_ALUT5": 159,
+      "MISTRAL_ALUT6": 56,
+      "MISTRAL_ALUT_ARITH": 1185,
+      "MISTRAL_FF": 2082,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      9
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 136,
+      "MISTRAL_ALUT3": 127,
+      "MISTRAL_ALUT4": 92,
+      "MISTRAL_ALUT5": 144,
+      "MISTRAL_ALUT6": 59,
+      "MISTRAL_ALUT_ARITH": 1071,
+      "MISTRAL_FF": 2063,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 146
+     }
+    },
+    {
+     "engines": [
+      10
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 135,
+      "MISTRAL_ALUT3": 136,
+      "MISTRAL_ALUT4": 77,
+      "MISTRAL_ALUT5": 161,
+      "MISTRAL_ALUT6": 54,
+      "MISTRAL_ALUT_ARITH": 1185,
+      "MISTRAL_FF": 2065,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      11
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 159,
+      "MISTRAL_ALUT3": 128,
+      "MISTRAL_ALUT4": 87,
+      "MISTRAL_ALUT5": 157,
+      "MISTRAL_ALUT6": 59,
+      "MISTRAL_ALUT_ARITH": 1185,
+      "MISTRAL_FF": 2082,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      12
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 136,
+      "MISTRAL_ALUT3": 126,
+      "MISTRAL_ALUT4": 91,
+      "MISTRAL_ALUT5": 137,
+      "MISTRAL_ALUT6": 57,
+      "MISTRAL_ALUT_ARITH": 939,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      13
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 139,
+      "MISTRAL_ALUT3": 127,
+      "MISTRAL_ALUT4": 82,
+      "MISTRAL_ALUT5": 146,
+      "MISTRAL_ALUT6": 62,
+      "MISTRAL_ALUT_ARITH": 1062,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      14
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 137,
+      "MISTRAL_ALUT3": 128,
+      "MISTRAL_ALUT4": 91,
+      "MISTRAL_ALUT5": 152,
+      "MISTRAL_ALUT6": 61,
+      "MISTRAL_ALUT_ARITH": 1185,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      15
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 144,
+      "MISTRAL_ALUT3": 130,
+      "MISTRAL_ALUT4": 90,
+      "MISTRAL_ALUT5": 144,
+      "MISTRAL_ALUT6": 56,
+      "MISTRAL_ALUT_ARITH": 1062,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      16
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 139,
+      "MISTRAL_ALUT3": 128,
+      "MISTRAL_ALUT4": 92,
+      "MISTRAL_ALUT5": 154,
+      "MISTRAL_ALUT6": 59,
+      "MISTRAL_ALUT_ARITH": 1185,
+      "MISTRAL_FF": 2067,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      17
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 144,
+      "MISTRAL_ALUT3": 134,
+      "MISTRAL_ALUT4": 85,
+      "MISTRAL_ALUT5": 137,
+      "MISTRAL_ALUT6": 49,
+      "MISTRAL_ALUT_ARITH": 939,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      18
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 164,
+      "MISTRAL_ALUT3": 132,
+      "MISTRAL_ALUT4": 89,
+      "MISTRAL_ALUT5": 164,
+      "MISTRAL_ALUT6": 56,
+      "MISTRAL_ALUT_ARITH": 1185,
+      "MISTRAL_FF": 2082,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      19
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 135,
+      "MISTRAL_ALUT3": 126,
+      "MISTRAL_ALUT4": 89,
+      "MISTRAL_ALUT5": 149,
+      "MISTRAL_ALUT6": 54,
+      "MISTRAL_ALUT_ARITH": 1062,
+      "MISTRAL_FF": 2063,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      20
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 137,
+      "MISTRAL_ALUT3": 128,
+      "MISTRAL_ALUT4": 90,
+      "MISTRAL_ALUT5": 149,
+      "MISTRAL_ALUT6": 57,
+      "MISTRAL_ALUT_ARITH": 1062,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      21
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 137,
+      "MISTRAL_ALUT3": 129,
+      "MISTRAL_ALUT4": 87,
+      "MISTRAL_ALUT5": 158,
+      "MISTRAL_ALUT6": 56,
+      "MISTRAL_ALUT_ARITH": 1185,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      22
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 134,
+      "MISTRAL_ALUT3": 125,
+      "MISTRAL_ALUT4": 86,
+      "MISTRAL_ALUT5": 143,
+      "MISTRAL_ALUT6": 51,
+      "MISTRAL_ALUT_ARITH": 939,
+      "MISTRAL_FF": 2063,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      23
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 155,
+      "MISTRAL_ALUT3": 131,
+      "MISTRAL_ALUT4": 87,
+      "MISTRAL_ALUT5": 160,
+      "MISTRAL_ALUT6": 55,
+      "MISTRAL_ALUT_ARITH": 1185,
+      "MISTRAL_FF": 2081,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      24
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 147,
+      "MISTRAL_ALUT3": 132,
+      "MISTRAL_ALUT4": 94,
+      "MISTRAL_ALUT5": 159,
+      "MISTRAL_ALUT6": 57,
+      "MISTRAL_ALUT_ARITH": 1308,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      25
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 155,
+      "MISTRAL_ALUT3": 128,
+      "MISTRAL_ALUT4": 78,
+      "MISTRAL_ALUT5": 158,
+      "MISTRAL_ALUT6": 64,
+      "MISTRAL_ALUT_ARITH": 1185,
+      "MISTRAL_FF": 2082,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      26
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 143,
+      "MISTRAL_ALUT3": 130,
+      "MISTRAL_ALUT4": 83,
+      "MISTRAL_ALUT5": 146,
+      "MISTRAL_ALUT6": 62,
+      "MISTRAL_ALUT_ARITH": 1062,
+      "MISTRAL_FF": 2070,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      27
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 135,
+      "MISTRAL_ALUT3": 128,
+      "MISTRAL_ALUT4": 80,
+      "MISTRAL_ALUT5": 154,
+      "MISTRAL_ALUT6": 63,
+      "MISTRAL_ALUT_ARITH": 1185,
+      "MISTRAL_FF": 2065,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      28
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 138,
+      "MISTRAL_ALUT3": 130,
+      "MISTRAL_ALUT4": 92,
+      "MISTRAL_ALUT5": 158,
+      "MISTRAL_ALUT6": 61,
+      "MISTRAL_ALUT_ARITH": 1308,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      29
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 138,
+      "MISTRAL_ALUT3": 133,
+      "MISTRAL_ALUT4": 84,
+      "MISTRAL_ALUT5": 158,
+      "MISTRAL_ALUT6": 59,
+      "MISTRAL_ALUT_ARITH": 1185,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      30
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 134,
+      "MISTRAL_ALUT3": 125,
+      "MISTRAL_ALUT4": 87,
+      "MISTRAL_ALUT5": 145,
+      "MISTRAL_ALUT6": 50,
+      "MISTRAL_ALUT_ARITH": 939,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      31
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 95,
+      "MISTRAL_ALUT3": 94,
+      "MISTRAL_ALUT4": 87,
+      "MISTRAL_ALUT5": 98,
+      "MISTRAL_ALUT6": 60,
+      "MISTRAL_ALUT_ARITH": 1062,
+      "MISTRAL_FF": 2026,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 107
+     }
+    }
+   ]
+  }
+ },
+ {
+  "sha": "d204602",
+  "subject": "2026-11-27 fdtd2d: per-row source table (frequency, phase, gain), dispersion warnings",
+  "top": "fdtd2d_top",
+  "rtl": [
+   "gen/fdtd_pkg.sv",
+   "rtl/host_if.sv",
+   "rtl/snap.sv",
+   "rtl/ram_tdp.sv",
+   "rtl/rom.sv",
+   "rtl/fifo.sv",
+   "rtl/fdtd_engine.sv",
+   "rtl/fdtd_srcgen.sv",
+   "rtl/fdtd_core.sv",
+   "rtl/video.sv",
+   "rtl/adv7513_init.sv",
+   "rtl/fdtd2d_top.sv"
+  ],
+  "make_gen_rc": "0",
+  "gen_files": [
+   "build_id.hex",
+   "fdtd_pkg.sv",
+   "map_rle.hex",
+   "map_rle.mif",
+   "mat_lut.hex",
+   "mat_lut.mif",
+   "pal.hex",
+   "pal.mif",
+   "ramp.hex",
+   "ramp.mif",
+   "sine.hex",
+   "sine.mif",
+   "srctab.hex",
+   "srctab.mif"
+  ],
+  "vendor_ip": [
+   {
+    "module": "altera_pll",
+    "instance": "u_pll",
+    "file": "fdtd2d_top.sv",
+    "params": {
+     "fractional_vco_multiplier": "true",
+     "reference_clock_frequency": "50.0 MHz",
+     "operation_mode": "direct",
+     "number_of_clocks": "2",
+     "output_clock_frequency0": "74.250000 MHz",
+     "phase_shift0": "0 ps",
+     "duty_cycle0": "50",
+     "output_clock_frequency1": "74.250000 MHz",
+     "phase_shift1": "6734 ps",
+     "duty_cycle1": "50",
+     "pll_type": "General",
+     "pll_subtype": "General"
+    }
+   },
+   {
+    "module": "sld_virtual_jtag",
+    "instance": "u_vjtag",
+    "file": "fdtd2d_top.sv",
+    "params": {
+     "sld_auto_instance_index": "YES",
+     "sld_instance_index": "0",
+     "sld_ir_width": "1"
+    }
+   },
+   {
+    "module": "sld_virtual_jtag",
+    "instance": "u_snap_vjtag",
+    "file": "fdtd2d_top.sv",
+    "params": {
+     "sld_auto_instance_index": "YES",
+     "sld_instance_index": "0",
+     "sld_ir_width": "2"
+    }
+   },
+   {
+    "module": "altsource_probe",
+    "instance": "u_status",
+    "file": "fdtd2d_top.sv",
+    "params": {
+     "sld_auto_instance_index": "YES",
+     "sld_instance_index": "0",
+     "instance_id": "STAT",
+     "probe_width": "128",
+     "source_width": "1",
+     "source_initial_value": "0",
+     "enable_metastability": "NO"
+    }
+   },
+   {
+    "module": "soc_system",
+    "instance": "u_soc",
+    "file": "fdtd2d_top.sv",
+    "ports_connected": [
+     "clk_clk",
+     "reset_reset_n",
+     "f2h_sdram0_address",
+     "f2h_sdram0_burstcount",
+     "f2h_sdram0_waitrequest",
+     "f2h_sdram0_readdata",
+     "f2h_sdram0_readdatavalid",
+     "f2h_sdram0_read",
+     "f2h_sdram1_address",
+     "f2h_sdram1_burstcount",
+     "f2h_sdram1_waitrequest",
+     "f2h_sdram1_writedata",
+     "f2h_sdram1_byteenable",
+     "f2h_sdram1_write",
+     "memory_mem_a",
+     "memory_mem_ba",
+     "memory_mem_ck",
+     "memory_mem_ck_n",
+     "memory_mem_cke",
+     "memory_mem_cs_n",
+     "memory_mem_ras_n",
+     "memory_mem_cas_n",
+     "memory_mem_we_n",
+     "memory_mem_reset_n",
+     "memory_mem_dq",
+     "memory_mem_dqs",
+     "memory_mem_dqs_n",
+     "memory_mem_odt",
+     "memory_mem_dm",
+     "memory_oct_rzqin"
+    ],
+    "ports_open": [
+     "h2f_reset_reset_n"
+    ],
+    "ports_tied": {
+     "reset_reset_n": "1'b1"
+    }
+   }
+  ],
+  "qsf": {
+   "pins": 46,
+   "pin_groups": {
+    "FPGA_CLK1_50": 1,
+    "HDMI_I2C_SCL": 1,
+    "HDMI_I2C_SDA": 1,
+    "HDMI_TX_CLK": 1,
+    "HDMI_TX_DE": 1,
+    "HDMI_TX_D[]": 24,
+    "HDMI_TX_HS": 1,
+    "HDMI_TX_INT": 1,
+    "HDMI_TX_VS": 1,
+    "KEY[]": 2,
+    "LED[]": 8,
+    "SW[]": 4
+   },
+   "io_standard_assignments": {
+    "3.3-V LVTTL": 5,
+    "SSTL-15 CLASS I": 62,
+    "DIFFERENTIAL 1.5-V SSTL CLASS I": 10
+   },
+   "io_standard_targets": [
+    "3.3-V LVTTL: FPGA_CLK1_50",
+    "3.3-V LVTTL: HDMI_*",
+    "3.3-V LVTTL: KEY[*]",
+    "3.3-V LVTTL: LED[*]",
+    "3.3-V LVTTL: SW[*]",
+    "DIFFERENTIAL 1.5-V SSTL CLASS I: HPS_DDR3_CK_N",
+    "DIFFERENTIAL 1.5-V SSTL CLASS I: HPS_DDR3_CK_P",
+    "DIFFERENTIAL 1.5-V SSTL CLASS I: HPS_DDR3_DQS_N[]",
+    "DIFFERENTIAL 1.5-V SSTL CLASS I: HPS_DDR3_DQS_P[]",
+    "SSTL-15 CLASS I: HPS_DDR3_ADDR[]",
+    "SSTL-15 CLASS I: HPS_DDR3_BA[]",
+    "SSTL-15 CLASS I: HPS_DDR3_CAS_N",
+    "SSTL-15 CLASS I: HPS_DDR3_CKE",
+    "SSTL-15 CLASS I: HPS_DDR3_CS_N",
+    "SSTL-15 CLASS I: HPS_DDR3_DM[]",
+    "SSTL-15 CLASS I: HPS_DDR3_DQ[]",
+    "SSTL-15 CLASS I: HPS_DDR3_ODT",
+    "SSTL-15 CLASS I: HPS_DDR3_RAS_N",
+    "SSTL-15 CLASS I: HPS_DDR3_RESET_N",
+    "SSTL-15 CLASS I: HPS_DDR3_RZQ",
+    "SSTL-15 CLASS I: HPS_DDR3_WE_N"
+   ],
+   "other_instance_assignments": {
+    "FAST_OUTPUT_REGISTER": 4,
+    "INPUT_TERMINATION": 40,
+    "OUTPUT_TERMINATION": 46,
+    "D5_DELAY": 2,
+    "CURRENT_STRENGTH_NEW": 25,
+    "PACKAGE_SKEW_COMPENSATION": 71,
+    "GLOBAL_SIGNAL": 14,
+    "ENABLE_BENEFICIAL_SKEW_OPTIMIZATION_FOR_NON_GLOBAL_CLOCKS": 1,
+    "PLL_COMPENSATION_MODE": 1
+   },
+   "globals": [
+    "FAMILY=\"Cyclone V\"",
+    "DEVICE=5CSEBA6U23I7",
+    "TOP_LEVEL_ENTITY=fdtd2d_top",
+    "PROJECT_OUTPUT_DIRECTORY=output_files",
+    "LAST_QUARTUS_VERSION=\"25.1std.0 Lite Edition\"",
+    "NUM_PARALLEL_PROCESSORS=ALL",
+    "AUTO_SHIFT_REGISTER_RECOGNITION=OFF",
+    "OPTIMIZE_HOLD_TIMING=\"ALL PATHS\"",
+    "OPTIMIZE_MULTI_CORNER_TIMING=ON",
+    "USE_DLL_FREQUENCY_FOR_DQS_DELAY_CHAIN=ON",
+    "UNIPHY_SEQUENCER_DQS_CONFIG_ENABLE=ON",
+    "ECO_REGENERATE_REPORT=ON",
+    "SEED=2"
+   ],
+   "hps_ddr_pins": 72
+  },
+  "sdc": [
+   "create_clock -name clk50 -period 20.000 [get_ports FPGA_CLK1_50]",
+   "create_clock -name altera_reserved_tck -period 33.333 [get_ports altera_reserved_tck]",
+   "derive_pll_clocks",
+   "derive_clock_uncertainty",
+   "set_clock_groups -asynchronous -group [get_clocks altera_reserved_tck]",
+   "set_false_path -from [get_ports {KEY[*] SW[*] HDMI_TX_INT HDMI_I2C_SCL HDMI_I2C_SDA}]",
+   "set_false_path -to   [get_ports {LED[*] HDMI_I2C_SCL HDMI_I2C_SDA}]",
+   "set_false_path -to [get_ports {HDMI_TX_D[*] HDMI_TX_DE HDMI_TX_HS HDMI_TX_VS HDMI_TX_CLK}]"
+  ],
+  "checks": {
+   "sim_files": [
+    "ddr_model.sv",
+    "sim_top.sv",
+    "tb.cpp",
+    "tb_i2c.sv"
+   ],
+   "make_targets": [
+    "build",
+    "clean",
+    "fit",
+    "gen",
+    "lint",
+    "model",
+    "pins",
+    "program",
+    "qfit-base",
+    "qsys",
+    "rbf",
+    "sdcard",
+    "serve",
+    "sim",
+    "status",
+    "test",
+    "test-live",
+    "turbo"
+   ],
+   "status_probe_bits": 128,
+   "status_reads": "altsource_probe instance 0 (read twice 1 s apart; optional source write = turbo)",
+   "compare_py": true,
+   "live_view_snap": true,
+   "fdtd2d_server": true,
+   "host_jtag_vjtag_nodes": [
+    "idx",
+    "sj"
+   ],
+   "quartus_stp_callers": [
+    "hw/fdtd2d/Makefile",
+    "hw/fdtd2d/scripts/read_status.tcl",
+    "tools/fdtd2d-server/host_jtag.tcl",
+    "tools/fdtd2d-server/server.py"
+   ],
+   "make_test": "rc=2 (build_id.py needs soc_system.qip); with placeholder gen/build_id.hex rc=0",
+   "make_test_live": "rc=0"
+  },
+  "soc_system": {
+   "tracked": [],
+   "gitignored": [
+    "soc_system/",
+    "soc_system.qsys",
+    "soc_system.sopcinfo"
+   ],
+   "generator": "hw/hps_ddr/make_soc.tcl"
+  },
+  "synth_baseline": {
+   "wall_s": 182.89,
+   "maxrss_MB": 2261,
+   "notes": [
+    "gen/build_id.hex missing (make gen does not produce it here): placeholder 00000001 in /tmp/qcv/out/d204602/gen/build_id.hex",
+    "rom.sv: VERILATOR guard renamed to QCV_HEXROM in a copy",
+    "elab rc=0"
+   ],
+   "errors": [],
+   "port_resizes": [
+    "Resizing cell port fdtd2d_top.u_pll.outclk from 2 bits to 1 bits.",
+    "Resizing cell port fdtd2d_top.u_snap_vjtag.ir_in from 2 bits to 1 bits."
+   ],
+   "counts": {
+    "LUT": 30353,
+    "ARITH": 55478,
+    "NOT": 6038,
+    "FF": 82376,
+    "MLAB": 2508,
+    "M10K": 370,
+    "MUL18X18": 193,
+    "MUL27X27": 2,
+    "IO": 118,
+    "vendor_cells": {
+     "altera_pll": 1,
+     "soc_system": 1,
+     "altsource_probe": 1,
+     "sld_virtual_jtag": 1
+    },
+    "ALUT_halves": 88339,
+    "halves_pct": 105.4,
+    "DSP_blocks_min": 99
+   }
+  },
+  "synth_fixed": {
+   "wall_s": 149.7,
+   "maxrss_MB": 2629,
+   "notes": [
+    "gen/build_id.hex missing (make gen does not produce it here): placeholder 00000001 in /tmp/qcv/outfix/d204602/gen/build_id.hex",
+    "rom.sv: VERILATOR guard renamed to QCV_HEXROM in a copy",
+    "elab rc=0",
+    "synth (fixed) rc=0"
+   ],
+   "errors": [],
+   "port_resizes": [],
+   "counts": {
+    "LUT": 31348,
+    "ARITH": 55711,
+    "NOT": 6048,
+    "FF": 83890,
+    "MLAB": 3020,
+    "M10K": 370,
+    "MUL18X18": 193,
+    "MUL27X27": 2,
+    "IO": 118,
+    "vendor_cells": {
+     "altera_pll": 1,
+     "sld_virtual_jtag": 2,
+     "soc_system": 1,
+     "altsource_probe": 1
+    },
+    "ALUT_halves": 90079,
+    "halves_pct": 107.5,
+    "DSP_blocks_min": 99
+   }
+  },
+  "ram_blocks": [
+   {
+    "kind": "M10K",
+    "path": "u_core.g_eng[*].u_eng.u_hb",
+    "blocks": 64,
+    "block_cfg": {
+     "512x20": 64
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.g_eng[*].u_eng.u_rbe",
+    "blocks": 96,
+    "block_cfg": {
+     "512x20": 96
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.g_eng[*].u_eng.u_rbh",
+    "blocks": 128,
+    "block_cfg": {
+     "512x20": 128
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_fldf",
+    "blocks": 7,
+    "block_cfg": {
+     "256x40": 7
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_hmf",
+    "blocks": 8,
+    "block_cfg": {
+     "256x40": 8
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_ldf",
+    "blocks": 8,
+    "block_cfg": {
+     "256x40": 8
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_loader.u_rom",
+    "blocks": 3,
+    "block_cfg": {
+     "2048x5": 3
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_loader.u_rom",
+    "blocks": 3,
+    "block_cfg": {
+     "2048x5": 3
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_mapf",
+    "blocks": 7,
+    "block_cfg": {
+     "256x40": 7
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_src.u_acc",
+    "blocks": 7,
+    "block_cfg": {
+     "2048x5": 7
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_src.u_ramp",
+    "blocks": 1,
+    "block_cfg": {
+     "512x20": 1
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_src.u_sine",
+    "blocks": 2,
+    "block_cfg": {
+     "1024x10": 2
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_src.u_tab",
+    "blocks": 5,
+    "block_cfg": {
+     "512x20": 5
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_src.u_tab",
+    "blocks": 8,
+    "block_cfg": {
+     "512x20": 8
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_wdf",
+    "blocks": 7,
+    "block_cfg": {
+     "256x40": 7
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_core.u_wff",
+    "blocks": 6,
+    "block_cfg": {
+     "256x40": 6
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_hdmi_cfg.wentry",
+    "blocks": 1,
+    "block_cfg": {
+     "512x20": 1
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_host.u_mat_rom",
+    "blocks": 1,
+    "block_cfg": {
+     "256x40": 1
+    },
+    "init": true
+   },
+   {
+    "kind": "M10K",
+    "path": "u_video.lb",
+    "blocks": 7,
+    "block_cfg": {
+     "256x40": 7
+    },
+    "init": false
+   },
+   {
+    "kind": "M10K",
+    "path": "u_video.u_pal",
+    "blocks": 1,
+    "block_cfg": {
+     "256x40": 1
+    },
+    "init": true
+   },
+   {
+    "kind": "MLAB",
+    "path": "u_core.g_cls[*].u_cls",
+    "blocks": 4,
+    "block_cfg": {
+     "32x1": 4
+    },
+    "init": false
+   },
+   {
+    "kind": "MLAB",
+    "path": "u_core.g_eng[*].u_eng.g_ke[*].u_ke",
+    "blocks": 1344,
+    "block_cfg": {
+     "32x1": 1344
+    },
+    "init": false
+   },
+   {
+    "kind": "MLAB",
+    "path": "u_core.g_eng[*].u_eng.g_kh[*].u_kh",
+    "blocks": 1152,
+    "block_cfg": {
+     "32x1": 1152
+    },
+    "init": false
+   },
+   {
+    "kind": "MLAB",
+    "path": "u_core.route",
+    "blocks": 8,
+    "block_cfg": {
+     "32x1": 8
+    },
+    "init": false
+   },
+   {
+    "kind": "MLAB",
+    "path": "u_snap.u_ring",
+    "blocks": 512,
+    "block_cfg": {
+     "32x1": 512
+    },
+    "init": false
+   }
+  ],
+  "dsp": [
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.g_eng[*].u_eng.e10_p[*]",
+    "count": 64,
+    "operand_bits": [
+     "18x18"
+    ],
+    "inputs_registered": "64/64",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "64/64"
+   },
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.g_eng[*].u_eng.h6_pa[*]",
+    "count": 64,
+    "operand_bits": [
+     "18x18"
+    ],
+    "inputs_registered": "0/64",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "64/64"
+   },
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.g_eng[*].u_eng.h6_pb[*]",
+    "count": 64,
+    "operand_bits": [
+     "18x18"
+    ],
+    "inputs_registered": "0/64",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "64/64"
+   },
+   {
+    "kind": "MUL18X18",
+    "path": "u_core.u_src.p10",
+    "count": 1,
+    "operand_bits": [
+     "18x17"
+    ],
+    "inputs_registered": "1/1",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "1/1"
+   },
+   {
+    "kind": "MUL27X27",
+    "path": "u_core.u_src.p12",
+    "count": 1,
+    "operand_bits": [
+     "20x20"
+    ],
+    "inputs_registered": "1/1",
+    "output_bits_used": [
+     36
+    ],
+    "output_to_ff_only": "1/1"
+   },
+   {
+    "kind": "MUL27X27",
+    "path": "u_core.u_src.p14",
+    "count": 1,
+    "operand_bits": [
+     "20x16"
+    ],
+    "inputs_registered": "1/1",
+    "output_bits_used": [
+     37
+    ],
+    "output_to_ff_only": "1/1"
+   }
+  ],
+  "rtl_memories": [
+   {
+    "name": "case ROM @ gen/fdtd_pkg.sv:64",
+    "copies": 1,
+    "depth": 32,
+    "width": 4,
+    "rd_ports": 1,
+    "sync_rd_ports": 0,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": true
+   },
+   {
+    "name": "case ROM @ gen/fdtd_pkg.sv:95",
+    "copies": 2,
+    "depth": 256,
+    "width": 6,
+    "rd_ports": 1,
+    "sync_rd_ports": 0,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": true
+   },
+   {
+    "name": "case ROM @ rtl/adv7513_init.sv:35",
+    "copies": 1,
+    "depth": 32,
+    "width": 16,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": true
+   },
+   {
+    "name": "u_core.g_cls[*].u_cls.mem",
+    "copies": 2,
+    "depth": 32,
+    "width": 2,
+    "rd_ports": 1,
+    "sync_rd_ports": 0,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.g_eng[*].u_eng.g_ke[*].u_ke.mem",
+    "copies": 64,
+    "depth": 32,
+    "width": 23,
+    "rd_ports": 1,
+    "sync_rd_ports": 0,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.g_eng[*].u_eng.g_kh[*].u_kh.mem",
+    "copies": 64,
+    "depth": 32,
+    "width": 18,
+    "rd_ports": 1,
+    "sync_rd_ports": 0,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.g_eng[*].u_eng.u_hb.mem",
+    "copies": 32,
+    "depth": 512,
+    "width": 40,
+    "rd_ports": 1,
+    "sync_rd_ports": 0,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.g_eng[*].u_eng.u_rbe.mem",
+    "copies": 32,
+    "depth": 512,
+    "width": 48,
+    "rd_ports": 1,
+    "sync_rd_ports": 0,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.g_eng[*].u_eng.u_rbh.mem",
+    "copies": 32,
+    "depth": 512,
+    "width": 80,
+    "rd_ports": 1,
+    "sync_rd_ports": 0,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.route",
+    "copies": 1,
+    "depth": 32,
+    "width": 8,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_fldf.mem",
+    "copies": 1,
+    "depth": 256,
+    "width": 256,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_hmf.mem",
+    "copies": 1,
+    "depth": 16,
+    "width": 283,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_ldf.mem",
+    "copies": 1,
+    "depth": 16,
+    "width": 283,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_loader.u_rom.mem",
+    "copies": 1,
+    "depth": 4096,
+    "width": 15,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_mapf.mem",
+    "copies": 1,
+    "depth": 32,
+    "width": 256,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_src.u_acc.mem",
+    "copies": 1,
+    "depth": 2048,
+    "width": 32,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_src.u_ramp.mem",
+    "copies": 1,
+    "depth": 256,
+    "width": 17,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_src.u_sine.mem",
+    "copies": 1,
+    "depth": 1024,
+    "width": 18,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_src.u_tab.mem",
+    "copies": 1,
+    "depth": 512,
+    "width": 256,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": true,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_wdf.mem",
+    "copies": 1,
+    "depth": 16,
+    "width": 256,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_core.u_wff.mem",
+    "copies": 1,
+    "depth": 64,
+    "width": 256,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_host.u_mat_rom.mem",
+    "copies": 1,
+    "depth": 16,
+    "width": 39,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": false
+   },
+   {
+    "name": "u_snap.u_ring.mem",
+    "copies": 1,
+    "depth": 64,
+    "width": 256,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_video.lb",
+    "copies": 1,
+    "depth": 32,
+    "width": 256,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 1,
+    "init": false,
+    "case_rom": false
+   },
+   {
+    "name": "u_video.u_pal.mem",
+    "copies": 1,
+    "depth": 256,
+    "width": 24,
+    "rd_ports": 1,
+    "sync_rd_ports": 1,
+    "wr_ports": 0,
+    "init": true,
+    "case_rom": false
+   }
+  ],
+  "d1": {
+   "engine_modules": 32,
+   "distinct_bodies": 1,
+   "groups": {
+    "4048541f4f7f4e70": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23,
+     24,
+     25,
+     26,
+     27,
+     28,
+     29,
+     30,
+     31
+    ]
+   },
+   "instance_constant_inputs": {},
+   "instances_checked": 32,
+   "synth_per_engine_count_classes": [
+    {
+     "engines": [
+      0
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 128,
+      "MISTRAL_ALUT3": 173,
+      "MISTRAL_ALUT4": 91,
+      "MISTRAL_ALUT5": 156,
+      "MISTRAL_ALUT6": 57,
+      "MISTRAL_ALUT_ARITH": 1170,
+      "MISTRAL_FF": 2112,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 127
+     }
+    },
+    {
+     "engines": [
+      1
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 137,
+      "MISTRAL_ALUT3": 148,
+      "MISTRAL_ALUT4": 88,
+      "MISTRAL_ALUT5": 146,
+      "MISTRAL_ALUT6": 57,
+      "MISTRAL_ALUT_ARITH": 1062,
+      "MISTRAL_FF": 2063,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      2
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 136,
+      "MISTRAL_ALUT3": 148,
+      "MISTRAL_ALUT4": 85,
+      "MISTRAL_ALUT5": 154,
+      "MISTRAL_ALUT6": 54,
+      "MISTRAL_ALUT_ARITH": 1062,
+      "MISTRAL_FF": 2063,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      3
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 132,
+      "MISTRAL_ALUT3": 148,
+      "MISTRAL_ALUT4": 79,
+      "MISTRAL_ALUT5": 147,
+      "MISTRAL_ALUT6": 60,
+      "MISTRAL_ALUT_ARITH": 1062,
+      "MISTRAL_FF": 2063,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      4
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 134,
+      "MISTRAL_ALUT3": 146,
+      "MISTRAL_ALUT4": 91,
+      "MISTRAL_ALUT5": 141,
+      "MISTRAL_ALUT6": 63,
+      "MISTRAL_ALUT_ARITH": 1062,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      5
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 148,
+      "MISTRAL_ALUT3": 150,
+      "MISTRAL_ALUT4": 87,
+      "MISTRAL_ALUT5": 151,
+      "MISTRAL_ALUT6": 55,
+      "MISTRAL_ALUT_ARITH": 1062,
+      "MISTRAL_FF": 2077,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      6
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 137,
+      "MISTRAL_ALUT3": 147,
+      "MISTRAL_ALUT4": 90,
+      "MISTRAL_ALUT5": 137,
+      "MISTRAL_ALUT6": 55,
+      "MISTRAL_ALUT_ARITH": 939,
+      "MISTRAL_FF": 2063,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      7
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 142,
+      "MISTRAL_ALUT3": 148,
+      "MISTRAL_ALUT4": 90,
+      "MISTRAL_ALUT5": 315,
+      "MISTRAL_ALUT6": 56,
+      "MISTRAL_ALUT_ARITH": 1196,
+      "MISTRAL_FF": 2065,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      8
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 143,
+      "MISTRAL_ALUT3": 149,
+      "MISTRAL_ALUT4": 90,
+      "MISTRAL_ALUT5": 160,
+      "MISTRAL_ALUT6": 57,
+      "MISTRAL_ALUT_ARITH": 1185,
+      "MISTRAL_FF": 2063,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      9
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 139,
+      "MISTRAL_ALUT3": 154,
+      "MISTRAL_ALUT4": 81,
+      "MISTRAL_ALUT5": 148,
+      "MISTRAL_ALUT6": 54,
+      "MISTRAL_ALUT_ARITH": 1071,
+      "MISTRAL_FF": 2066,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 146
+     }
+    },
+    {
+     "engines": [
+      10
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 154,
+      "MISTRAL_ALUT3": 149,
+      "MISTRAL_ALUT4": 87,
+      "MISTRAL_ALUT5": 160,
+      "MISTRAL_ALUT6": 58,
+      "MISTRAL_ALUT_ARITH": 1185,
+      "MISTRAL_FF": 2082,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      11
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 136,
+      "MISTRAL_ALUT3": 146,
+      "MISTRAL_ALUT4": 89,
+      "MISTRAL_ALUT5": 144,
+      "MISTRAL_ALUT6": 60,
+      "MISTRAL_ALUT_ARITH": 1062,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      12
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 166,
+      "MISTRAL_ALUT3": 156,
+      "MISTRAL_ALUT4": 91,
+      "MISTRAL_ALUT5": 159,
+      "MISTRAL_ALUT6": 65,
+      "MISTRAL_ALUT_ARITH": 1308,
+      "MISTRAL_FF": 2082,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      13
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 146,
+      "MISTRAL_ALUT3": 148,
+      "MISTRAL_ALUT4": 89,
+      "MISTRAL_ALUT5": 145,
+      "MISTRAL_ALUT6": 57,
+      "MISTRAL_ALUT_ARITH": 1062,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      14
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 155,
+      "MISTRAL_ALUT3": 145,
+      "MISTRAL_ALUT4": 91,
+      "MISTRAL_ALUT5": 142,
+      "MISTRAL_ALUT6": 60,
+      "MISTRAL_ALUT_ARITH": 1062,
+      "MISTRAL_FF": 2072,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      15
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 139,
+      "MISTRAL_ALUT3": 148,
+      "MISTRAL_ALUT4": 90,
+      "MISTRAL_ALUT5": 144,
+      "MISTRAL_ALUT6": 56,
+      "MISTRAL_ALUT_ARITH": 1062,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      16
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 154,
+      "MISTRAL_ALUT3": 151,
+      "MISTRAL_ALUT4": 87,
+      "MISTRAL_ALUT5": 159,
+      "MISTRAL_ALUT6": 56,
+      "MISTRAL_ALUT_ARITH": 1185,
+      "MISTRAL_FF": 2082,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      17
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 145,
+      "MISTRAL_ALUT3": 143,
+      "MISTRAL_ALUT4": 88,
+      "MISTRAL_ALUT5": 131,
+      "MISTRAL_ALUT6": 54,
+      "MISTRAL_ALUT_ARITH": 816,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      18
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 163,
+      "MISTRAL_ALUT3": 154,
+      "MISTRAL_ALUT4": 91,
+      "MISTRAL_ALUT5": 156,
+      "MISTRAL_ALUT6": 58,
+      "MISTRAL_ALUT_ARITH": 1185,
+      "MISTRAL_FF": 2083,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      19
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 136,
+      "MISTRAL_ALUT3": 149,
+      "MISTRAL_ALUT4": 89,
+      "MISTRAL_ALUT5": 159,
+      "MISTRAL_ALUT6": 57,
+      "MISTRAL_ALUT_ARITH": 1185,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      20
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 149,
+      "MISTRAL_ALUT3": 147,
+      "MISTRAL_ALUT4": 94,
+      "MISTRAL_ALUT5": 135,
+      "MISTRAL_ALUT6": 54,
+      "MISTRAL_ALUT_ARITH": 939,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      21
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 167,
+      "MISTRAL_ALUT3": 154,
+      "MISTRAL_ALUT4": 80,
+      "MISTRAL_ALUT5": 152,
+      "MISTRAL_ALUT6": 65,
+      "MISTRAL_ALUT_ARITH": 1185,
+      "MISTRAL_FF": 2082,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      22
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 145,
+      "MISTRAL_ALUT3": 149,
+      "MISTRAL_ALUT4": 89,
+      "MISTRAL_ALUT5": 142,
+      "MISTRAL_ALUT6": 58,
+      "MISTRAL_ALUT_ARITH": 1062,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      23
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 136,
+      "MISTRAL_ALUT3": 147,
+      "MISTRAL_ALUT4": 91,
+      "MISTRAL_ALUT5": 140,
+      "MISTRAL_ALUT6": 62,
+      "MISTRAL_ALUT_ARITH": 1062,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      24
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 137,
+      "MISTRAL_ALUT3": 149,
+      "MISTRAL_ALUT4": 92,
+      "MISTRAL_ALUT5": 159,
+      "MISTRAL_ALUT6": 65,
+      "MISTRAL_ALUT_ARITH": 1308,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      25
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 136,
+      "MISTRAL_ALUT3": 147,
+      "MISTRAL_ALUT4": 90,
+      "MISTRAL_ALUT5": 145,
+      "MISTRAL_ALUT6": 59,
+      "MISTRAL_ALUT_ARITH": 1062,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      26
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 147,
+      "MISTRAL_ALUT3": 148,
+      "MISTRAL_ALUT4": 85,
+      "MISTRAL_ALUT5": 152,
+      "MISTRAL_ALUT6": 60,
+      "MISTRAL_ALUT_ARITH": 1185,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      27
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 147,
+      "MISTRAL_ALUT3": 151,
+      "MISTRAL_ALUT4": 88,
+      "MISTRAL_ALUT5": 149,
+      "MISTRAL_ALUT6": 50,
+      "MISTRAL_ALUT_ARITH": 1062,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      28
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 143,
+      "MISTRAL_ALUT3": 149,
+      "MISTRAL_ALUT4": 85,
+      "MISTRAL_ALUT5": 135,
+      "MISTRAL_ALUT6": 62,
+      "MISTRAL_ALUT_ARITH": 939,
+      "MISTRAL_FF": 2063,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      29
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 136,
+      "MISTRAL_ALUT3": 149,
+      "MISTRAL_ALUT4": 87,
+      "MISTRAL_ALUT5": 149,
+      "MISTRAL_ALUT6": 55,
+      "MISTRAL_ALUT_ARITH": 1062,
+      "MISTRAL_FF": 2064,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      30
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 135,
+      "MISTRAL_ALUT3": 146,
+      "MISTRAL_ALUT4": 82,
+      "MISTRAL_ALUT5": 150,
+      "MISTRAL_ALUT6": 58,
+      "MISTRAL_ALUT_ARITH": 1062,
+      "MISTRAL_FF": 2066,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 145
+     }
+    },
+    {
+     "engines": [
+      31
+     ],
+     "cells": {
+      "MISTRAL_ALUT2": 96,
+      "MISTRAL_ALUT3": 118,
+      "MISTRAL_ALUT4": 58,
+      "MISTRAL_ALUT5": 97,
+      "MISTRAL_ALUT6": 22,
+      "MISTRAL_ALUT_ARITH": 1062,
+      "MISTRAL_FF": 2027,
+      "MISTRAL_M10K": 9,
+      "MISTRAL_MLAB": 78,
+      "MISTRAL_MUL18X18": 6,
+      "MISTRAL_NOT": 107
+     }
+    }
+   ]
+  }
+ }
+]
