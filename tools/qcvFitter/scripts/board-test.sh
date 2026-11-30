@@ -116,7 +116,15 @@ if pgrep -x quartus_stp >/dev/null || pgrep -x quartus_jli >/dev/null || pgrep -
   die "another quartus_stp/jli/pgm is running"
 fi
 chain() { { jtagconfig 2>&1 || true; } | sed -n '/^1)/,/^[0-9])/p' | { grep -oE '^ +[0-9A-F]{8} ' || true; } | tr -d ' ' | tr '\n' ' '; }
+# jtagconfig has twice returned an empty list for one query right after a
+# quartus_stp session (the next query was normal): an empty answer is retried,
+# and logged; any non-empty answer other than the expected chain refuses.
 c0=$(chain)
+for i in 1 2 3; do
+  [ -z "$c0" ] || break
+  log_line "NOTE" "jtagconfig returned no devices (query $i); retrying in 3 s"
+  sleep 3; c0=$(chain)
+done
 [ "$c0" = "4BA00477 02D020DD " ] || die "JTAG chain before load is '$c0', expected '4BA00477 02D020DD'"
 
 work=$(mktemp -d)
