@@ -1,0 +1,909 @@
+box x 11..25 y 2..7 shift (+0,+4): VALID; clock structure same, clock exact same; timing 6660/28260 nodes differ
+   1224 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 1661
+   timing H14:target-node: 86
+   timing H3:target-node: 1005
+   timing H6:target-node: 1545
+   timing V12:line-length: 34
+   timing V12:line-rc: 118
+   timing V12:target-distance: 27
+   timing V12:target-node: 1
+   timing V2:line-length: 660
+   timing V2:line-rc: 10
+   timing V2:target-node: 323
+   timing V4:line-length: 825
+   timing V4:line-rc: 5
+   timing WM:target-node: 360
+box x 11..25 y 4..9 shift (+0,+4): VALID; clock structure same, clock exact same; timing 3897/28260 nodes differ
+   1230 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 488
+   timing H14:target-node: 26
+   timing H3:target-node: 353
+   timing H6:target-node: 435
+   timing V12:line-length: 94
+   timing V12:line-rc: 76
+   timing V12:target-distance: 9
+   timing V12:target-node: 1
+   timing V2:line-length: 1155
+   timing V4:line-length: 900
+   timing WM:target-node: 360
+box x 11..25 y 2..7 shift (+0,+8): VALID; clock structure same, clock exact same; timing 6481/28260 nodes differ
+   1224 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 1835
+   timing H14:target-node: 90
+   timing H3:target-node: 1059
+   timing H6:target-node: 1645
+   timing V12:line-length: 154
+   timing V12:line-rc: 26
+   timing V2:line-length: 165
+   timing V2:target-node: 490
+   timing V4:line-length: 300
+   timing V4:target-node: 357
+   timing WM:target-node: 360
+box x 11..25 y 4..9 shift (+0,+8): VALID; clock structure same, clock exact same; timing 4276/28260 nodes differ
+   1230 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 1010
+   timing H14:target-node: 38
+   timing H3:target-node: 515
+   timing H6:target-node: 735
+   timing V12:line-length: 180
+   timing V2:line-length: 495
+   timing V2:target-node: 211
+   timing V4:line-length: 525
+   timing V4:target-node: 207
+   timing WM:target-node: 360
+box x 11..25 y 2..7 shift (+0,+12): VALID; clock structure same, clock exact same; timing 7323/28260 nodes differ
+   1224 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 2221
+   timing H14:target-node: 100
+   timing H3:target-node: 1185
+   timing H6:target-node: 1878
+   timing V12:line-length: 180
+   timing V2:line-rc: 10
+   timing V2:target-node: 762
+   timing V4:line-length: 225
+   timing V4:line-rc: 5
+   timing V4:target-node: 397
+   timing WM:target-node: 360
+box x 11..25 y 4..9 shift (+0,+12): VALID; clock structure same, clock exact same; timing 5209/28260 nodes differ
+   1230 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 1396
+   timing H14:target-node: 48
+   timing H3:target-node: 634
+   timing H6:target-node: 968
+   timing V12:line-length: 135
+   timing V12:line-rc: 3
+   timing V12:target-distance: 40
+   timing V12:target-node: 2
+   timing V2:line-length: 495
+   timing V2:target-node: 396
+   timing V4:line-length: 525
+   timing V4:target-node: 207
+   timing WM:target-node: 360
+box x 11..25 y 2..7 shift (+0,+16): VALID; clock structure same, clock exact same; timing 7347/28260 nodes differ
+   1224 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 2229
+   timing H14:target-node: 100
+   timing H3:target-node: 1194
+   timing H6:target-node: 1882
+   timing V12:line-length: 83
+   timing V12:line-rc: 86
+   timing V12:target-distance: 10
+   timing V12:target-node: 1
+   timing V2:line-rc: 10
+   timing V2:target-node: 765
+   timing V4:line-length: 225
+   timing V4:line-rc: 5
+   timing V4:target-node: 397
+   timing WM:target-node: 360
+box x 11..25 y 4..9 shift (+0,+16): VALID; clock structure same, clock exact same; timing 5209/28260 nodes differ
+   1230 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 1396
+   timing H14:target-node: 48
+   timing H3:target-node: 634
+   timing H6:target-node: 968
+   timing V12:line-length: 46
+   timing V12:line-rc: 121
+   timing V12:target-distance: 12
+   timing V12:target-node: 1
+   timing V2:line-length: 495
+   timing V2:target-node: 396
+   timing V4:line-length: 525
+   timing V4:target-node: 207
+   timing WM:target-node: 360
+box x 11..25 y 2..7 shift (+0,+20): VALID; clock structure same, clock exact same; timing 7347/28260 nodes differ
+   1224 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 2229
+   timing H14:target-node: 100
+   timing H3:target-node: 1194
+   timing H6:target-node: 1882
+   timing V12:line-length: 91
+   timing V12:line-rc: 87
+   timing V12:target-node: 2
+   timing V2:line-rc: 10
+   timing V2:target-node: 765
+   timing V4:line-length: 225
+   timing V4:line-rc: 5
+   timing V4:target-node: 397
+   timing WM:target-node: 360
+box x 11..25 y 4..9 shift (+0,+20): VALID; clock structure same, clock exact same; timing 5209/28260 nodes differ
+   1230 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 1396
+   timing H14:target-node: 48
+   timing H3:target-node: 634
+   timing H6:target-node: 968
+   timing V12:line-length: 143
+   timing V12:line-rc: 37
+   timing V2:line-length: 495
+   timing V2:target-node: 396
+   timing V4:line-length: 300
+   timing V4:line-rc: 14
+   timing V4:target-count: 3
+   timing V4:target-distance: 188
+   timing V4:target-node: 227
+   timing WM:target-node: 360
+box x 11..25 y 2..7 shift (+0,+24): VALID; clock structure same, clock exact same; timing 7823/28260 nodes differ
+   1224 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 2229
+   timing H14:target-node: 100
+   timing H3:target-node: 1194
+   timing H6:target-node: 1882
+   timing V12:line-length: 180
+   timing V2:line-length: 495
+   timing V2:line-rc: 10
+   timing V2:target-node: 633
+   timing V4:line-length: 300
+   timing V4:line-rc: 22
+   timing V4:target-count: 3
+   timing V4:target-distance: 188
+   timing V4:target-node: 227
+   timing WM:target-node: 360
+box x 11..25 y 33..38 shift (+0,+4): VALID; clock structure same, clock exact same; timing 2400/28260 nodes differ
+   1258 clock spine nodes are owned by tiles in the box (not compared)
+   timing V12:line-length: 154
+   timing V12:line-rc: 26
+   timing V2:line-length: 1320
+   timing V4:line-length: 900
+box x 11..25 y 35..40 shift (+0,+4): VALID; clock structure same, clock exact same; timing 2400/28260 nodes differ
+   1258 clock spine nodes are owned by tiles in the box (not compared)
+   timing V12:line-length: 180
+   timing V2:line-length: 1320
+   timing V4:line-length: 900
+box x 11..25 y 33..38 shift (+0,+8): VALID; clock structure same, clock exact same; timing 2183/28260 nodes differ
+   1258 clock spine nodes are owned by tiles in the box (not compared)
+   timing V12:line-length: 154
+   timing V12:line-rc: 24
+   timing V2:line-length: 1320
+   timing V2:line-rc: 10
+   timing V4:line-length: 675
+box x 11..25 y 35..40 shift (+0,+8): VALID; clock structure same, clock exact same; timing 1378/28260 nodes differ
+   1258 clock spine nodes are owned by tiles in the box (not compared)
+   timing V12:line-length: 143
+   timing V12:line-rc: 35
+   timing V2:line-length: 825
+   timing V4:line-length: 375
+box x 11..25 y 33..38 shift (+0,+12): VALID; clock structure same, clock exact same; timing 2163/28260 nodes differ
+   1258 clock spine nodes are owned by tiles in the box (not compared)
+   timing V12:line-length: 150
+   timing V12:target-distance: 13
+   timing V12:target-node: 5
+   timing V2:line-length: 1155
+   timing V2:line-rc: 10
+   timing V4:line-length: 825
+   timing V4:line-rc: 5
+box x 11..25 y 35..40 shift (+0,+12): VALID; clock structure same, clock exact same; timing 2377/28260 nodes differ
+   1258 clock spine nodes are owned by tiles in the box (not compared)
+   timing V12:line-length: 135
+   timing V12:target-distance: 13
+   timing V12:target-node: 9
+   timing V2:line-length: 1320
+   timing V4:line-length: 900
+box x 11..25 y 33..38 shift (+0,+16): VALID; clock structure same, clock exact same; timing 2239/28260 nodes differ
+   1258 clock spine nodes are owned by tiles in the box (not compared)
+   timing V12:line-length: 180
+   timing V2:line-length: 1320
+   timing V2:line-rc: 10
+   timing V4:line-length: 675
+   timing V4:target-node: 54
+box x 11..25 y 35..40 shift (+0,+16): VALID; clock structure same, clock exact same; timing 2223/28260 nodes differ
+   1258 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 174
+   timing H14:target-node: 4
+   timing H3:target-node: 54
+   timing H6:target-node: 100
+   timing V12:line-length: 180
+   timing V2:line-length: 825
+   timing V2:target-node: 164
+   timing V4:line-length: 600
+   timing V4:target-node: 74
+   timing WM:target-node: 48
+box x 11..25 y 33..38 shift (+0,+20): VALID; clock structure same, clock exact same; timing 2848/28260 nodes differ
+   1258 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 522
+   timing H14:target-node: 12
+   timing H3:target-node: 162
+   timing H6:target-node: 300
+   timing V12:line-length: 180
+   timing V2:line-length: 660
+   timing V2:line-rc: 10
+   timing V2:target-node: 173
+   timing V4:line-length: 600
+   timing V4:line-rc: 5
+   timing V4:target-node: 80
+   timing WM:target-node: 144
+box x 11..25 y 35..40 shift (+0,+20): VALID; clock structure same, clock exact same; timing 3769/28260 nodes differ
+   1258 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 870
+   timing H14:target-node: 20
+   timing H3:target-node: 270
+   timing H6:target-node: 500
+   timing V12:line-length: 180
+   timing V2:line-length: 660
+   timing V2:target-node: 349
+   timing V4:line-length: 600
+   timing V4:target-node: 80
+   timing WM:target-node: 240
+box x 11..25 y 33..38 shift (+0,+24): VALID; clock structure same, clock exact same; timing 4167/28260 nodes differ
+   1258 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 1044
+   timing H14:target-node: 24
+   timing H3:target-node: 324
+   timing H6:target-node: 600
+   timing V12:line-length: 150
+   timing V12:target-distance: 28
+   timing V12:target-node: 2
+   timing V2:line-length: 660
+   timing V2:line-rc: 10
+   timing V2:target-node: 352
+   timing V4:line-length: 600
+   timing V4:line-rc: 5
+   timing V4:target-node: 80
+   timing WM:target-node: 288
+box x 11..25 y 35..40 shift (+0,+24): VALID; clock structure same, clock exact same; timing 4152/28260 nodes differ
+   1258 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 1044
+   timing H14:target-node: 24
+   timing H3:target-node: 324
+   timing H6:target-node: 600
+   timing V12:line-length: 135
+   timing V12:target-distance: 42
+   timing V12:target-node: 3
+   timing V2:line-length: 660
+   timing V2:target-node: 352
+   timing V4:line-length: 600
+   timing V4:target-node: 80
+   timing WM:target-node: 288
+box x 11..25 y 33..38 shift (+0,+28): VALID; clock structure same, clock exact same; timing 4167/28260 nodes differ
+   1258 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 1044
+   timing H14:target-node: 24
+   timing H3:target-node: 324
+   timing H6:target-node: 600
+   timing V12:line-length: 150
+   timing V12:line-rc: 17
+   timing V12:target-distance: 12
+   timing V12:target-node: 1
+   timing V2:line-length: 660
+   timing V2:line-rc: 10
+   timing V2:target-node: 352
+   timing V4:line-length: 600
+   timing V4:line-rc: 5
+   timing V4:target-node: 80
+   timing WM:target-node: 288
+box x 11..25 y 35..40 shift (+0,+28): VALID; clock structure same, clock exact same; timing 4152/28260 nodes differ
+   1258 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 1044
+   timing H14:target-node: 24
+   timing H3:target-node: 324
+   timing H6:target-node: 600
+   timing V12:line-length: 135
+   timing V12:line-rc: 27
+   timing V12:target-distance: 17
+   timing V12:target-node: 1
+   timing V2:line-length: 660
+   timing V2:target-node: 352
+   timing V4:line-length: 600
+   timing V4:target-node: 80
+   timing WM:target-node: 288
+box x 11..25 y 33..38 shift (+0,+32): VALID; clock structure same, clock exact same; timing 4332/28260 nodes differ
+   1258 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 1044
+   timing H14:target-node: 24
+   timing H3:target-node: 324
+   timing H6:target-node: 600
+   timing V12:line-length: 169
+   timing V12:line-rc: 11
+   timing V2:line-length: 660
+   timing V2:line-rc: 10
+   timing V2:target-node: 352
+   timing V4:line-length: 825
+   timing V4:line-rc: 5
+   timing V4:target-node: 20
+   timing WM:target-node: 288
+box x 11..25 y 35..40 shift (+0,+32): VALID; clock structure same, clock exact same; timing 4735/28260 nodes differ
+   1258 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 1044
+   timing H14:target-node: 24
+   timing H3:target-node: 324
+   timing H6:target-node: 600
+   timing V12:line-length: 169
+   timing V12:line-rc: 11
+   timing V2:line-length: 1155
+   timing V2:target-node: 220
+   timing V4:line-length: 675
+   timing V4:target-distance: 208
+   timing V4:target-node: 17
+   timing WM:target-node: 288
+box x 11..25 y 33..38 shift (+0,+36): VALID; clock structure same, clock exact same; timing 3215/28260 nodes differ
+   1258 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 696
+   timing H14:target-node: 16
+   timing H3:target-node: 216
+   timing H6:target-node: 400
+   timing V12:line-length: 180
+   timing V2:line-length: 660
+   timing V2:line-rc: 10
+   timing V2:target-node: 220
+   timing V4:line-length: 600
+   timing V4:line-rc: 5
+   timing V4:target-node: 20
+   timing WM:target-node: 192
+box x 11..25 y 35..40 shift (+0,+36): VALID; clock structure same, clock exact same; timing 2244/28260 nodes differ
+   1258 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 348
+   timing H14:target-node: 8
+   timing H3:target-node: 108
+   timing H6:target-node: 200
+   timing V12:line-length: 180
+   timing V2:line-length: 660
+   timing V2:target-node: 44
+   timing V4:line-length: 600
+   timing WM:target-node: 96
+box x 26..43 y 2..7 shift (+0,+4): VALID; clock structure same, clock exact same; timing 7777/34176 nodes differ
+   1152 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 1993
+   timing H14:target-node: 104
+   timing H3:target-node: 1186
+   timing H6:target-node: 1662
+   timing V12:line-length: 40
+   timing V12:line-rc: 149
+   timing V12:target-distance: 27
+   timing V2:line-length: 792
+   timing V2:line-rc: 10
+   timing V2:target-node: 387
+   timing V4:line-length: 990
+   timing V4:line-rc: 5
+   timing WM:target-node: 432
+box x 26..43 y 4..9 shift (+0,+4): VALID; clock structure same, clock exact same; timing 4615/34176 nodes differ
+   1152 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 588
+   timing H14:target-node: 32
+   timing H3:target-node: 415
+   timing H6:target-node: 466
+   timing V12:line-length: 112
+   timing V12:line-rc: 98
+   timing V12:target-distance: 6
+   timing V2:line-length: 1386
+   timing V4:line-length: 1080
+   timing WM:target-node: 432
+box x 26..43 y 2..7 shift (+0,+8): VALID; clock structure same, clock exact same; timing 6893/34176 nodes differ
+   1152 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 1993
+   timing H14:target-node: 104
+   timing H3:target-node: 1186
+   timing H6:target-node: 1662
+   timing V12:line-length: 184
+   timing V12:line-rc: 32
+   timing V2:line-length: 198
+   timing V2:target-node: 387
+   timing V4:line-length: 360
+   timing V4:target-node: 355
+   timing WM:target-node: 432
+box x 26..43 y 4..9 shift (+0,+8): VALID; clock structure same, clock exact same; timing 3548/34176 nodes differ
+   1152 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 588
+   timing H14:target-node: 32
+   timing H3:target-node: 415
+   timing H6:target-node: 466
+   timing V12:line-length: 216
+   timing V2:line-length: 594
+   timing V4:line-length: 630
+   timing V4:target-node: 175
+   timing WM:target-node: 432
+box x 26..43 y 2..7 shift (+0,+12): VALID; clock structure same, clock exact same; timing 6620/34176 nodes differ
+   1152 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 1993
+   timing H14:target-node: 104
+   timing H3:target-node: 1186
+   timing H6:target-node: 1662
+   timing V12:line-length: 216
+   timing V2:line-rc: 10
+   timing V2:target-node: 387
+   timing V4:line-length: 270
+   timing V4:line-rc: 5
+   timing V4:target-node: 355
+   timing WM:target-node: 432
+box x 26..43 y 4..9 shift (+0,+12): VALID; clock structure same, clock exact same; timing 3548/34176 nodes differ
+   1152 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 588
+   timing H14:target-node: 32
+   timing H3:target-node: 415
+   timing H6:target-node: 466
+   timing V12:line-length: 162
+   timing V12:line-rc: 3
+   timing V12:target-distance: 51
+   timing V2:line-length: 594
+   timing V4:line-length: 630
+   timing V4:target-node: 175
+   timing WM:target-node: 432
+box x 26..43 y 2..7 shift (+0,+16): VALID; clock structure same, clock exact same; timing 6620/34176 nodes differ
+   1152 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 1993
+   timing H14:target-node: 104
+   timing H3:target-node: 1186
+   timing H6:target-node: 1662
+   timing V12:line-length: 98
+   timing V12:line-rc: 111
+   timing V12:target-distance: 7
+   timing V2:line-rc: 10
+   timing V2:target-node: 387
+   timing V4:line-length: 270
+   timing V4:line-rc: 5
+   timing V4:target-node: 355
+   timing WM:target-node: 432
+box x 26..43 y 4..9 shift (+0,+16): VALID; clock structure same, clock exact same; timing 3548/34176 nodes differ
+   1152 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 588
+   timing H14:target-node: 32
+   timing H3:target-node: 415
+   timing H6:target-node: 466
+   timing V12:line-length: 52
+   timing V12:line-rc: 156
+   timing V12:target-distance: 8
+   timing V2:line-length: 594
+   timing V4:line-length: 630
+   timing V4:target-node: 175
+   timing WM:target-node: 432
+box x 26..43 y 2..7 shift (+0,+20): VALID; clock structure same, clock exact same; timing 6620/34176 nodes differ
+   1152 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 1993
+   timing H14:target-node: 104
+   timing H3:target-node: 1186
+   timing H6:target-node: 1662
+   timing V12:line-length: 106
+   timing V12:line-rc: 105
+   timing V12:target-distance: 3
+   timing V12:target-node: 2
+   timing V2:line-rc: 10
+   timing V2:target-node: 387
+   timing V4:line-length: 270
+   timing V4:line-rc: 5
+   timing V4:target-node: 355
+   timing WM:target-node: 432
+box x 26..43 y 4..9 shift (+0,+20): VALID; clock structure same, clock exact same; timing 3548/34176 nodes differ
+   1152 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 588
+   timing H14:target-node: 32
+   timing H3:target-node: 415
+   timing H6:target-node: 466
+   timing V12:line-length: 170
+   timing V12:line-rc: 45
+   timing V12:target-distance: 1
+   timing V2:line-length: 594
+   timing V4:line-length: 360
+   timing V4:line-rc: 14
+   timing V4:target-count: 3
+   timing V4:target-distance: 253
+   timing V4:target-node: 175
+   timing WM:target-node: 432
+box x 26..43 y 2..7 shift (+0,+24): VALID; clock structure same, clock exact same; timing 7399/34176 nodes differ
+   1152 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 1993
+   timing H14:target-node: 104
+   timing H3:target-node: 1186
+   timing H6:target-node: 1662
+   timing V12:line-length: 216
+   timing V2:line-length: 594
+   timing V2:line-rc: 10
+   timing V2:target-node: 387
+   timing V4:line-length: 360
+   timing V4:line-rc: 22
+   timing V4:target-count: 3
+   timing V4:target-distance: 250
+   timing V4:target-node: 180
+   timing WM:target-node: 432
+box x 26..43 y 39..44 shift (+0,+4): VALID; clock structure same, clock exact same; timing 2286/34176 nodes differ
+   1152 clock spine nodes are owned by tiles in the box (not compared)
+   timing V12:line-length: 184
+   timing V12:line-rc: 31
+   timing V12:target-distance: 1
+   timing V2:line-length: 990
+   timing V4:line-length: 1080
+box x 26..43 y 41..46 shift (+0,+4): VALID; clock structure same, clock exact same; timing 2682/34176 nodes differ
+   1152 clock spine nodes are owned by tiles in the box (not compared)
+   timing V12:line-length: 120
+   timing V12:line-rc: 91
+   timing V12:target-distance: 5
+   timing V2:line-length: 1386
+   timing V4:line-length: 1080
+box x 26..43 y 39..44 shift (+0,+8): VALID; clock structure same, clock exact same; timing 214/34176 nodes differ
+   1152 clock spine nodes are owned by tiles in the box (not compared)
+   timing V12:line-length: 202
+   timing V12:line-rc: 12
+box x 26..43 y 41..46 shift (+0,+8): VALID; clock structure same, clock exact same; timing 216/34176 nodes differ
+   1152 clock spine nodes are owned by tiles in the box (not compared)
+   timing V12:line-length: 216
+box x 26..43 y 39..44 shift (+0,+12): VALID; clock structure same, clock exact same; timing 1998/34176 nodes differ
+   1152 clock spine nodes are owned by tiles in the box (not compared)
+   timing V12:line-length: 198
+   timing V2:line-length: 990
+   timing V4:line-length: 810
+box x 26..43 y 41..46 shift (+0,+12): VALID; clock structure same, clock exact same; timing 1458/34176 nodes differ
+   1152 clock spine nodes are owned by tiles in the box (not compared)
+   timing V12:line-length: 216
+   timing V2:line-length: 792
+   timing V4:line-length: 450
+box x 26..43 y 39..44 shift (+0,+16): VALID; clock structure same, clock exact same; timing 1728/34176 nodes differ
+   1152 clock spine nodes are owned by tiles in the box (not compared)
+   timing V12:line-length: 216
+   timing V2:line-length: 792
+   timing V4:line-length: 720
+box x 26..43 y 41..46 shift (+0,+16): VALID; clock structure same, clock exact same; timing 1458/34176 nodes differ
+   1152 clock spine nodes are owned by tiles in the box (not compared)
+   timing V12:line-length: 166
+   timing V12:line-rc: 46
+   timing V12:target-distance: 4
+   timing V2:line-length: 792
+   timing V4:line-length: 450
+box x 26..43 y 39..44 shift (+0,+20): VALID; clock structure same, clock exact same; timing 1728/34176 nodes differ
+   1152 clock spine nodes are owned by tiles in the box (not compared)
+   timing V12:line-length: 180
+   timing V12:line-rc: 36
+   timing V2:line-length: 792
+   timing V4:line-length: 720
+box x 26..43 y 41..46 shift (+0,+20): VALID; clock structure same, clock exact same; timing 1458/34176 nodes differ
+   1152 clock spine nodes are owned by tiles in the box (not compared)
+   timing V12:line-length: 112
+   timing V12:line-rc: 98
+   timing V12:target-distance: 6
+   timing V2:line-length: 792
+   timing V4:line-length: 450
+box x 26..43 y 39..44 shift (+0,+24): VALID; clock structure same, clock exact same; timing 1728/34176 nodes differ
+   1152 clock spine nodes are owned by tiles in the box (not compared)
+   timing V12:line-length: 162
+   timing V12:target-distance: 54
+   timing V2:line-length: 792
+   timing V4:line-length: 720
+box x 26..43 y 41..46 shift (+0,+24): VALID; clock structure same, clock exact same; timing 1728/34176 nodes differ
+   1152 clock spine nodes are owned by tiles in the box (not compared)
+   timing V12:line-length: 130
+   timing V12:line-rc: 32
+   timing V12:target-distance: 54
+   timing V2:line-length: 792
+   timing V4:line-length: 720
+box x 26..43 y 39..44 shift (+0,+28): VALID; clock structure same, clock exact same; timing 2592/34176 nodes differ
+   1152 clock spine nodes are owned by tiles in the box (not compared)
+   timing V12:line-length: 198
+   timing V12:line-rc: 15
+   timing V12:target-distance: 3
+   timing V2:line-length: 1386
+   timing V4:line-length: 630
+   timing V4:target-distance: 360
+box x 26..43 y 41..46 shift (+0,+28): VALID; clock structure same, clock exact same; timing 2610/34176 nodes differ
+   1152 clock spine nodes are owned by tiles in the box (not compared)
+   timing V12:line-length: 216
+   timing V2:line-length: 1584
+   timing V4:line-length: 450
+   timing V4:target-distance: 360
+box x 26..43 y 39..44 shift (+0,+32): VALID; clock structure same, clock exact same; timing 2610/34176 nodes differ
+   1152 clock spine nodes are owned by tiles in the box (not compared)
+   timing V12:line-length: 216
+   timing V2:line-length: 1584
+   timing V4:line-length: 450
+   timing V4:target-distance: 360
+box x 45..66 y 2..7 shift (+0,+4): VALID; clock structure same, clock exact same; timing 9763/41580 nodes differ
+   1224 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 2439
+   timing H14:target-node: 124
+   timing H3:target-node: 1475
+   timing H6:target-node: 2266
+   timing V12:line-length: 49
+   timing V12:line-rc: 178
+   timing V12:target-distance: 37
+   timing V2:line-length: 968
+   timing V2:line-rc: 11
+   timing V2:target-node: 473
+   timing V4:line-length: 1210
+   timing V4:line-rc: 5
+   timing WM:target-node: 528
+box x 45..66 y 4..9 shift (+0,+4): VALID; clock structure same, clock exact same; timing 5717/41580 nodes differ
+   1224 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 720
+   timing H14:target-node: 36
+   timing H3:target-node: 517
+   timing H6:target-node: 638
+   timing V12:line-length: 137
+   timing V12:line-rc: 114
+   timing V12:target-distance: 13
+   timing V2:line-length: 1694
+   timing V4:line-length: 1320
+   timing WM:target-node: 528
+box x 45..66 y 2..7 shift (+0,+8): VALID; clock structure same, clock exact same; timing 8685/41580 nodes differ
+   1224 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 2439
+   timing H14:target-node: 124
+   timing H3:target-node: 1475
+   timing H6:target-node: 2266
+   timing V12:line-length: 225
+   timing V12:line-rc: 39
+   timing V2:line-length: 242
+   timing V2:target-node: 473
+   timing V4:line-length: 440
+   timing V4:target-node: 434
+   timing WM:target-node: 528
+box x 45..66 y 4..9 shift (+0,+8): VALID; clock structure same, clock exact same; timing 4413/41580 nodes differ
+   1224 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 720
+   timing H14:target-node: 36
+   timing H3:target-node: 517
+   timing H6:target-node: 638
+   timing V12:line-length: 264
+   timing V2:line-length: 726
+   timing V4:line-length: 770
+   timing V4:target-node: 214
+   timing WM:target-node: 528
+box x 45..66 y 2..7 shift (+0,+12): VALID; clock structure same, clock exact same; timing 8349/41580 nodes differ
+   1224 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 2439
+   timing H14:target-node: 124
+   timing H3:target-node: 1475
+   timing H6:target-node: 2266
+   timing V12:line-length: 264
+   timing V2:line-rc: 11
+   timing V2:target-node: 473
+   timing V4:line-length: 330
+   timing V4:line-rc: 5
+   timing V4:target-node: 434
+   timing WM:target-node: 528
+box x 45..66 y 4..9 shift (+0,+12): VALID; clock structure same, clock exact same; timing 4413/41580 nodes differ
+   1224 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 720
+   timing H14:target-node: 36
+   timing H3:target-node: 517
+   timing H6:target-node: 638
+   timing V12:line-length: 198
+   timing V12:line-rc: 3
+   timing V12:target-distance: 63
+   timing V2:line-length: 726
+   timing V4:line-length: 770
+   timing V4:target-node: 214
+   timing WM:target-node: 528
+box x 45..66 y 2..7 shift (+0,+16): VALID; clock structure same, clock exact same; timing 8349/41580 nodes differ
+   1224 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 2439
+   timing H14:target-node: 124
+   timing H3:target-node: 1475
+   timing H6:target-node: 2266
+   timing V12:line-length: 120
+   timing V12:line-rc: 130
+   timing V12:target-distance: 14
+   timing V2:line-rc: 11
+   timing V2:target-node: 473
+   timing V4:line-length: 330
+   timing V4:line-rc: 5
+   timing V4:target-node: 434
+   timing WM:target-node: 528
+box x 45..66 y 4..9 shift (+0,+16): VALID; clock structure same, clock exact same; timing 4413/41580 nodes differ
+   1224 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 720
+   timing H14:target-node: 36
+   timing H3:target-node: 517
+   timing H6:target-node: 638
+   timing V12:line-length: 64
+   timing V12:line-rc: 186
+   timing V12:target-distance: 14
+   timing V2:line-length: 726
+   timing V4:line-length: 770
+   timing V4:target-node: 214
+   timing WM:target-node: 528
+box x 45..66 y 2..7 shift (+0,+20): VALID; clock structure same, clock exact same; timing 8349/41580 nodes differ
+   1224 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 2439
+   timing H14:target-node: 124
+   timing H3:target-node: 1475
+   timing H6:target-node: 2266
+   timing V12:line-length: 130
+   timing V12:line-rc: 129
+   timing V12:target-distance: 3
+   timing V12:target-node: 2
+   timing V2:line-rc: 11
+   timing V2:target-node: 473
+   timing V4:line-length: 330
+   timing V4:line-rc: 5
+   timing V4:target-node: 434
+   timing WM:target-node: 528
+box x 45..66 y 4..9 shift (+0,+20): VALID; clock structure same, clock exact same; timing 4413/41580 nodes differ
+   1224 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 720
+   timing H14:target-node: 36
+   timing H3:target-node: 517
+   timing H6:target-node: 638
+   timing V12:line-length: 208
+   timing V12:line-rc: 54
+   timing V12:target-distance: 2
+   timing V2:line-length: 726
+   timing V4:line-length: 440
+   timing V4:line-rc: 15
+   timing V4:target-count: 1
+   timing V4:target-distance: 314
+   timing V4:target-node: 214
+   timing WM:target-node: 528
+box x 45..66 y 2..7 shift (+0,+24): VALID; clock structure same, clock exact same; timing 9301/41580 nodes differ
+   1224 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 2439
+   timing H14:target-node: 124
+   timing H3:target-node: 1475
+   timing H6:target-node: 2266
+   timing V12:line-length: 264
+   timing V2:line-length: 726
+   timing V2:line-rc: 11
+   timing V2:target-node: 473
+   timing V4:line-length: 440
+   timing V4:line-rc: 20
+   timing V4:target-count: 3
+   timing V4:target-distance: 312
+   timing V4:target-node: 220
+   timing WM:target-node: 528
+box x 67..88 y 2..7 shift (+0,+4): VALID; clock structure same, clock exact same; timing 9490/41520 nodes differ
+   1224 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 2443
+   timing H14:target-node: 112
+   timing H3:target-node: 1401
+   timing H6:target-node: 2076
+   timing V12:line-length: 48
+   timing V12:line-rc: 178
+   timing V12:target-distance: 38
+   timing V2:line-length: 968
+   timing V2:line-rc: 10
+   timing V2:target-node: 473
+   timing V4:line-length: 1210
+   timing V4:line-rc: 5
+   timing WM:target-node: 528
+box x 67..88 y 4..9 shift (+0,+4): VALID; clock structure same, clock exact same; timing 5630/41520 nodes differ
+   1224 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 720
+   timing H14:target-node: 32
+   timing H3:target-node: 490
+   timing H6:target-node: 582
+   timing V12:line-length: 136
+   timing V12:line-rc: 117
+   timing V12:target-distance: 11
+   timing V2:line-length: 1694
+   timing V4:line-length: 1320
+   timing WM:target-node: 528
+box x 67..88 y 2..7 shift (+0,+8): VALID; clock structure same, clock exact same; timing 8414/41520 nodes differ
+   1224 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 2443
+   timing H14:target-node: 112
+   timing H3:target-node: 1401
+   timing H6:target-node: 2076
+   timing V12:line-length: 224
+   timing V12:line-rc: 40
+   timing V2:line-length: 242
+   timing V2:target-node: 473
+   timing V4:line-length: 440
+   timing V4:target-node: 435
+   timing WM:target-node: 528
+box x 67..88 y 4..9 shift (+0,+8): VALID; clock structure same, clock exact same; timing 4327/41520 nodes differ
+   1224 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 720
+   timing H14:target-node: 32
+   timing H3:target-node: 490
+   timing H6:target-node: 582
+   timing V12:line-length: 264
+   timing V2:line-length: 726
+   timing V4:line-length: 770
+   timing V4:target-node: 215
+   timing WM:target-node: 528
+box x 67..88 y 2..7 shift (+0,+12): VALID; clock structure same, clock exact same; timing 8077/41520 nodes differ
+   1224 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 2443
+   timing H14:target-node: 112
+   timing H3:target-node: 1401
+   timing H6:target-node: 2076
+   timing V12:line-length: 264
+   timing V2:line-rc: 10
+   timing V2:target-node: 473
+   timing V4:line-length: 330
+   timing V4:line-rc: 5
+   timing V4:target-node: 435
+   timing WM:target-node: 528
+box x 67..88 y 4..9 shift (+0,+12): VALID; clock structure same, clock exact same; timing 4327/41520 nodes differ
+   1224 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 720
+   timing H14:target-node: 32
+   timing H3:target-node: 490
+   timing H6:target-node: 582
+   timing V12:line-length: 198
+   timing V12:line-rc: 3
+   timing V12:target-distance: 63
+   timing V2:line-length: 726
+   timing V4:line-length: 770
+   timing V4:target-node: 215
+   timing WM:target-node: 528
+box x 67..88 y 2..7 shift (+0,+16): VALID; clock structure same, clock exact same; timing 8077/41520 nodes differ
+   1224 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 2443
+   timing H14:target-node: 112
+   timing H3:target-node: 1401
+   timing H6:target-node: 2076
+   timing V12:line-length: 118
+   timing V12:line-rc: 134
+   timing V12:target-distance: 12
+   timing V2:line-rc: 10
+   timing V2:target-node: 473
+   timing V4:line-length: 330
+   timing V4:line-rc: 5
+   timing V4:target-node: 435
+   timing WM:target-node: 528
+box x 67..88 y 4..9 shift (+0,+16): VALID; clock structure same, clock exact same; timing 4327/41520 nodes differ
+   1224 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 720
+   timing H14:target-node: 32
+   timing H3:target-node: 490
+   timing H6:target-node: 582
+   timing V12:line-length: 60
+   timing V12:line-rc: 189
+   timing V12:target-distance: 15
+   timing V2:line-length: 726
+   timing V4:line-length: 770
+   timing V4:target-node: 215
+   timing WM:target-node: 528
+box x 67..88 y 2..7 shift (+0,+20): VALID; clock structure same, clock exact same; timing 8077/41520 nodes differ
+   1224 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 2443
+   timing H14:target-node: 112
+   timing H3:target-node: 1401
+   timing H6:target-node: 2076
+   timing V12:line-length: 126
+   timing V12:line-rc: 132
+   timing V12:target-distance: 3
+   timing V12:target-node: 3
+   timing V2:line-rc: 10
+   timing V2:target-node: 473
+   timing V4:line-length: 330
+   timing V4:line-rc: 5
+   timing V4:target-node: 435
+   timing WM:target-node: 528
+box x 67..88 y 4..9 shift (+0,+20): VALID; clock structure same, clock exact same; timing 4327/41520 nodes differ
+   1224 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 720
+   timing H14:target-node: 32
+   timing H3:target-node: 490
+   timing H6:target-node: 582
+   timing V12:line-length: 206
+   timing V12:line-rc: 57
+   timing V12:target-distance: 1
+   timing V2:line-length: 726
+   timing V4:line-length: 440
+   timing V4:line-rc: 14
+   timing V4:target-count: 3
+   timing V4:target-distance: 313
+   timing V4:target-node: 215
+   timing WM:target-node: 528
+box x 67..88 y 2..7 shift (+0,+24): VALID; clock structure same, clock exact same; timing 9028/41520 nodes differ
+   1224 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 2443
+   timing H14:target-node: 112
+   timing H3:target-node: 1401
+   timing H6:target-node: 2076
+   timing V12:line-length: 264
+   timing V2:line-length: 726
+   timing V2:line-rc: 10
+   timing V2:target-node: 473
+   timing V4:line-length: 440
+   timing V4:line-rc: 22
+   timing V4:target-count: 3
+   timing V4:target-distance: 310
+   timing V4:target-node: 220
+   timing WM:target-node: 528

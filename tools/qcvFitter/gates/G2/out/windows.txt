@@ -1,0 +1,86 @@
+window x=11..25 height 6: start rows grouped by translation equivalence
+  class 0: 6 regions, 3 DSP blocks, y0 = 3 7 11 15 19 23
+     direct match to first: all; clock structure same; clock sources same position yes; timing nodes differing 29195/141300 GIN:target-node=7975 H6:target-node=6524 H3:target-node=4225 V2:target-node=2356 V4:line-length=2325 WM:target-node=1800
+  class 1: 6 regions, 3 DSP blocks, y0 = 4 8 12 16 20 24
+     direct match to first: all; clock structure same; clock sources same position yes; timing nodes differing 23800/141300 GIN:target-node=5686 H6:target-node=4074 V2:line-length=3135 V4:line-length=2775 H3:target-node=2770 WM:target-node=1800
+  class 2: 6 regions, 3 DSP blocks, y0 = 5 9 13 17 21 25
+     direct match to first: all; clock structure same; clock sources same position yes; timing nodes differing 22075/141300 GIN:target-node=4878 V2:line-length=3960 H6:target-node=3220 V4:line-length=3000 H3:target-node=2022 WM:target-node=1800
+  class 3: 7 regions, 3 DSP blocks, y0 = 2 6 10 14 18 22 26
+     direct match to first: all; clock structure same; clock sources same position yes; timing nodes differing 42981/169560 GIN:target-node=12404 H6:target-node=10714 H3:target-node=6831 V2:target-node=3738 WM:target-node=2160 V4:line-length=2100
+  class 4: 9 regions, 3 DSP blocks, y0 = 36 40 44 48 52 56 60 64 68
+     direct match to first: all; clock structure same; clock sources same position yes; timing nodes differing 25089/226080 V2:line-length=7095 V4:line-length=4950 GIN:target-node=4350 H6:target-node=2500 V2:target-node=1440 H3:target-node=1350
+  class 5: 10 regions, 3 DSP blocks, y0 = 33 37 41 45 49 53 57 61 65 69
+     direct match to first: all; clock structure same; clock sources same position yes; timing nodes differing 27714/254340 V2:line-length=8415 V4:line-length=6300 GIN:target-node=4350 H6:target-node=2500 V12:line-length=1467 V2:target-node=1449
+  class 6: 10 regions, 3 DSP blocks, y0 = 34 38 42 46 50 54 58 62 66 70
+     direct match to first: all; clock structure same; clock sources same position yes; timing nodes differing 27530/254340 V2:line-length=8415 V4:line-length=6150 GIN:target-node=4350 H6:target-node=2500 V2:target-node=1481 V12:line-length=1437
+  class 7: 10 regions, 3 DSP blocks, y0 = 35 39 43 47 51 55 59 63 67 71
+     direct match to first: all; clock structure same; clock sources same position yes; timing nodes differing 27430/254340 V2:line-length=8085 V4:line-length=5850 GIN:target-node=4524 H6:target-node=2600 V2:target-node=1481 V12:line-length=1437
+  13 start rows match no other start row
+window x=26..43 height 6: start rows grouped by translation equivalence
+  class 0: 6 regions, 3 DSP blocks, y0 = 3 7 11 15 19 23
+     direct match to first: all; clock structure same; clock sources same position yes; timing nodes differing 26252/170880 GIN:target-node=6525 H6:target-node=5410 H3:target-node=4025 V4:line-length=2790 WM:target-node=2160 V2:line-length=1782
+  class 1: 6 regions, 3 DSP blocks, y0 = 4 8 12 16 20 24
+     direct match to first: all; clock structure same; clock sources same position yes; timing nodes differing 18807/170880 V2:line-length=3762 V4:line-length=3330 GIN:target-node=2940 H6:target-node=2330 WM:target-node=2160 H3:target-node=2075
+  class 2: 6 regions, 3 DSP blocks, y0 = 5 9 13 17 21 25
+     direct match to first: all; clock structure same; clock sources same position yes; timing nodes differing 16172/170880 V2:line-length=4752 V4:line-length=3600 WM:target-node=2160 GIN:target-node=1515 H6:target-node=1205 H3:target-node=1060
+  class 3: 7 regions, 3 DSP blocks, y0 = 2 6 10 14 18 22 26
+     direct match to first: all; clock structure same; clock sources same position yes; timing nodes differing 41929/205056 GIN:target-node=11958 H6:target-node=9972 H3:target-node=7116 WM:target-node=2592 V4:line-length=2520 V2:target-node=2322
+  class 4: 8 regions, 3 DSP blocks, y0 = 40 44 48 52 56 60 64 68
+     direct match to first: all; clock structure same; clock sources same position yes; timing nodes differing 11934/239232 V2:line-length=5742 V4:line-length=4320 V12:line-length=1290 V4:target-distance=360 V12:line-rc=157 V12:target-distance=65
+  class 5: 8 regions, 3 DSP blocks, y0 = 41 45 49 53 57 61 65 69
+     direct match to first: all; clock structure same; clock sources same position yes; timing nodes differing 11610/239232 V2:line-length=6138 V4:line-length=3600 V12:line-length=1176 V4:target-distance=360 V12:line-rc=267 V12:target-distance=69
+  class 6: 9 regions, 3 DSP blocks, y0 = 38 42 46 50 54 58 62 66 70
+     direct match to first: all; clock structure same; clock sources same position yes; timing nodes differing 15536/273408 V2:line-length=7722 V4:line-length=5310 V12:line-length=1506 V4:target-distance=720 V12:line-rc=91 V12:target-distance=91
+  class 7: 9 regions, 3 DSP blocks, y0 = 39 43 47 51 55 59 63 67 71
+     direct match to first: all; clock structure same; clock sources same position yes; timing nodes differing 14884/273408 V2:line-length=7326 V4:line-length=5130 V12:line-length=1556 V4:target-distance=720 V12:line-rc=94 V12:target-distance=58
+  18 start rows match no other start row
+window x=45..66 height 6: start rows grouped by translation equivalence
+  class 0: 6 regions, 3 DSP blocks, y0 = 3 7 11 15 19 23
+     direct match to first: all; clock structure same; clock sources same position yes; timing nodes differing 32924/207900 GIN:target-node=7985 H6:target-node=7370 H3:target-node=5005 V4:line-length=3410 WM:target-node=2640 V2:line-length=2178
+  class 1: 6 regions, 3 DSP blocks, y0 = 4 8 12 16 20 24
+     direct match to first: all; clock structure same; clock sources same position yes; timing nodes differing 23369/207900 V2:line-length=4598 V4:line-length=4070 GIN:target-node=3600 H6:target-node=3190 WM:target-node=2640 H3:target-node=2585
+  class 2: 6 regions, 3 DSP blocks, y0 = 5 9 13 17 21 25
+     direct match to first: all; clock structure same; clock sources same position yes; timing nodes differing 19963/207900 V2:line-length=5808 V4:line-length=4400 WM:target-node=2640 GIN:target-node=1855 H6:target-node=1650 H3:target-node=1320
+  class 3: 7 regions, 3 DSP blocks, y0 = 2 6 10 14 18 22 26
+     direct match to first: all; clock structure same; clock sources same position yes; timing nodes differing 52796/249480 GIN:target-node=14634 H6:target-node=13596 H3:target-node=8850 WM:target-node=3168 V4:line-length=3080 V2:target-node=2838
+  52 start rows match no other start row
+window x=67..88 height 6: start rows grouped by translation equivalence
+  class 0: 6 regions, 3 DSP blocks, y0 = 3 7 11 15 19 23
+     direct match to first: all; clock structure same; clock sources same position yes; timing nodes differing 32018/207600 GIN:target-node=7985 H6:target-node=6750 H3:target-node=4755 V4:line-length=3410 WM:target-node=2640 V2:line-length=2178
+  class 1: 6 regions, 3 DSP blocks, y0 = 4 8 12 16 20 24
+     direct match to first: all; clock structure same; clock sources same position yes; timing nodes differing 22938/207600 V2:line-length=4598 V4:line-length=4070 GIN:target-node=3600 H6:target-node=2910 WM:target-node=2640 H3:target-node=2450
+  class 2: 6 regions, 3 DSP blocks, y0 = 5 9 13 17 21 25
+     direct match to first: all; clock structure same; clock sources same position yes; timing nodes differing 19738/207600 V2:line-length=5808 V4:line-length=4400 WM:target-node=2640 GIN:target-node=1855 H6:target-node=1505 H3:target-node=1250
+  class 3: 7 regions, 3 DSP blocks, y0 = 2 6 10 14 18 22 26
+     direct match to first: all; clock structure same; clock sources same position yes; timing nodes differing 51163/249120 GIN:target-node=14658 H6:target-node=12456 H3:target-node=8406 WM:target-node=3168 V4:line-length=3080 V2:target-node=2838
+  class 4: 38 regions, 0 DSP blocks, y0 = 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76
+     direct match to first: all; clock structure same; clock sources same position yes; timing nodes differing 0/0
+  14 start rows match no other start row
+window x=11..50 height 6: start rows grouped by translation equivalence
+  class 0: 6 regions, 6 DSP blocks, y0 = 3 7 11 15 19 23
+     direct match to first: all; clock structure same; clock sources same position yes; timing nodes differing 66271/386520 GIN:target-node=16690 H6:target-node=15004 H3:target-node=9815 V4:line-length=6200 WM:target-node=4800 V2:line-length=3960
+  class 1: 6 regions, 6 DSP blocks, y0 = 4 8 12 16 20 24
+     direct match to first: all; clock structure same; clock sources same position yes; timing nodes differing 50131/386520 GIN:target-node=9616 V2:line-length=8360 H6:target-node=7679 V4:line-length=7400 H3:target-node=5650 WM:target-node=4800
+  class 2: 6 regions, 6 DSP blocks, y0 = 5 9 13 17 21 25
+     direct match to first: all; clock structure same; clock sources same position yes; timing nodes differing 44644/386520 V2:line-length=10560 V4:line-length=8000 GIN:target-node=6903 H6:target-node=5085 WM:target-node=4800 H3:target-node=3492
+  class 3: 7 regions, 6 DSP blocks, y0 = 2 6 10 14 18 22 26
+     direct match to first: all; clock structure same; clock sources same position yes; timing nodes differing 102400/463824 GIN:target-node=28364 H6:target-node=26422 H3:target-node=16725 V2:target-node=6960 WM:target-node=5760 V4:line-length=5600
+  class 4: 8 regions, 6 DSP blocks, y0 = 40 44 48 52 56 60 64 68
+     direct match to first: all; clock structure same; clock sources same position yes; timing nodes differing 37832/540708 V2:line-length=12760 V4:line-length=9600 GIN:target-node=4350 V12:line-length=2867 H6:target-node=2500 V2:target-node=1399
+  class 5: 8 regions, 6 DSP blocks, y0 = 41 45 49 53 57 61 65 69
+     direct match to first: all; clock structure same; clock sources same position yes; timing nodes differing 37272/540708 V2:line-length=13640 V4:line-length=8000 GIN:target-node=4350 V12:line-length=2614 H6:target-node=2500 V2:target-node=1399
+  class 6: 8 regions, 6 DSP blocks, y0 = 42 46 50 54 58 62 66 70
+     direct match to first: all; clock structure same; clock sources same position yes; timing nodes differing 35197/540708 V2:line-length=11880 V4:line-length=7400 GIN:target-node=4350 H6:target-node=2500 V12:line-length=2401 V2:target-node=1607
+  class 7: 9 regions, 6 DSP blocks, y0 = 39 43 47 51 55 59 63 67 71
+     direct match to first: all; clock structure same; clock sources same position yes; timing nodes differing 44769/617952 V2:line-length=16280 V4:line-length=11400 GIN:target-node=4524 V12:line-length=3458 H6:target-node=2600 V4:target-distance=1558
+  19 start rows match no other start row
+window x=11..88 height 6: start rows grouped by translation equivalence
+  class 0: 6 regions, 12 DSP blocks, y0 = 3 7 11 15 19 23
+     direct match to first: all; clock structure same; clock sources same position yes; timing nodes differing 122222/744840 GIN:target-node=30470 H6:target-node=27114 H3:target-node=18210 V4:line-length=12090 WM:target-node=9360 V2:line-length=7722
+  class 1: 6 regions, 12 DSP blocks, y0 = 4 8 12 16 20 24
+     direct match to first: all; clock structure same; clock sources same position yes; timing nodes differing 90057/744840 V2:line-length=16302 GIN:target-node=15826 V4:line-length=14430 H6:target-node=12909 H3:target-node=9980 WM:target-node=9360
+  class 2: 6 regions, 12 DSP blocks, y0 = 5 9 13 17 21 25
+     direct match to first: all; clock structure same; clock sources same position yes; timing nodes differing 78896/744840 V2:line-length=20592 V4:line-length=15600 GIN:target-node=10103 WM:target-node=9360 H6:target-node=7790 H3:target-node=5702
+  class 3: 7 regions, 12 DSP blocks, y0 = 2 6 10 14 18 22 26
+     direct match to first: all; clock structure same; clock sources same position yes; timing nodes differing 191967/893808 GIN:target-node=53654 H6:target-node=48766 H3:target-node=31563 V2:target-node=11862 WM:target-node=11232 V4:line-length=10920
+  52 start rows match no other start row

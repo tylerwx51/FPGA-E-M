@@ -1,0 +1,72 @@
+DSP column x=20, region height 6, region rows within 2..31:
+  span: 15 blocks, bottoms y=2..30 step 2; DSP-aligned region starts: 2 4 6 8 10 12 14 16 18 20 22 24 26
+  span: 24 blocks, bottoms y=33..79 step 2; DSP-aligned region starts:
+  column alone, every shift by a multiple of 2 inside a span: INVALID: y0=2 dy=+2: (20,2)->(20,4) sources of V2.020.002.0013 differ: -V4(+0,+1).9 +V2(+0,+1).19
+  column alone, every shift by a multiple of 4 inside a span: valid
+  period-4 shifts hold for x=11..20 (left limit: y0=2 dy=+8: (10,7)->(10,15) sources of H3.010.007.0010 differ: -GIN(+0,+0).37 -GIN(+0,+0).39 +GIN(+0,+0).17 +GIN(+0,+0).19)
+  period-4 shifts hold for x=20..88 (right limit: limit)
+  combined window x=11..88 (78 columns): valid
+  shifts between span 1 and span 2 (column alone): 0/0 valid
+DSP column x=32, region height 6, region rows within 2..31:
+  span: 15 blocks, bottoms y=2..30 step 2; DSP-aligned region starts: 2 4 6 8 10 12 14 16 18 20 22 24 26
+  span: 24 blocks, bottoms y=33..79 step 2; DSP-aligned region starts:
+  column alone, every shift by a multiple of 2 inside a span: INVALID: y0=2 dy=+2: (32,2)->(32,4) sources of V2.032.002.0013 differ: -V4(+0,+1).9 +V2(+0,+1).19
+  column alone, every shift by a multiple of 4 inside a span: valid
+  period-4 shifts hold for x=11..32 (left limit: y0=2 dy=+8: (10,7)->(10,15) sources of H3.010.007.0010 differ: -GIN(+0,+0).37 -GIN(+0,+0).39 +GIN(+0,+0).17 +GIN(+0,+0).19)
+  period-4 shifts hold for x=32..88 (right limit: limit)
+  combined window x=11..88 (78 columns): valid
+  shifts between span 1 and span 2 (column alone): 0/0 valid
+DSP column x=54, region height 6, region rows within 2..31:
+  span: 15 blocks, bottoms y=2..30 step 2; DSP-aligned region starts: 2 4 6 8 10 12 14 16 18 20 22 24 26
+  span: 2 blocks, bottoms y=33..35 step 2; DSP-aligned region starts:
+  column alone, every shift by a multiple of 2 inside a span: INVALID: y0=2 dy=+2: (54,2)->(54,4) sources of V2.054.002.0013 differ: -V4(+0,+1).9 +V2(+0,+1).19
+  column alone, every shift by a multiple of 4 inside a span: valid
+  period-4 shifts hold for x=11..54 (left limit: y0=2 dy=+8: (10,7)->(10,15) sources of H3.010.007.0010 differ: -GIN(+0,+0).37 -GIN(+0,+0).39 +GIN(+0,+0).17 +GIN(+0,+0).19)
+  period-4 shifts hold for x=54..88 (right limit: limit)
+  combined window x=11..88 (78 columns): valid
+  shifts between span 1 and span 2 (column alone): 0/0 valid
+DSP column x=86, region height 6, region rows within 2..31:
+  span: 15 blocks, bottoms y=2..30 step 2; DSP-aligned region starts: 2 4 6 8 10 12 14 16 18 20 22 24 26
+  span: 2 blocks, bottoms y=33..35 step 2; DSP-aligned region starts:
+  column alone, every shift by a multiple of 2 inside a span: INVALID: y0=2 dy=+2: (86,2)->(86,4) sources of V2.086.002.0013 differ: -V4(+0,+1).9 +V2(+0,+1).19
+  column alone, every shift by a multiple of 4 inside a span: valid
+  period-4 shifts hold for x=11..86 (left limit: y0=2 dy=+8: (10,7)->(10,15) sources of H3.010.007.0010 differ: -GIN(+0,+0).37 -GIN(+0,+0).39 +GIN(+0,+0).17 +GIN(+0,+0).19)
+  period-4 shifts hold for x=86..88 (right limit: limit)
+  combined window x=11..88 (78 columns): valid
+  shifts between span 1 and span 2 (column alone): 0/0 valid
+DSP column x=20, region height 6, region rows within 33..76:
+  span: 15 blocks, bottoms y=2..30 step 2; DSP-aligned region starts:
+  span: 24 blocks, bottoms y=33..79 step 2; DSP-aligned region starts: 33 35 37 39 41 43 45 47 49 51 53 55 57 59 61 63 65 67 69 71
+  column alone, every shift by a multiple of 2 inside a span: INVALID: y0=33 dy=+2: (20,33)->(20,35) sources of V2.020.033.0013 differ: -V4(+0,+1).8 +V2(+0,+1).19
+  column alone, every shift by a multiple of 4 inside a span: valid
+  period-4 shifts hold for x=11..20 (left limit: y0=33 dy=+20: (10,36)->(10,56) sources of H3.010.036.0010 differ: -GIN(+0,+0).37 -GIN(+0,+0).39 +GIN(+0,+0).17 +GIN(+0,+0).19)
+  period-4 shifts hold for x=20..34 (right limit: y0=33 dy=+4: (29,34)->(29,38) sources of H6.029.034.0026 differ: -H14(+6,+0).1)
+  combined window x=11..34 (24 columns): valid
+  shifts between span 1 and span 2 (column alone): 0/0 valid
+DSP column x=20, region height 6, region rows within 38..76:
+  span: 15 blocks, bottoms y=2..30 step 2; DSP-aligned region starts:
+  span: 24 blocks, bottoms y=33..79 step 2; DSP-aligned region starts: 39 41 43 45 47 49 51 53 55 57 59 61 63 65 67 69 71
+  column alone, every shift by a multiple of 2 inside a span: INVALID: y0=39 dy=+2: (20,39)->(20,41) sources of V2.020.039.0013 differ: -V2(+0,+1).19 +V4(+0,+1).8
+  column alone, every shift by a multiple of 4 inside a span: valid
+  period-4 shifts hold for x=11..20 (left limit: y0=39 dy=+12: (10,44)->(10,56) sources of H3.010.044.0010 differ: -GIN(+0,+0).37 -GIN(+0,+0).39 +GIN(+0,+0).17 +GIN(+0,+0).19)
+  period-4 shifts hold for x=20..50 (right limit: y0=39 dy=+4: (51,39)->(51,43) port of GIN.051.039.0000 differs)
+  combined window x=11..50 (40 columns): valid
+  shifts between span 1 and span 2 (column alone): 0/0 valid
+DSP column x=32, region height 6, region rows within 33..76:
+  span: 15 blocks, bottoms y=2..30 step 2; DSP-aligned region starts:
+  span: 24 blocks, bottoms y=33..79 step 2; DSP-aligned region starts: 33 35 37 39 41 43 45 47 49 51 53 55 57 59 61 63 65 67 69 71
+  column alone, every shift by a multiple of 2 inside a span: INVALID: y0=33 dy=+2: (32,33)->(32,35) sources of V2.032.033.0013 differ: -V4(+0,+1).8 +V2(+0,+1).19
+  column alone, every shift by a multiple of 4 inside a span: valid
+  period-4 shifts hold for x=11..32 (left limit: y0=33 dy=+20: (10,36)->(10,56) sources of H3.010.036.0010 differ: -GIN(+0,+0).37 -GIN(+0,+0).39 +GIN(+0,+0).17 +GIN(+0,+0).19)
+  period-4 shifts hold for x=32..34 (right limit: y0=33 dy=+4: (32,34)->(32,38) sources of H6.032.034.0029 differ: -H14(+3,+0).1)
+  combined window x=11..34 (24 columns): valid
+  shifts between span 1 and span 2 (column alone): 0/0 valid
+DSP column x=32, region height 6, region rows within 38..76:
+  span: 15 blocks, bottoms y=2..30 step 2; DSP-aligned region starts:
+  span: 24 blocks, bottoms y=33..79 step 2; DSP-aligned region starts: 39 41 43 45 47 49 51 53 55 57 59 61 63 65 67 69 71
+  column alone, every shift by a multiple of 2 inside a span: INVALID: y0=39 dy=+2: (32,39)->(32,41) sources of V2.032.039.0013 differ: -V2(+0,+1).19 +V4(+0,+1).8
+  column alone, every shift by a multiple of 4 inside a span: valid
+  period-4 shifts hold for x=11..32 (left limit: y0=39 dy=+12: (10,44)->(10,56) sources of H3.010.044.0010 differ: -GIN(+0,+0).37 -GIN(+0,+0).39 +GIN(+0,+0).17 +GIN(+0,+0).19)
+  period-4 shifts hold for x=32..50 (right limit: y0=39 dy=+4: (51,39)->(51,43) port of GIN.051.039.0000 differs)
+  combined window x=11..50 (40 columns): valid
+  shifts between span 1 and span 2 (column alone): 0/0 valid
