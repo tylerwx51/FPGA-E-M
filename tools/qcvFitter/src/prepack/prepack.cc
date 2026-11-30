@@ -266,8 +266,36 @@ struct Packer {
     return idx;
   }
 
+  // Carry chains sit in fixed LAB windows (ALMs 10k..10k+9 of the chain when
+  // the head is at ALM 0), so registers added to a chain ALM must keep that
+  // window LAB-legal, not only the ALM (K3: chains with two sync clears in
+  // one window could not be placed). chain_of/chain_idx: per ALM.
+  std::vector<int32_t> chain_of, chain_idx;
+  bool window_ok(const std::vector<int> &ch, size_t k, const ProtoAlm &p) {
+    LabState lab(false);
+    size_t w0 = k / 10 * 10;
+    for (size_t j = w0; j < std::min(ch.size(), w0 + 10); j++) {
+      AlmResult r;
+      if (!check_alm(make_req(ctx, j == k ? p : alms[ch[j]]), r))
+        return false;
+      lab.add(r.sum);
+    }
+    if (k >= ch.size()) { // p is being appended
+      AlmResult r;
+      if (!check_alm(make_req(ctx, p), r))
+        return false;
+      lab.add(r.sum);
+    }
+    return lab.legal();
+  }
+  bool chain_window_ok(int ai, const ProtoAlm &p) {
+    if (ai < 0 || ai >= int(chain_of.size()) || chain_of[ai] < 0)
+      return true;
+    return window_ok(chains[chain_of[ai]], size_t(chain_idx[ai]), p);
+  }
+
   // Registers fed by the half's output, into its free slots.
-  void attach_comb(ProtoAlm &p, int h) {
+  void attach_comb(ProtoAlm &p, int h, const std::vector<int> *chain = nullptr) {
     int32_t out = p.h[h].out;
     if (out < 0)
       return;
@@ -283,7 +311,7 @@ struct Packer {
           continue;
         p.ff[i] = int32_t(ff);
         p.ffpin[i] = false;
-        if (legal(p)) {
+        if (legal(p) && (!chain || window_ok(*chain, chain->size(), p))) {
           ff_done[ff] = 1;
           break;
         }
@@ -333,8 +361,8 @@ struct Packer {
           p.h[1] = fn[cells[i + 1]];
         if (!legal(p))
           throw Error("adder pair " + nl.cells[cells[i]].name + " does not fit one ALM");
-        attach_comb(p, 0);
-        attach_comb(p, 1);
+        attach_comb(p, 0, &ch);
+        attach_comb(p, 1, &ch);
         ch.push_back(add_alm(p, true));
       }
       st.chain_len[int(ch.size())]++;
@@ -342,6 +370,13 @@ struct Packer {
       chains.push_back(ch);
     }
     st.chains = chains.size();
+    chain_of.assign(alms.size(), -1);
+    chain_idx.assign(alms.size(), -1);
+    for (size_t c = 0; c < chains.size(); c++)
+      for (size_t k = 0; k < chains[c].size(); k++) {
+        chain_of[chains[c][k]] = int32_t(c);
+        chain_idx[chains[c][k]] = int32_t(k);
+      }
   }
 
   // ---- 3./4. LUTs
@@ -522,7 +557,7 @@ struct Packer {
         continue;
       p.ff[i] = int32_t(ff);
       p.ffpin[i] = true;
-      if (legal(p)) {
+      if (legal(p) && chain_window_ok(ai, p)) {
         alm_of[ff] = ai;
         ff_done[ff] = 1;
         return true;
