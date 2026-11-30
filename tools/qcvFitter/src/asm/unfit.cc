@@ -5,6 +5,8 @@
 #include "asm/labcodec.h"
 #include "asm/lnetlist.h"
 #include "asm/periph.h"
+#include "blocks/pll/pll_hooks.h"
+#include "blocks/dsp/dsp.h"
 #include "netlist/netlist.h"
 #include "physnet.h"
 #include "util/text.h"
@@ -105,6 +107,9 @@ UnfitResult unfit(const CV &cv, const UnfitOptions &opt) {
 
   qfit::PhysNetlist pn;
   pn.extract(cv);
+  for (auto &n : pn.nets) // B3: ports Mistral does not map (the top DSPs' upper tile)
+    if (!n.driver_port)
+      n.driver_port = dsp::rnode_to_pnode(cv, n.driver);
   std::unordered_map<rnode_t, rnode_t> src;
   for (const auto &l : cv.route_all_active_links())
     src[l.second] = l.first;
@@ -348,7 +353,7 @@ UnfitResult unfit(const CV &cv, const UnfitOptions &opt) {
   for (size_t i = 0; i < pn.nets.size(); i++) {
     const auto &N = pn.nets[i];
     for (rnode_t w : N.wires) {
-      pnode_t p = cv.rnode_to_pnode(w);
+      pnode_t p = dsp::rnode_to_pnode(cv, w); // B3
       if (!p || w == N.driver)
         continue;
       int32_t net = phys_net[i];
@@ -685,13 +690,16 @@ UnfitResult unfit(const CV &cv, const UnfitOptions &opt) {
           if (!F.used)
             continue;
           st.ffs++;
+          // sig_net may add NOT cells: take the nets before holding a cell reference.
+          int32_t s_clk = sig_net(pos, F.clk), s_ena = sig_net(pos, F.ena), s_aclr = sig_net(pos, F.aclr),
+                  s_sclr = sig_net(pos, F.sclr), s_sload = sig_net(pos, F.sload);
           auto &c = NL.add_cell(hb + ".ff" + std::to_string(f), "MISTRAL_FF");
           c.conn("DATAIN", lit(F.d));
-          c.conn("CLK", sig_net(pos, F.clk));
-          c.conn("ENA", sig_net(pos, F.ena));
-          c.conn("ACLR", sig_net(pos, F.aclr));
-          c.conn("SCLR", sig_net(pos, F.sclr));
-          c.conn("SLOAD", sig_net(pos, F.sload));
+          c.conn("CLK", s_clk);
+          c.conn("ENA", s_ena);
+          c.conn("ACLR", s_aclr);
+          c.conn("SCLR", s_sclr);
+          c.conn("SLOAD", s_sload);
           c.conn("SDATA", lit(F.sdata));
           c.conn("Q", F.q, true);
           PA.cell[h ? (f ? SLOT_B_FF1 : SLOT_B_FF0) : (f ? SLOT_T_FF1 : SLOT_T_FF0)] = c.name;
@@ -872,6 +880,15 @@ UnfitResult unfit(const CV &cv, const UnfitOptions &opt) {
     if (o.bits.muxes.empty() && o.bits.invs.empty() && o.bits.mlab_ram < 0 && !oin.count(e.first) &&
         !oout.count(e.first))
       continue;
+    if (o.bt == CV::DSP) { // B3: multiplier cells instead of an opaque block when the model covers it
+      dsp::UnfitOut du;
+      std::string why;
+      if (dsp::unfit_block(cv, o.pos, o.bits, oin[e.first], oout[e.first], NL, du, why)) {
+        PK.blocks.push_back(du.block), PL.objs.push_back(du.place), st.decoded_kinds["DSP"]++, st.hints += du.hints.size();
+        continue;
+      }
+      st.notes.push_back(o.name + " kept opaque: " + why);
+    }
     std::string type = std::string("QCV_OPAQUE_") + CV::block_type_names[o.bt];
     bool ports = oin.count(e.first) || oout.count(e.first);
     LNetlist::Cell dummy;
@@ -904,6 +921,8 @@ UnfitResult unfit(const CV &cv, const UnfitOptions &opt) {
     st.opaque_kinds[CV::block_type_names[o.bt]]++;
   }
 
+  pll::unfit_hook(cv, NL, PK, PL, BF, st); // B4: FPLL -> altera_pll cell
+
   // ---- routes ---------------------------------------------------------------------
   NL.finalize_port_names();
   std::map<int32_t, size_t> route_of;
@@ -930,7 +949,7 @@ UnfitResult unfit(const CV &cv, const UnfitOptions &opt) {
         }
       }
       idx[w] = rn.add(Node::from(w), par);
-      pnode_t p = cv.rnode_to_pnode(w);
+      pnode_t p = dsp::rnode_to_pnode(cv, w); // B3
       if (p && w != N.driver)
         rn.pins.push_back(PortNode::from(p));
     }
@@ -998,6 +1017,8 @@ std::string format_unfit_stats(const UnfitStats &s) {
     o += "  hint " + e.first + " " + std::to_string(e.second) + "\n";
   for (auto &e : s.opaque_kinds)
     o += "  opaque " + e.first + " " + std::to_string(e.second) + "\n";
+  for (auto &e : s.decoded_kinds)
+    o += "  decoded " + e.first + " " + std::to_string(e.second) + "\n";
   size_t lim = getenv("QCV_ALL_PROBLEMS") ? s.problems.size() : 60;
   for (size_t i = 0; i < s.problems.size() && i < lim; i++)
     o += "  problem: " + s.problems[i] + "\n";

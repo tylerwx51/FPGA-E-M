@@ -28,6 +28,7 @@ struct UnfitStats {
   size_t raw_bits = 0;                    // raw bits of opaque blocks in the side file
   std::map<std::string, size_t> hint_kinds; // per mux name
   std::map<std::string, size_t> opaque_kinds; // per block type
+  std::map<std::string, size_t> decoded_kinds; // B1-B5: blocks decoded into cells, per type
   std::vector<std::string> problems;      // logic the files cannot express exactly (should be empty)
   std::vector<std::string> notes;         // assumptions taken, parts carried only as raw settings
 };

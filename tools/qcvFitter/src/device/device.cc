@@ -1,4 +1,5 @@
 #include "device/device.h"
+#include "blocks/dsp/dsp.h"
 #include "util/text.h"
 
 #include <algorithm>
@@ -281,7 +282,7 @@ const std::vector<std::pair<pnode_t, rnode_t>> &Device::block_ports(block_type_t
     std::sort(cand.begin(), cand.end());
     cand.erase(std::unique(cand.begin(), cand.end()), cand.end());
     for (rnode_t r : cand) {
-      pnode_t p = cv_->rnode_to_pnode(r);
+      pnode_t p = dsp::rnode_to_pnode(*cv_, r); // B3: includes the top DSPs' upper tile
       if (!p)
         continue;
       auto b = CV::pn2bt(p);

@@ -25,7 +25,7 @@ namespace qcv {
 namespace {
 
 const char *usage = "qcvfitter prepack <netlist.json> [--qsf f] -o <out.pack> [--density high|low] "
-                    "[--chain-spare fill|open] [--no-route-through] [--fit-rpt f] [--top T]\n"
+                    "[--chain-spare fill|open] [--no-route-through] [--no-dsp-regs] [--fit-rpt f] [--top T]\n"
                     "qcvfitter prepack --validate-rbf <quartus.rbf>";
 
 // Re-reads every ALM of the written pack and checks it with the model.
@@ -70,6 +70,8 @@ int cmd_prepack(int argc, char **argv) {
       opt.chain_fill = v == "fill";
     } else if (a == "--no-route-through")
       opt.route_through = false;
+    else if (a == "--no-dsp-regs") // B3
+      opt.dsp_regs = false;
     else if (a[0] != '-' && in.empty())
       in = a;
     else {
