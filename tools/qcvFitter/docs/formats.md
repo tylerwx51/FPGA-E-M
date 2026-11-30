@@ -163,6 +163,13 @@ kinds; a cell appears at most once; a half holds at most one of lut, arith
 and mlab; `lut6` excludes both halves' lut slots; chain and lab members
 exist; an ALM is in at most one chain; a lab has at most 10 ALMs.
 
+**Prepack's conventions** (K2, [alm.md](alm.md) section 5): `t.mask`/`t.in`
+are always written for LUT, adder and route-through halves (adder: LUT0 in
+bits 0-15, LUT1 in bits 16-31, inputs A,B,C,D0,D1); a mask and inputs without
+a cell is a route-through LUT; `x.reg=` gives each register slot's data
+source (`L` LUT/adder, `P` E/F pin path, `-` empty); `x.tout`/`x.bout` name
+the net a half drives when an inverter was folded into its output.
+
 **Carry chains.** A chain is a rigid object. Its ALMs take consecutive slots:
 ALM 0 to 9 of LAB (x, y), then on to ALM 0 of LAB (x, y−1). In qfit's decoder
 terms, the carry runs from LAB (x, y+1) ALM 9 into LAB (x, y). Whether a
@@ -299,10 +306,8 @@ directly, and qcvFitter compiles them from `tools/qfit/src`. The layer adds:
 3. **MLAB memory packing.** One `MISTRAL_MLAB` (32×1) per ALM half is
    assumed. B2 decides whether that matches the MLAB's 64×10 / 32×20
    modes, and what a `lab mlab` group needs beyond a shared write port.
-4. **Register slot semantics.** Which of ff0/ff1 can take the LUT output
-   directly and which only the E/F pin path (qfit's `xPKREG` conventions) is
-   left to K2 and K6. If they need it, it goes in an `x.` key or a version 2
-   of `.pack`.
+4. **Register slot semantics.** Both ff0 and ff1 can take the LUT output or
+   the E/F pin path; K2 records the choice in `x.reg` (alm.md).
 5. **Clock buffers and global routing.** Which `CMUX*` site a
    `MISTRAL_CLKBUF` takes, and whether global clock trees go in `.route` as
    ordinary nets (the format allows it, and `rbf2route` exports them so),

@@ -5,8 +5,8 @@ netlist in, bitstream out. The plan is in [PLAN.md](PLAN.md) and the stage
 file formats are in [docs/formats.md](docs/formats.md).
 
 Status: K1, the foundation. The netlist, `.qsf` and `.sdc` readers, the
-device model, the stage file formats and `qcvfitter info` work. The stage
-commands are stubs.
+device model, the stage file formats and `qcvfitter info` work. K2: prepack
+and the ALM/LAB legality model ([docs/alm.md](docs/alm.md)).
 
 ## Build and test
 
@@ -36,13 +36,19 @@ Tests (`tests/`):
 | `constraints` | `hw/fdtd2d`'s `.qsf`/`.sdc`, the calibration designs, unknown-command reporting |
 | `device` | 5CSEBA6 site counts, port and routing-node lookups, all 1.8 M routing node names, package pins |
 | `info_small`, `calib_*` | the binary itself; `calib_*` synthesize qfit's three calibration designs with `tests/synth.sh` (needs yosys) |
+| `alm` | ALM and LAB legality rules, accepted and rejected cases; incremental `LabState` against rebuilds, and its speed |
+| `prepack`, `prepack_*` | inverter folds, `small.json` in four option sets; the calibration designs packed twice (byte-identical), validated, every cell once, every ALM legal, every LUT/adder half checked against the netlist by exhaustive evaluation (`tests/k2.cmake`) |
+| `alm_quartus_*` | the legality model accepts every ALM and LAB of the Quartus bitstreams in `/tmp/fitlab` and `hw/fdtd2d/build/qfit-base` (skipped when absent) |
 
 ## Commands
 
 ```
 qcvfitter info <netlist.json> [--qsf f] [--sdc f] [--top T] [--depth N] [--issues N] [--no-device]
 qcvfitter rbf2route <in.rbf> -o <out.route> [--check]   routing of an existing bitstream (reference data)
-qcvfitter prepack | place | route | sta | asm | drc | bitsim             stubs (K2-K6)
+qcvfitter prepack <netlist.json> [--qsf f] -o <out.pack> [--density high|low] [--chain-spare fill|open]
+                  [--no-route-through] [--fit-rpt f]     ALMs, carry chains, MLAB groups, blocks (docs/alm.md)
+qcvfitter prepack --validate-rbf <quartus.rbf>           check every ALM/LAB of a Quartus fit with the legality model
+qcvfitter place | route | sta | asm | drc | bitsim       stubs (K3-K6)
 ```
 
 `info` prints the load time and peak memory, cell counts by type (the
@@ -69,6 +75,8 @@ src/netlist/          Netlist, Yosys JSON reader, hash, hierarchy
 src/constraints/      .qsf, .sdc, shared Tcl tokenizer
 src/device/           Device (over Mistral), site/node/port names
 src/formats/          header, regions, boundary pins; .pack .place .route .sta
+src/alm/              ALM/LAB legality model, .pack -> requirements, Quartus validation
+src/prepack/          the packer
 src/util/             JSON pull parser, text and name helpers
 tests/                unit tests, synth.sh, designs/, data/
 ```

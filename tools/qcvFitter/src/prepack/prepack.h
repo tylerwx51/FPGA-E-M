@@ -1,0 +1,44 @@
+// Prepack (work package K2): netlist cells -> ALMs, carry chains, MLAB
+// groups and blocks. No LAB assignment except MLAB memory (lab lines); LAB
+// rules are the placer's legality check (alm/alm.h). docs/alm.md.
+#pragma once
+
+#include "formats/pack.h"
+#include "netlist/netlist.h"
+
+#include <map>
+#include <string>
+
+namespace qcv {
+
+struct PrepackOptions {
+  bool dense = true;       // pair unrelated LUTs and pack unrelated registers (same control set) into free slots
+  bool chain_fill = true;  // lone registers may take free register slots of carry-chain ALMs
+  bool route_through = true; // register-only ALMs feed one register per half through a route-through LUT
+};
+
+struct PrepackStats {
+  size_t cells = 0, cells_accounted = 0;
+  size_t alm_lut6 = 0, alm_lut2 = 0, alm_lut1 = 0, alm_arith = 0, alm_mlab = 0, alm_reg = 0;
+  size_t alms = 0;
+  size_t chains = 0, chain_alms = 0;
+  std::map<int, size_t> chain_len; // length in ALMs -> chains
+  size_t regs = 0, regs_comb = 0, regs_pin_logic = 0, regs_pin_alone = 0, regs_rt = 0;
+  size_t not_total = 0, not_sink = 0, not_out = 0, not_kept = 0;
+  size_t luts = 0, luts_6 = 0;
+  size_t labs_mlab = 0, blocks = 0;
+  double secs = 0;
+  std::string text() const;
+};
+
+PackedNetlist prepack(const Netlist &nl, const PrepackOptions &opt, PrepackStats &st);
+
+// Quartus fit report numbers for comparison (0 where absent).
+struct FitReportNumbers {
+  long alms_needed = 0, alms_used = 0, alms_lut_reg = 0, alms_lut = 0, alms_reg = 0, alms_mem = 0, labs = 0,
+       registers = 0, route_through = 0, luts_logic = 0;
+  bool ok = false;
+};
+FitReportNumbers read_fit_report(const std::string &path);
+
+} // namespace qcv
