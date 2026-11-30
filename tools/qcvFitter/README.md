@@ -5,8 +5,9 @@ netlist in, bitstream out. The plan is in [PLAN.md](PLAN.md) and the stage
 file formats are in [docs/formats.md](docs/formats.md).
 
 Status: K1, the foundation. The netlist, `.qsf` and `.sdc` readers, the
-device model, the stage file formats and `qcvfitter info` work. The stage
-commands are stubs.
+device model, the stage file formats and `qcvfitter info` work. K4: `qcvfitter
+route` routes (docs/router.md). The other stage commands are stubs or belong
+to packages in progress.
 
 ## Build and test
 
@@ -36,13 +37,15 @@ Tests (`tests/`):
 | `constraints` | `hw/fdtd2d`'s `.qsf`/`.sdc`, the calibration designs, unknown-command reporting |
 | `device` | 5CSEBA6 site counts, port and routing-node lookups, all 1.8 M routing node names, package pins |
 | `info_small`, `calib_*` | the binary itself; `calib_*` synthesize qfit's three calibration designs with `tests/synth.sh` (needs yosys) |
+| `route`, `route_calib*` (K4) | router and independent checker: Quartus's routing of the calibration designs reduced to endpoints (`data/route/`), rerouted from scratch, with LUT input permutation, locked clocks, 90% locked, a region, boundary pins; the checker is shown to catch corrupted results |
 
 ## Commands
 
 ```
 qcvfitter info <netlist.json> [--qsf f] [--sdc f] [--top T] [--depth N] [--issues N] [--no-device]
 qcvfitter rbf2route <in.rbf> -o <out.route> [--check]   routing of an existing bitstream (reference data)
-qcvfitter prepack | place | route | sta | asm | drc | bitsim             stubs (K2-K6)
+qcvfitter route ...                                     negotiated-congestion router (K4, docs/router.md)
+qcvfitter prepack | place | sta | asm | drc | bitsim    stubs or other packages (K2, K3, K5, K6)
 ```
 
 `info` prints the load time and peak memory, cell counts by type (the
