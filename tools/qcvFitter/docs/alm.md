@@ -81,7 +81,12 @@ its output picks a pair with TS and u or v with its own F [Q].
    signals have programmable inversion on the LAB lines (CLKk_INV, EN_NINV,
    ACLRk_INV, SCLR_INV, SLOAD_INV) [M lab-common]. The register's pin path
    has no inverter [Q `pin_d_inv=false`].
-7. **MLAB memory**: both halves in RAM mode; pins are not modelled (B2).
+7. **MLAB memory** (B2, [mlab.md](mlab.md) section 5): both halves in RAM
+   mode, one read address per ALM (A B C D F0), write data on E0/E1; only
+   t.ff0 / b.ff1 may hold a register: the half's read register on the write
+   clock, without enable, clears or load (t.ff1 / b.ff0 hold the write
+   data). An MLAB half's `HalfReq` carries `in0` = read address, `in1` =
+   write data, write address, enable, clock.
 
 ## 3. LAB rules
 
@@ -107,7 +112,10 @@ its output picks a pair with TS and u or v with its own F [Q].
    (TTO_DIS / BTO_DIS clear) [M, Q]; a chain with CI = 0 starts at ALM 0 or
    5 (`chain_head_ok`). Unrelated ALMs may share the LAB.
 5. **MLAB**: memory ALMs only in MLAB tiles; a memory LAB holds one memory
-   group and nothing else (Quartus's 224 memory LABs do the same [V]).
+   group and nothing else: all ten ALMs of a memory LAB are in RAM mode
+   (Quartus's 224 memory LABs [V], B2). Its cells share write address,
+   enable and clock; the write port uses clock line 0 with its enable on
+   DATAIN.2 and F1 of ALMs 1, 2, 3, 6, 7 ([mlab.md](mlab.md)).
 
 ## 4. Validation against Quartus
 
@@ -200,10 +208,12 @@ ALM is checked with `check_alm` before it is accepted:
 
 ## 6. Assumptions for MLAB, M10K, DSP, I/O (B1-B3 refine)
 
-- **MLAB**: `MISTRAL_MLAB` cells (32×1) grouped by write address, read
-  address, write enable and clock; 20 per LAB (one per ALM half, `t.mlab` /
-  `b.mlab`), one `lab mlab` line per group of ≤ 10 ALMs. Registers on MLAB
-  outputs are packed as ordinary registers elsewhere.
+- **MLAB** (B2, [mlab.md](mlab.md) section 5): `MISTRAL_MLAB` cells (32×1)
+  grouped by write address, read address, write enable and clock; 20 per
+  LAB (one per ALM half, `t.mlab` / `b.mlab`), one `lab mlab` line per group
+  of ≤ 10 ALMs. A register on a cell's read data, on the write clock,
+  without enable, clears or load, goes into the cell's ALM (`t.ff0` /
+  `b.ff1`); other registers on MLAB outputs are packed elsewhere.
 - **M10K**: one `block <cell> M10K ram=<cell>` per cell.
 - **DSP**: `MUL18X18`/`MUL9X9` paired two per `DSP` block (`m0`, `m1`) in
   netlist order, `MUL27X27` alone (`m27`). Whether two multipliers can share a
@@ -269,4 +279,4 @@ For the assembler (K6):
 - Route-through halves and `x.reg` need encoding; a constant-1 pin-path
   register uses an unrouted E/F pin (qfit's convention, not calibrated by a
   design that uses it).
-- MLAB pin semantics, DSP pairing and the CLKBUF site are B2/B3/K4.
+- MLAB pin semantics: B2 ([mlab.md](mlab.md)); DSP pairing and the CLKBUF site are B3/K4.

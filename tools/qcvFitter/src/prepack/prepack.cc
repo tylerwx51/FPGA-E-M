@@ -18,6 +18,7 @@
 
 #include "alm/packreq.h"
 #include "blocks/m10k/m10k.h"
+#include "blocks/mlab/mlab_legal.h"
 #include "device/device.h"
 #include "util/text.h"
 
@@ -741,6 +742,9 @@ PackedNetlist prepack(const Netlist &nl, const PrepackOptions &opt, PrepackStats
   P.pack_chains();
   st.alm_arith = P.alms.size();
   P.pack_luts();
+  mlab::PackGroups mlg = mlab::prepack_groups(nl, true, &P.ff_done); // B2: memory LABs and their read registers
+  for (uint32_t c : mlg.regs)
+    P.ff_done[c] = 1;
   P.pack_lone_regs();
   for (const ProtoAlm &p : P.alms)
     for (int i = 0; i < 4; i++)
@@ -752,35 +756,22 @@ PackedNetlist prepack(const Netlist &nl, const PrepackOptions &opt, PrepackStats
   out.header.netlist = fmt_hex64(nl.hash);
   out.header.device = DEFAULT_MODEL;
 
-  // MLAB memory: cells sharing write port and read address, 20 bits per LAB.
-  std::map<std::vector<int32_t>, std::vector<uint32_t>> mlab_groups;
-  for (uint32_t c = 0; c < nl.cells.size(); c++) {
-    if (nl.cells[c].kind != CellKind::MLAB)
-      continue;
-    std::vector<int32_t> key;
-    for (const char *port : {"A1ADDR", "B1ADDR"})
-      for (int b = 0; b < 5; b++)
-        key.push_back(nl.pin_net(c, port, b));
-    for (const char *port : {"A1EN", "CLK1"})
-      key.push_back(nl.pin_net(c, port));
-    mlab_groups[key].push_back(c);
-  }
+  // MLAB memory (B2, docs/mlab.md): groups and read registers from mlab::prepack_groups.
   std::vector<std::pair<uint32_t, std::vector<int>>> mlab_labs; // first cell, ALMs
-  for (auto &g : mlab_groups) {
-    auto &cells = g.second;
-    for (size_t i = 0; i < cells.size(); i += 20) {
-      std::vector<int> labalms;
-      for (size_t j = i; j < cells.size() && j < i + 20; j += 2) {
-        ProtoAlm p;
-        for (int h = 0; h < 2 && j + h < cells.size() && j + h < i + 20; h++) {
-          p.h[h].cell = int32_t(cells[j + h]);
-          p.h[h].out = nl.pin_net(cells[j + h], "B1DATA");
+  for (auto &lab : mlg.labs) {
+    std::vector<int> labalms;
+    for (auto &pa : lab) {
+      ProtoAlm p;
+      for (int h = 0; h < 2; h++)
+        if (pa.cell[h] >= 0) {
+          p.h[h].cell = pa.cell[h];
+          p.h[h].out = nl.pin_net(uint32_t(pa.cell[h]), "B1DATA");
+          p.ff[h ? 3 : 0] = pa.rreg[h]; // read register: t.ff0 / b.ff1
         }
-        labalms.push_back(P.add_alm(p, false));
-        st.alm_mlab++;
-      }
-      mlab_labs.emplace_back(cells[i], labalms);
+      labalms.push_back(P.add_alm(p, false));
+      st.alm_mlab++;
     }
+    mlab_labs.emplace_back(uint32_t(lab[0].cell[0]), labalms);
   }
   // Inverters folded on the sink side: listed in the ALM of their first sink.
   for (uint32_t c = 0; c < nl.cells.size(); c++) {

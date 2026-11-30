@@ -374,9 +374,10 @@ directly, and qcvFitter compiles them from `tools/qfit/src`. The layer adds:
    (DSP answered by B3, docs/dsp.md section 2.1: site `DSP.x.y.0` at the
    lower row; ports named at (x, y) even on row y+1; bindex = data block for
    DATAIN, -1 for every other port.)
-3. **MLAB memory packing.** One `MISTRAL_MLAB` (32×1) per ALM half is
-   assumed. B2 decides whether that matches the MLAB's 64×10 / 32×20
-   modes, and what a `lab mlab` group needs beyond a shared write port.
+3. **MLAB memory packing** (answered by B2, [mlab.md](mlab.md)): one
+   `MISTRAL_MLAB` (32×1) per ALM half is the 32×20 mode; a `lab mlab`
+   group shares write address, enable and clock, Quartus also shares the
+   read address, and a read register may sit in `t.ff0` / `b.ff1`.
 4. **Register slot semantics** (answered by K6, docs/asm.md section 3):
    both registers of a half can take either the half's LUT/adder output or
    the half's register pin (top: E0 or F1, bottom: E1 or F0, one choice per

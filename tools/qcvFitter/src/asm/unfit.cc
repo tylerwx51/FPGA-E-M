@@ -8,6 +8,7 @@
 #include "blocks/pll/pll_hooks.h"
 #include "blocks/dsp/dsp.h"
 #include "blocks/m10k/m10k.h"
+#include "blocks/mlab/mlab.h"
 #include "netlist/netlist.h"
 #include "physnet.h"
 #include "util/text.h"
@@ -134,6 +135,10 @@ UnfitResult unfit(const CV &cv, const UnfitOptions &opt) {
       opaque_lab.insert(e.first);
     labs.emplace(e.first, std::move(L));
   }
+  std::set<pos_t> mem_lab; // B2: memory LABs decoded into MISTRAL_MLAB cells (src/blocks/mlab)
+  for (pos_t p : opaque_lab)
+    if (labbt[p] == CV::MLAB && mlab::is_memory_lab(cv, p))
+      mem_lab.insert(p);
 
   std::map<std::pair<int, pos_t>, OpaqueBlock> opaque;
   auto get_opaque = [&](block_type_t bt, pos_t pos) -> OpaqueBlock & {
@@ -287,7 +292,8 @@ UnfitResult unfit(const CV &cv, const UnfitOptions &opt) {
   std::map<pos_t, LabPins> pins;
   auto lab_decoded = [&](pnode_t p) {
     block_type_t bt = CV::pn2bt(p);
-    return (bt == CV::LAB || bt == CV::MLAB) && labs.count(CV::pn2p(p)) && !opaque_lab.count(CV::pn2p(p));
+    return (bt == CV::LAB || bt == CV::MLAB) && labs.count(CV::pn2p(p)) &&
+           (!opaque_lab.count(CV::pn2p(p)) || mem_lab.count(CV::pn2p(p))); // B2
   };
   auto out_index = [](port_type_t pt) {
     for (int i = 0; i < O_COUNT; i++)
@@ -889,6 +895,14 @@ UnfitResult unfit(const CV &cv, const UnfitOptions &opt) {
         continue;
       }
       st.notes.push_back(o.name + " kept opaque: " + why);
+    }
+    if (o.bt == CV::MLAB && mem_lab.count(o.pos)) { // B2: memory LAB -> MISTRAL_MLAB cells, else opaque
+      std::string why;
+      auto src = [&](int a, int h, int w) { return lab_src(o.pos, a, h, w); };
+      if (mlab::unfit_lab(cv, o.pos, pins[o.pos], oin[e.first], src, NL, PK, PL, st, why))
+        continue;
+      st.notes.push_back(o.name + " left opaque: " + why);
+      mlab::pins_as_ports(o.pos, pins[o.pos], oin[e.first], oout[e.first]);
     }
     std::string m10k_why; // B1: an M10K block becomes a cell when it decodes
     if (o.bt == CV::M10K && m10k::unfit_block(cv, o.pos, o.name, o.bits.invs, oin[e.first], oout[e.first], NL, PK, PL, m10k_why))

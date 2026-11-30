@@ -1,4 +1,5 @@
 #include "alm/packreq.h"
+#include "blocks/mlab/mlab_legal.h"
 
 #include "util/text.h"
 
@@ -165,6 +166,7 @@ AlmReq make_req(const NetCtx &ctx, const ProtoAlm &a) {
     } else if (k == CellKind::MLAB) {
       R.kind = HalfKind::MLAB;
       q.mlab = true;
+      mlab::fill_half_req(nl, uint32_t(H.cell), R.in0, R.in1); // B2: address and write port (docs/mlab.md)
     } else {
       R.kind = HalfKind::LUT;
       R.in0 = support_nets(H.in, H.mask, nullptr, int(H.in.size()));

@@ -1,5 +1,6 @@
 // ALM and LAB legality. Rules and sources: docs/alm.md.
 #include "alm/alm.h"
+#include "blocks/mlab/mlab_legal.h"
 
 #include <algorithm>
 
@@ -257,11 +258,9 @@ bool check_alm(const AlmReq &req, AlmResult &res) {
   // Functions and pins.
   bool found = false;
   if (req.mlab) {
-    found = true; // MLAB memory: the RAM's address/data pins are B2's (docs/alm.md)
-    res.mode[0] = res.mode[1] = HalfMode::ANY;
-    for (int h = 0; h < 2; h++)
-      if (pind[h] != NO_NET)
-        res.pin[h ? PE1 : PE0] = pind[h];
+    if (!mlab::check_alm(req, pind, res)) // B2: docs/mlab.md section 5
+      return false;
+    found = true;
   } else if (lut6) {
     if (req.h[0].kind != HalfKind::LUT)
       return fail("LUT6 topology without a LUT");
@@ -384,6 +383,8 @@ bool check_alm(const AlmReq &req, AlmResult &res) {
   }
   std::sort(s.in.begin(), s.in.end());
   s.in.erase(std::unique(s.in.begin(), s.in.end()), s.in.end());
+  if (req.mlab)
+    mlab::summarize(req, s); // B2: the write port's clock line and inputs
   s.out = req.drives;
   std::sort(s.out.begin(), s.out.end());
   s.out.erase(std::unique(s.out.begin(), s.out.end()), s.out.end());

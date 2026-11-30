@@ -371,7 +371,8 @@ the shell of a decoded design.
   (no reference design uses one).
 - Pads with I/O registers (27 in fdtd2d) are carried as raw options; the
   netlist omits the I/O register.
-- MLAB memory, M10K, DSP, PLL, HPS: opaque (B1-B4, H2).
+- MLAB memory, M10K, DSP, PLL: cells (B1-B4: [m10k.md](m10k.md),
+  [mlab.md](mlab.md), [dsp.md](dsp.md), [pll.md](pll.md)); HPS: opaque (H2).
 - `drc_config` cannot name the driver of some HPS-side wires (Mistral's
   HPS_CLOCKS mapping is incomplete), so those inputs are reported.
 - The 7-input LUT and the two-6-LUT ALM come from the reference designs;
