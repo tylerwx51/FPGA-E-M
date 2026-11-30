@@ -152,7 +152,9 @@ void Sta::build_clocks() {
           for (size_t pi = 0; pi < nl_.pins.size(); pi++) {
             const Pin &pin = nl_.pins[pi];
             const std::string &pn = nl_.port_names[pin.port];
-            if (pin.dir == PinDir::OUT && (pn == "TCKUTAP" || pn == "tck") && pin.net >= NET_FIRST_REAL) {
+            // TCKUTAP from unfit, tckutap on the cyclonev_jtag cell of synthesis (Q1: was missed)
+            if (pin.dir == PinDir::OUT && (pn == "TCKUTAP" || pn == "tckutap" || pn == "tck") &&
+                pin.net >= NET_FIRST_REAL) {
               nets.push_back(pin.net);
               found = true;
             }
@@ -347,10 +349,7 @@ void Sta::clock_arrivals(DelayModel &model) {
       }
   // Inverted uses of a clock get their own clock entry (the falling edge).
   std::unordered_map<int, int> inv_clock;
-  auto clock_for = [&](int32_t net) -> int {
-    int c = net_clock_[size_t(net)];
-    if (c < 0 || !net_clock_inv_[size_t(net)])
-      return c;
+  auto inv_of = [&](int c) -> int {
     auto it = inv_clock.find(c);
     if (it != inv_clock.end())
       return it->second;
@@ -364,6 +363,12 @@ void Sta::clock_arrivals(DelayModel &model) {
     clocks_.push_back(d);
     inv_clock[c] = int(clocks_.size() - 1);
     return int(clocks_.size() - 1);
+  };
+  auto clock_for = [&](int32_t net) -> int {
+    int c = net_clock_[size_t(net)];
+    if (c < 0 || !net_clock_inv_[size_t(net)])
+      return c;
+    return inv_of(c);
   };
   while (!q.empty()) {
     int32_t n = q.front();
@@ -458,6 +463,13 @@ void Sta::clock_arrivals(DelayModel &model) {
       counts.opaque_unclocked++;
       continue;
     }
+    // The hard JTAG block (Q1, docs/timing.md 4): its TMS/TDI outputs are the
+    // pins, which the JTAG controller changes on the falling edge of TCK, and
+    // the TAP takes TDO from tdoutap on the falling edge (IEEE 1149.1). So
+    // both sides of the block are timed by TCK's falling edge; the delays
+    // are still the placeholder ones.
+    if (type == "cyclonev_jtag" || type == "QCV_OPAQUE_CTRL")
+      clk = inv_of(clk);
     for (uint32_t p = c.pin_begin; p < c.pin_end; p++) {
       const Pin &pin = nl_.pins[p];
       if (pin.net < NET_FIRST_REAL || net_clock_[size_t(pin.net)] >= 0)

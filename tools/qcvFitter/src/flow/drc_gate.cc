@@ -532,7 +532,7 @@ std::vector<DrcRule> run_drc(Device &dev, const DrcInput &in) {
   drc_blocks(dev, in, R); // F2a: D12-D14 (flow/drc_blocks.cc)
 
   // ---- D11: timing ----------------------------------------------------------
-  DrcRule &d11 = rule("D11", "no failing constrained setup path in the timing report (.sta)");
+  DrcRule &d11 = rule("D11", "no failing constrained setup or hold path in the timing report (.sta)");
   if (in.sta_text.empty())
     d11.not_run = "no .sta given";
   else {
@@ -547,6 +547,21 @@ std::vector<DrcRule> run_drc(Device &dev, const DrcInput &in) {
         std::string line = "clock " + std::string(t[1]) + ": worst slack " + std::string(t[2]) + " ps, " +
                            std::string(t[5]) + " failing endpoints";
         if (wns < 0 || failing > 0) {
+          if (in.allow_timing_fail)
+            d11.notes.push_back(line + " (allowed by --allow-timing-fail)");
+          else
+            d11.errors.push_back(line);
+        } else
+          d11.notes.push_back(line);
+      }
+      // Hold (Q1): `meta hold <clock> <WHS> <THS> <endpoints> <failing>`.
+      if (t.size() >= 7 && t[0] == "meta" && t[1] == "hold") {
+        d11.checked++;
+        long whs = std::stol(std::string(t[3]));
+        long failing = std::stol(std::string(t[6]));
+        std::string line = "clock " + std::string(t[2]) + ": worst hold slack " + std::string(t[3]) + " ps, " +
+                           std::string(t[6]) + " failing hold endpoints";
+        if (whs < 0 || failing > 0) {
           if (in.allow_timing_fail)
             d11.notes.push_back(line + " (allowed by --allow-timing-fail)");
           else

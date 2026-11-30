@@ -761,7 +761,7 @@ size_t Router::timing_update(int it, double &secs) {
     for (Conn &c : conns) {
       if (c.net >= crit.size() || c.idx >= crit[c.net].size())
         continue;
-      c.crit = std::min(O.crit_max, std::max(0.f, crit[c.net][c.idx]));
+      c.crit = std::min(it > O.timing_dense ? O.crit_max_tail : O.crit_max, std::max(0.f, crit[c.net][c.idx]));
       if (it == 0 || c.sink == NO_ID || c.crit < O.crit_reroute || ctx.la_delay.empty() || g.type(c.sink) != CV::GOUT)
         continue;
       const Net &n = nets[c.net];
@@ -1051,6 +1051,9 @@ Result Router::run() {
                 hot[size_t(x) * 128 + size_t(y)] = 1;
             }
     }
+    if (use_hook && it == O.timing_dense && O.crit_max_tail < O.crit_max)
+      for (Conn &c : conns)
+        c.crit = std::min(c.crit, O.crit_max_tail);
     pres_fac = std::min(O.pres_max, pres_fac * O.pres_mult);
   }
 

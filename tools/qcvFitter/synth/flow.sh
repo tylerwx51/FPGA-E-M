@@ -58,10 +58,12 @@ chtype -set \$mul t:\$__soft_mul
 $mul -D DSP_A_MAXWIDTH=9 -D DSP_B_MAXWIDTH=9 -D DSP_A_MINWIDTH=4 -D DSP_B_MINWIDTH=4 -D DSP_NAME=__MUL9X9
 chtype -set \$mul t:\$__soft_mul
 alumacc
-# qcv (Q1): sums of three or more operands (\$macc, e.g. (a - b) - (c - d)) -> a carry-save
-# layer of \$fa and one \$alu, which arith_alm_map puts on a carry chain; left as \$macc they
-# were lowered later to LUT ripple adders (one LUT level per bit, docs/timing.md)
+# qcv (Q1): sums of three or more operands (\$macc, e.g. the curl (a - b) - (c - d)) -> a
+# carry-save layer and one final adder in LUTs as a Sklansky prefix adder (log depth). Left as
+# \$macc they became LUT ripple adders (one LUT level per bit); on carry chains they routed
+# badly (docs/timing.md 3.2)
 ${QCV_NO_MACCMAP:+# }maccmap
+${QCV_NO_MACCMAP:+# }techmap -map +/techmap.v -map +/choices/sklansky.v t:\$alu n:*maccmap* %i
 ${QCV_NOIOPAD:+# }iopadmap -bits -outpad MISTRAL_OB I:PAD -inpad MISTRAL_IB O:PAD -toutpad MISTRAL_IO OE:O:PAD -tinoutpad MISTRAL_IO OE:O:I:PAD A:top
 techmap -map +/intel_alm/common/arith_alm_map.v -map +/intel_alm/common/dsp_map.v
 opt

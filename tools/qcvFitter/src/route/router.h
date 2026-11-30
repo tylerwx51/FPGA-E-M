@@ -78,6 +78,7 @@ struct Options {
   bool timing = false;      // use criticalities: cost = (1-c) congestion + c delay
   float delay_norm = 1.0f / 200; // ps -> cost units for the delay term
   float crit_max = 0.99f;   // criticalities are capped here, so congestion always counts a little
+  float crit_max_tail = 0.99f; // ... and here after timing_dense iterations (the congestion end game)
   TimingHook *hook = nullptr; // timing feedback (with timing); null: the sinks' fixed criticalities
   int timing_every = 1;     // call the hook after every N-th iteration after timing_dense (and before the first)
   int timing_until = 1000000; // ... up to this iteration

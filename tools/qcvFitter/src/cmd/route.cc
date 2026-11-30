@@ -226,6 +226,8 @@ int cmd_route(int argc, char **argv) {
       ro.delay_norm = 1.f / float(atof(val()));
     else if (a == "--crit-max")
       ro.crit_max = float(atof(val()));
+    else if (a == "--crit-max-tail")
+      ro.crit_max_tail = float(atof(val()));
     else if (a == "--reroute")
       fo.reroute = true;
     else if (a == "--permute-alm")
