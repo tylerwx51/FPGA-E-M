@@ -802,6 +802,8 @@ PackedNetlist prepack(const Netlist &nl, const PrepackOptions &opt, PrepackStats
         b.type = "FPLL", b.roles = {{"pll", C.name}};
       else if (ty.find("soc_system") != std::string::npos)
         b.type = "HPS_CLOCKS_RESETS", b.roles = {{"hps", C.name}};
+      else if (ty == "cyclonev_jtag") // B5: hard JTAG block (src/blocks/jtag)
+        b.type = "CTRL", b.roles = {{"jtag", C.name}};
       else if (ty.find("sld_virtual_jtag") != std::string::npos)
         b.type = "JTAG", b.roles = {{"vjtag", C.name}};
       else if (ty.find("altsource_probe") != std::string::npos)

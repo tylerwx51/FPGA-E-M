@@ -5,6 +5,7 @@
 #include "asm/labcodec.h"
 #include "asm/lnetlist.h"
 #include "asm/periph.h"
+#include "blocks/jtag/jtag.h"
 #include "netlist/netlist.h"
 #include "physnet.h"
 #include "util/text.h"
@@ -871,6 +872,9 @@ UnfitResult unfit(const CV &cv, const UnfitOptions &opt) {
     OpaqueBlock &o = e.second;
     if (o.bits.muxes.empty() && o.bits.invs.empty() && o.bits.mlab_ram < 0 && !oin.count(e.first) &&
         !oout.count(e.first))
+      continue;
+    std::string jtag_why; // B5: the hard JTAG block becomes a cyclonev_jtag cell (src/blocks/jtag)
+    if (o.bt == CV::CTRL && jtag::unfit_ctrl(o.name, o.pos, o.bits, oin[e.first], oout[e.first], NL, PK, PL, jtag_why))
       continue;
     std::string type = std::string("QCV_OPAQUE_") + CV::block_type_names[o.bt];
     bool ports = oin.count(e.first) || oout.count(e.first);

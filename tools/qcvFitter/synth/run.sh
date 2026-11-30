@@ -33,6 +33,7 @@ rtl="gen/fdtd_pkg.sv rtl/host_if.sv rtl/snap.sv rtl/ram_tdp.sv $O/rom.sv rtl/fif
 bb="--blackboxed-module soc_system --blackboxed-module altera_pll --blackboxed-module sld_virtual_jtag --blackboxed-module altsource_probe"
 
 . "$ROOT/tools/qcvFitter/synth/flow.sh"
+. "$ROOT/tools/qcvFitter/synth/jtag.sh"   # B5: JTAG IP library, vendor black boxes, SLD hub
 cat > "$O/synth.ys" <<YS
 read_verilog -lib +/intel_alm/common/alm_sim.v +/intel_alm/common/misc_sim.v
 read_slang -DQCV_HEXROM --top fdtd2d_top $bb $STUBS $rtl
@@ -42,6 +43,7 @@ read_slang -DQCV_HEXROM --top fdtd2d_top $bb $STUBS $rtl
 # opt_clean delete the snapshot node). Fix from gates/G4 (FLOW=fixed).
 read_verilog -sv -lib $STUBS
 hierarchy -top fdtd2d_top
+$(qcv_jtag_hub fdtd2d_top "$O")
 setattr -set keep 1 t:altsource_probe t:sld_virtual_jtag t:altera_pll t:soc_system
 $(qcv_flow fdtd2d_top)
 tee -q -o $O/stat.txt stat

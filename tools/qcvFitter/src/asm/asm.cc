@@ -3,6 +3,7 @@
 #include "asm/devextra.h"
 #include "asm/labcodec.h"
 #include "asm/periph.h"
+#include "blocks/jtag/jtag.h"
 #include "formats/common.h"
 #include "util/text.h"
 
@@ -672,6 +673,10 @@ AsmResult assemble(CV &cv, const Netlist &nl, const PackedNetlist &pk, const Pla
         set_mlab_ram_bit(cv, pos, bi->second.mlab_ram);
       for (auto &rb : bi->second.raw)
         set_raw_bit(cv, rb);
+      continue;
+    }
+    if (s.bt == CV::CTRL) { // B5: hard JTAG block (src/blocks/jtag)
+      jtag::asm_ctrl(cv, nl, B, s, R.errors);
       continue;
     }
     if (s.bt == CV::GPIO) {
