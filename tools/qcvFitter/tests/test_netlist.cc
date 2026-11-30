@@ -17,7 +17,16 @@ static size_t count(const Netlist &nl, CellKind k) {
 }
 
 static void test_small() {
-  Netlist nl = read_yosys_json(QCV_TEST_DIR "/data/small.json");
+  ReadOptions raw;
+  raw.fitter_rewrites = false; // Yosys's netlist as written
+  Netlist nl = read_yosys_json(QCV_TEST_DIR "/data/small.json", raw);
+  {
+    // F2c: the stages' read adds one constant-0 driver for the M10K's 12
+    // write data bits tied to 0 (m10k::tie_constant_data), nothing else.
+    Netlist fit = read_yosys_json(QCV_TEST_DIR "/data/small.json");
+    CHECK_EQ(fit.cells.size(), nl.cells.size() + 1);
+    CHECK_EQ(count(fit, CellKind::NOT), count(nl, CellKind::NOT) + 1);
+  }
   CHECK_EQ(nl.top, std::string("small"));
   CHECK_EQ(count(nl, CellKind::FF), size_t(24));
   CHECK_EQ(count(nl, CellKind::ALUT_ARITH), size_t(8));
@@ -60,8 +69,9 @@ static void test_small() {
     }
   }
   // Same file, same names and hash.
-  Netlist again = read_yosys_json(QCV_TEST_DIR "/data/small.json");
+  Netlist again = read_yosys_json(QCV_TEST_DIR "/data/small.json", raw);
   CHECK_EQ(again.hash, nl.hash);
+  CHECK_EQ(read_yosys_json(QCV_TEST_DIR "/data/small.json").hash, read_yosys_json(QCV_TEST_DIR "/data/small.json").hash);
   CHECK(nl.hash != 0);
 }
 

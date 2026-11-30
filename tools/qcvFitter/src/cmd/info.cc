@@ -96,6 +96,7 @@ int cmd_info(int argc, char **argv) {
   Timer t;
   ReadOptions ro;
   ro.top = top;
+  ro.fitter_rewrites = false; // F2c: Yosys's netlist as written (the stages see the rewritten one)
   Netlist nl = read_yosys_json(json, ro);
   double load_s = t.secs();
   printf("netlist   %s (top %s)\n", json.c_str(), nl.top.c_str());

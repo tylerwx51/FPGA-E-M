@@ -321,6 +321,7 @@ struct Loader {
   std::vector<std::string> stack;
 
   Loader(JsonCursor &jc, const std::string &f) : j(jc), fname(f) {}
+  bool rewrites = true; // F2c
 
   const ModuleInfo &info(const std::string &name) {
     for (const auto &m : mods)
@@ -531,8 +532,10 @@ struct Loader {
                           " (a module port feed-through); it has no pins");
       uf.clear();
     }
-    m10k::tie_constant_data(nl, notes); // F2c: constant-0 M10K write data gets a driver (m10k_ties.cc)
-    hps::rewrite_netlist(nl, notes); // F2c: waitrequest inversion, h2f_reset clock buffer (blocks/hps/hps_netlist.h)
+    if (rewrites) {
+      m10k::tie_constant_data(nl, notes); // F2c: constant-0 M10K write data gets a driver (m10k_ties.cc)
+      hps::rewrite_netlist(nl, notes);
+    } // F2c: waitrequest inversion, h2f_reset clock buffer (blocks/hps/hps_netlist.h)
     nl.finalize();
     for (auto &n : notes)
       if (nl.issues.size() < 200)
@@ -546,6 +549,7 @@ struct Loader {
 Netlist read_yosys_json_buffer(const char *data, size_t size, const std::string &fname, const ReadOptions &opt) {
   JsonCursor j(data, size, fname);
   Loader L(j, fname);
+  L.rewrites = opt.fitter_rewrites;
   std::vector<ModuleInfo> &mods = L.mods;
   std::string_view k;
   j.begin_object();
