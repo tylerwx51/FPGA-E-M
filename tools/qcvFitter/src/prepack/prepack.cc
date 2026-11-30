@@ -14,6 +14,7 @@
 //   6. the rest into register-only ALMs (route-through LUT + pin path)
 //   7. MLAB groups, blocks
 #include "prepack/prepack.h"
+#include "blocks/dsp/dsp.h"
 
 #include "alm/packreq.h"
 #include "device/device.h"
@@ -695,9 +696,12 @@ PackedNetlist prepack(const Netlist &nl, const PrepackOptions &opt, PrepackStats
   st = PrepackStats();
   Packer P(nl, opt, st);
   P.alm_of.assign(nl.cells.size(), -1);
+  dsp::PrepackResult dspr = dsp::prepack_blocks(nl, opt.dsp_regs); // B3: blocks, and the FFs/NOTs they absorb
   P.fold_inverters();
+  for (uint32_t c : dspr.taken) if (nl.cells[c].kind == CellKind::NOT) P.ctx.absorbed[c] = 1, st.not_kept--; // B3: DATA_INV
   P.build_functions();
   P.index_ffs();
+  for (uint32_t c : dspr.taken) if (nl.cells[c].kind == CellKind::FF) P.ff_done[c] = 1; // B3
   P.pack_chains();
   st.alm_arith = P.alms.size();
   P.pack_luts();
@@ -781,16 +785,15 @@ PackedNetlist prepack(const Netlist &nl, const PrepackOptions &opt, PrepackStats
   }
 
   // Blocks.
-  std::vector<uint32_t> muls;
   for (uint32_t c = 0; c < nl.cells.size(); c++) {
     const Cell &C = nl.cells[c];
     PackedBlock b;
     b.name = C.name;
     switch (C.kind) {
     case CellKind::M10K: b.type = "M10K"; b.roles = {{"ram", C.name}}; break;
-    case CellKind::MUL27X27: b.type = "DSP"; b.roles = {{"m27", C.name}}; break;
+    case CellKind::MUL27X27:
     case CellKind::MUL18X18:
-    case CellKind::MUL9X9: muls.push_back(c); continue;
+    case CellKind::MUL9X9: continue; // B3: dsp::prepack_blocks
     case CellKind::IB:
     case CellKind::OB:
     case CellKind::IO: b.type = "GPIO"; b.roles = {{"pad", C.name}}; break;
@@ -814,16 +817,8 @@ PackedNetlist prepack(const Netlist &nl, const PrepackOptions &opt, PrepackStats
     }
     out.blocks.push_back(b);
   }
-  // DSP: two 18x18 (or 9x9) multipliers per block, in netlist order (B3 refines).
-  for (size_t i = 0; i < muls.size(); i += 2) {
-    PackedBlock b;
-    b.name = nl.cells[muls[i]].name;
-    b.type = "DSP";
-    b.roles.push_back({"m0", nl.cells[muls[i]].name});
-    if (i + 1 < muls.size())
-      b.roles.push_back({"m1", nl.cells[muls[i + 1]].name});
-    out.blocks.push_back(b);
-  }
+  out.blocks.insert(out.blocks.end(), dspr.blocks.begin(), dspr.blocks.end()); // B3: pairing rule, docs/dsp.md
+  st.dsp_text = dspr.st.text();
   st.blocks = out.blocks.size();
   st.alms = out.alms.size();
   st.cells = nl.cells.size();
@@ -889,6 +884,7 @@ std::string PrepackStats::text() const {
   snprintf(b, sizeof b, "\nLABs      %zu estimated (%zu logic ALMs / 10, plus %zu MLAB memory LABs); %zu blocks\n",
            size_t((logic_alms + 9) / 10) + labs_mlab, logic_alms, labs_mlab, blocks);
   s += b;
+  s += dsp_text;
   return s;
 }
 
