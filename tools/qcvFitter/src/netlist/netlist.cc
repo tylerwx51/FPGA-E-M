@@ -14,6 +14,8 @@ static_assert(sizeof(kind_names) / sizeof(kind_names[0]) == size_t(CellKind::COU
 const char *cell_kind_name(CellKind k) { return kind_names[size_t(k)]; }
 
 CellKind cell_kind_from_type(std::string_view t, bool is_blackbox) {
+  if (t == "QCV_M10K") // qcvFitter's M10K cell (src/blocks/m10k/qcv_m10k_sim.v), from unfit or the Yosys flow
+    return CellKind::M10K;
   if (t.substr(0, 8) == "MISTRAL_") {
     std::string_view s = t.substr(8);
     for (size_t i = 0; i < size_t(CellKind::BLACKBOX); i++)

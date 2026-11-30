@@ -1,4 +1,4 @@
-// B1 unit tests: M10K settings table, contents layout, encode/decode of every
+// B1/F2b unit tests: M10K settings table, contents layout, encode/decode of every
 // supported configuration, Mistral's setters, rejections.
 #include "blocks/m10k/m10k.h"
 #include "check.h"
@@ -18,16 +18,19 @@ struct Conf {
   bool outreg;
   int rdclk;
   bool ce, re;
+  bool tdp = false, ce_inv = false;
 };
 
 Cell make(const Conf &k, std::mt19937 &rng, int32_t &next) {
   Cell c;
   c.rom = k.rom;
+  c.tdp = k.tdp;
   c.dbits = k.dbits;
   c.outreg = k.outreg;
   c.rdclk = k.rdclk;
   c.rdw_old = !k.rom && k.rdclk == 0;
   c.we_inv = !k.rom && (rng() & 1);
+  c.ce_inv = k.ce_inv;
   c.resize();
   c.clk0 = next++;
   if (k.rdclk)
@@ -51,6 +54,15 @@ Cell make(const Conf &k, std::mt19937 &rng, int32_t &next) {
       if (rng() % 4)
         c.wdata[size_t(i)] = next++;
   }
+  if (k.tdp) { // port A reads, port B writes data that it never writes (as Quartus wires it)
+    c.b_we = K0;
+    for (int i = 0; i < c.dbits; i++) {
+      if (rng() % 4)
+        c.a_rdata[size_t(i)] = next++;
+      if (rng() % 2)
+        c.b_wdata[size_t(i)] = next++;
+    }
+  }
   for (auto &b : c.init)
     b = uint8_t(rng() & 1);
   return c;
@@ -62,7 +74,7 @@ int main() {
   std::mt19937 rng(1);
 
   // ---- contents layout ----
-  for (int w : {2, 5, 10, 20, 40}) {
+  for (int w : {1, 2, 5, 10, 20, 40}) {
     std::vector<uint8_t> init(size_t(1 << abits_of(w)) * size_t(w));
     for (auto &b : init)
       b = uint8_t(rng() & 1);
@@ -87,6 +99,10 @@ int main() {
     bool canon = true;
     rows_to_contents(2, r2, &canon);
     CHECK(!canon);
+    // 8192 x 1, word 5: 2-bit word 2 bit 1 = row 0 lane 5*1 + 1 = 6 = stored bit 24 (PERM[24] = 6).
+    std::vector<uint8_t> i1(8192, 0);
+    i1[5] = 1;
+    CHECK_EQ(contents_to_rows(1, i1)[0], ((uint64_t(1) << 40) - 1) & ~(uint64_t(1) << 24));
   }
 
   // ---- every supported configuration: encode, decode, same cell ----
@@ -105,6 +121,17 @@ int main() {
   confs.push_back({false, 40, false, 1, true, false});
   confs.push_back({true, 40, true, 0, false, false});
   confs.push_back({true, 40, false, 0, false, false});
+  // F2b: the live-view fit, the 8-lane fit, and what the Yosys flow emits as QCV_M10K
+  for (int w : {2, 5, 10, 20}) {
+    confs.push_back({false, w, true, 0, false, true});        // field RAM (live-view fit), RE either
+    confs.push_back({false, w, false, 1, false, false});      // the flow's dual-clock RAM
+    confs.push_back({false, w, true, 1, false, true});
+    confs.push_back({false, w, true, 0, false, false, true});  // display buffer (Quartus)
+    confs.push_back({false, w, false, 0, false, false, true}); // display buffer (the flow)
+  }
+  confs.push_back({false, 40, false, 1, false, false});        // the flow's ram_dc
+  confs.push_back({true, 1, false, 0, true, false});           // 8192 x 1 ROM (8-lane fit), CE
+  confs.push_back({true, 1, false, 0, true, false, false, true}); // ... CE inverted
   Device dev;
   CV &cv = dev.cv();
   cv.clear();
@@ -180,13 +207,42 @@ int main() {
     CHECK(!decode(s2, in, out, d, pd, why));
     Cell w = c;
     w.dbits = 1;
-    CHECK(!encode(w, pc, s, err)); // 8192 x 1: no reference data
+    w.resize();
+    CHECK(!encode(w, pc, s, err)); // 8192 x 1 RAM: only a ROM has a Quartus sample
     Cell r = c;
-    r.rdclk = 0;
+    r.rom = true;
+    r.re = NOPIN;
     r.outreg = true;
-    r.ce = NOPIN;
-    pc.ce = -1;
-    CHECK(!encode(r, pc, s, err)); // outreg without CE on a 20-bit SDP: not in the table
+    PinChoice pr{-1, -1, 0};
+    CHECK(!encode(r, pr, s, err)); // ROM with CE and output register: not in the table
+    // True dual port beyond the Quartus sample: port B writing, two clocks, CE, read enables.
+    Conf kt{false, 10, false, 0, false, false, true};
+    Cell t = make(kt, rng, next);
+    PinChoice pt{0, -1, -1};
+    CHECK(encode(t, pt, s, err));
+    Cell t1 = t;
+    t1.b_we = next++;
+    CHECK(!encode(t1, pt, s, err));
+    t1 = t;
+    t1.b_we = NOPIN; // always writes
+    CHECK(!encode(t1, pt, s, err));
+    t1 = t;
+    t1.rdclk = 1;
+    t1.clk1 = next++;
+    CHECK(!encode(t1, pt, s, err));
+    t1 = t;
+    t1.a_re = next++;
+    CHECK(!encode(t1, pt, s, err));
+    t1 = t;
+    t1.ce = next++;
+    PinChoice ptc{0, -1, 0};
+    CHECK(!encode(t1, ptc, s, err));
+    // Inverted CE without a CE net.
+    Cell ci = c;
+    ci.ce = NOPIN;
+    ci.ce_inv = true;
+    PinChoice pci{0, 0, -1};
+    CHECK(!encode(ci, pci, s, err));
     // Narrow mode with lanes that do not carry the same net.
     Conf k5{false, 5, true, 0, true, true};
     Cell c5 = make(k5, rng, next);
