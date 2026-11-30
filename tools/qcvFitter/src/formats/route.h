@@ -1,7 +1,7 @@
 // Routing (.route): per net, a tree of Mistral routing nodes and the block
 // input ports it serves. May be partial and relative to a tile origin.
 //
-//   net NAME [L]
+//   net NAME [L] [region=R]
 //   NODE PARENT|-          one line per routing node, after its parent; "-" = a root
 //   pin PORTNODE           block input this net reaches, e.g. LAB.12.30.3:A
 //
@@ -20,6 +20,7 @@ namespace qcv {
 struct RoutedNet {
   std::string name;
   bool locked = false;
+  std::string region;           // `region=NAME` on the net line: confine the net's nodes ("" = default-region)
   std::vector<Node> nodes;      // tree in file order, every parent before its children
   std::vector<int32_t> parent;  // index into nodes, -1 for a root
   std::vector<PortNode> pins;   // sinks: block input ports reached

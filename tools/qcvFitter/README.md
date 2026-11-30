@@ -8,8 +8,9 @@ Status: K1, the foundation. The netlist, `.qsf` and `.sdc` readers, the
 device model, the stage file formats and `qcvfitter info` work. K2: prepack
 and the ALM/LAB legality model ([docs/alm.md](docs/alm.md)). K6: `asm`
 (stage files -> `.rbf`) and `unfit` (`.rbf` -> stage files) work and
-reproduce Quartus bitstreams bit for bit ([docs/asm.md](docs/asm.md)). The
-other stage commands are stubs.
+reproduce Quartus bitstreams bit for bit ([docs/asm.md](docs/asm.md)). K4: `qcvfitter
+route` routes ([docs/router.md](docs/router.md)). The other stage commands
+are stubs.
 
 ## Build and test
 
@@ -44,6 +45,7 @@ Tests (`tests/`):
 | `alm_quartus_*` | the legality model accepts every ALM and LAB of the Quartus bitstreams in `/tmp/fitlab` and `hw/fdtd2d/build/qfit-base` (skipped when absent) |
 | `asm`, `asm_handmade` | K6: LAB encoder against decoder on synthetic logic, side file, DQS16 slots, design rules; a hand-written counter routed, assembled and decoded |
 | `k6_*` (`tests/k6.cmake`) | K6 round trips of the Quartus reference bitstreams, simulation of the decoded netlists against the RTL, a LUT edit through asm, the hand-written design simulated (skipped without `/tmp/fitlab` and `base.rbf`) |
+| `route`, `route_calib*` (K4) | router and independent checker: Quartus's routing of the calibration designs reduced to endpoints (`data/route/`), rerouted from scratch, with LUT input permutation, locked clocks, 90% locked, a region, boundary pins; the checker is shown to catch corrupted results |
 
 ## Commands
 
@@ -56,7 +58,8 @@ qcvfitter prepack --validate-rbf <quartus.rbf>           check every ALM/LAB of 
 qcvfitter unfit <in.rbf> -o <prefix> [--pin f]     bitstream -> .json .pack .place .route .bits (K6)
 qcvfitter asm <json> <pack> <place> <route> [--bits f] [--qsf f] -o <out.rbf>   stage files -> .rbf (K6)
 qcvfitter asm --compare <a.rbf> <b.rbf>              differing configuration bits by class
-qcvfitter place | route | sta | drc | bitsim             stubs
+qcvfitter route ...                                     negotiated-congestion router (K4, docs/router.md)
+qcvfitter place | sta | drc | bitsim                    stubs
 ```
 
 `info` prints the load time and peak memory, cell counts by type (the
