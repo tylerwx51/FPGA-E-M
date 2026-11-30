@@ -158,6 +158,21 @@ block <name> <TYPE> <role>=<cell>...
 - `x.*`: extension keys for later packages, kept verbatim. Unknown keys
   without `x.` are an error, so typos do not pass silently.
 
+**K6 keys** (written by `unfit`, read by `asm`; docs/asm.md section 4):
+
+- `x.h.<MUX>[.<alm>]=<value>` on the first ALM object of a LAB: a hint,
+  Quartus's value of a LAB mux the logic leaves free (`<alm>` absent for a
+  LAB-wide mux). `asm` applies it only where its encoder marks the setting
+  free; `TMODE`/`BMODE`/`x_FEEDBACK_SEL` hints are tried first by its LUT
+  arrangement search. A hint never changes logic: asm decodes what it
+  encoded and compares.
+- `x.dc.<alm>=<16 hex>`: values for the LUT-mask bits of that ALM that no
+  used output reads.
+
+What one ALM and one LAB can encode (inputs, LUT arrangements, adders,
+register pairing, LAB control lines, carry chains and bypass) is in
+docs/asm.md section 3; the packer's legality rules are checked against it.
+
 **Rules** (`PackedNetlist::validate()`): object names are unique across all
 kinds; a cell appears at most once; a half holds at most one of lut, arith
 and mlab; `lut6` excludes both halves' lut slots; chain and lab members
@@ -177,7 +192,7 @@ Roles name the cells:
 | `M10K` | `ram` |
 | `DSP` | `m0` and `m1` (two `MUL18X18` or `MUL9X9`), or `m27` (`MUL27X27`) |
 | `GPIO` | `pad` (`MISTRAL_IB/OB/IO`), optionally `ff.in`, `ff.out`, `ff.oe` (I/O registers, `FAST_OUTPUT_REGISTER`) |
-| `CMUXHG`/`CMUXVG`/`CMUXCR`/`CBUF` | `buf` (`MISTRAL_CLKBUF`) |
+| `CMUXHG`/`CMUXVG`/`CMUXCR`/`CMUXHR`/`CMUXVR`/`CBUF` | `buf` (`MISTRAL_CLKBUF`); on a clock mux, site z = the output used (K6) |
 | `FPLL` | `pll` (`altera_pll`) |
 | `HPS_*` | `hps` (`soc_system`; how its ports split over the HPS blocks is H2's) |
 | `JTAG` | `vjtag`, `probe` (B5) |
@@ -185,6 +200,33 @@ Roles name the cells:
 Block roles are free-form identifiers. Values are cell names, or anything
 under an `x.` role. This table is the convention, and B1 to B5 may extend
 it.
+
+K6 block keys:
+
+- `GPIO`: `x.io.<MUX>=<v>` (a GPIO mux of the pad), `x.dqs.<MUX>=<v>` (a
+  DQS16 mux in the pad's slot), `x.inv.<PORT>=0|1` (the inverter on a pad
+  input, e.g. `OEIN.1`); `<v>` = `default` restores Mistral's default. Keys
+  are only written for options beyond what a 3.3-V LVTTL pad of its
+  direction gets anyway (docs/asm.md section 5).
+- clock muxes: `x.cm.<MUX>=<v>` for other settings of the buffer's output.
+- `x.opaque=1`: a block K6 does not decode, carried as raw settings in the
+  side file (below); role `cell` names its `QCV_OPAQUE_<BT>` netlist cell
+  when it has ports in use.
+
+**Side file `.bits`** (opaque blocks; named by the `.pack` header line
+`meta bits <file>`, relative to the `.pack`, or given to asm with `--bits`):
+
+```
+qcv-bits 1
+netlist <hash>
+oram <strip> <40-bit hex>        # option RAM of the source (32 lines)
+block <pack block name>          # then the block's settings:
+bmux <MUX> <midx|-> <value>      # mux name, number, 0/1, or 0x<hex> (RAM)
+inv <routing node> <0|1>         # inverter on one of its inputs
+mlab_ram <0|1>                   # MLAB memory-mode bit (G3 class e)
+pbit <strip> <index> <0|1>       # raw peripheral-RAM bit (absolute)
+cbit <x> <y> <0|1>               # raw CRAM bit (absolute)
+```
 
 **Names.** Prepack must name objects deterministically from the netlist, so
 that names are stable across runs. The recommended form is the name of the
@@ -243,7 +285,28 @@ pin LAB.88.36.4:F0             # block input this net reaches
 - `L` on a net means locked: the router must not rip it up.
 - Net names are netlist net names. `qcvfitter rbf2route` exports a Quartus
   bitstream's routing with names `$phys:<root node>` and `netlist -`, as
-  reference data.
+  reference data. `qcvfitter unfit` exports it with netlist names
+  (docs/asm.md).
+- **One net, several drivers' trees.** A netlist net that leaves its block
+  on several output ports has one root per port, for example register 1 of
+  an ALM half on `FFT1` (general routing) and `FFT1L` (the LAB's local
+  lines). asm sets each port to carry that signal (`xDFFk`).
+- **LAB control signals** appear as pin lines on the LAB-wide ports
+  `LAB.x.y:CLKIN.0|1` (clocks from the global network), `LAB.x.y:DATAIN.0-3`
+  (enables, synchronous clear and load, clocks or clears from general
+  routing) and `LAB.x.y:ACLR.0|1` (global async clears). Which DATAIN a
+  signal is on fixes what it can be: an enable on DATAIN.2/3/0 serves clock
+  line 0/1/2, a synchronous clear is on DATAIN.3 or .1, a load on DATAIN.1 or
+  .2 (table in docs/asm.md section 3). Inversions are not in the route: the
+  netlist's `MISTRAL_NOT` on a register's control pin becomes the line's
+  inversion bit.
+- **Dedicated connections** without routing nodes (a clock pin into a clock
+  mux, a PLL output into a clock mux) are a net with no nodes and a pin line
+  naming the input: `CMUXVG.42.0:CLKPIN.1`, `...:PLLIN.n`. The pin line is
+  what tells asm which clock-mux input a buffer uses.
+- Pads in a bank of the hard memory controller are reached through its
+  bypass ports: their pin lines name the HMC port (`HMC.25.0:IOINTDQDOUT.136`),
+  not the GPIO one.
 
 ## 6. `.sta`: timing (sta → place, route; report)
 
@@ -291,6 +354,7 @@ directly, and qcvFitter compiles them from `tools/qfit/src`. The layer adds:
    `clk`, and Quartus picked pads for `q_out[*]`. Either the placer
    chooses legal pads (K3), or the acceptance runs take Quartus's
    `calib.pin` as fixed `L` placements. K3 and K6 should agree on which.
+   (K6 reads `calib.pin` for port names: `unfit --pin`.)
 2. **Block sites other than LAB and GPIO.** The site slot z is 0 for M10K,
    DSP and the rest. Mistral's DSP block spans two tiles; the site is the
    tile `dsp_get_pos()` lists, and some DSP ports sit on y+1 with a
@@ -299,14 +363,22 @@ directly, and qcvFitter compiles them from `tools/qfit/src`. The layer adds:
 3. **MLAB memory packing.** One `MISTRAL_MLAB` (32×1) per ALM half is
    assumed. B2 decides whether that matches the MLAB's 64×10 / 32×20
    modes, and what a `lab mlab` group needs beyond a shared write port.
-4. **Register slot semantics.** Which of ff0/ff1 can take the LUT output
-   directly and which only the E/F pin path (qfit's `xPKREG` conventions) is
-   left to K2 and K6. If they need it, it goes in an `x.` key or a version 2
-   of `.pack`.
-5. **Clock buffers and global routing.** Which `CMUX*` site a
-   `MISTRAL_CLKBUF` takes, and whether global clock trees go in `.route` as
-   ordinary nets (the format allows it, and `rbf2route` exports them so),
-   is for K4 and K6.
+4. **Register slot semantics** (answered by K6, docs/asm.md section 3):
+   both registers of a half can take either the half's LUT/adder output or
+   the half's register pin (top: E0 or F1, bottom: E1 or F0, one choice per
+   half); register f takes the pin when `xPKREG(1-f)` is set. `ff0` leaves
+   on FFx0, `ff1` on FFx1 and FFx1L. Constraints a packer must respect:
+   T0 and B1 share one clock line (clock and enable), so do T1 and B0; the
+   two registers of a half share their pin, `xSLOAD_EN` and `xSCLR_DIS`; a
+   synchronous clear needs the pin path or load enabled; `SDATA` must be the
+   net on the half's register pin. No new key is needed: `asm` derives all
+   of it from the cells and the `.route` pin lines.
+5. **Clock buffers and global routing** (answered by K6, docs/asm.md
+   section 5): a `MISTRAL_CLKBUF` is a block on site `CMUX<..>.x.y.k`, k =
+   the clock-mux output; its input is the input net's pin line on that
+   block (`CLKPIN.n`, `CLKIN.n` or `PLLIN.n`), from which asm sets
+   `INPUT_SEL[k]`. Global and regional clock trees are ordinary `.route`
+   nets rooted at the mux output node.
 6. **HPS (`soc_system`).** The top-level DDR ports have no `.qsf` location
    because they are HPS-dedicated pins. How the black box maps to HPS blocks
    and pins is H2's.

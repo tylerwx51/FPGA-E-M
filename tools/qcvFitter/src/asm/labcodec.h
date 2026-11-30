@@ -115,8 +115,10 @@ struct DecodeNets {
   virtual ~DecodeNets() = default;
 };
 
-// carry_in: net entering ALM 0's carry from the LAB above (its ALM 9 CO), or
-// NONE; share_in likewise. used[alm][half][what] (what as above, 0..2):
+// carry_in: the carry entering the LAB from the LAB above (its carry out:
+// ALM 9's, or ALM 4's for an MLAB with carry bypass), or NONE; share_in
+// likewise. ALM 0 takes it when TTO_DIS is set; ALM 5 of a LAB with carry
+// bypass when BTO_DIS is set. used[alm][half][what] (what as above, 0..2):
 // sources the caller already knows are used (routed outputs).
 DecodeResult decode_lab(const Lab &L, const LabPins &P, DecodeNets &nets, int32_t carry_in, int32_t share_in,
                         const bool used[ALMS_PER_LAB][2][3]);
@@ -134,8 +136,11 @@ struct EncodeResult {
 // `mode_hints`: TMODE/BMODE (and x_FEEDBACK_SEL) settings to try first;
 // the encoder uses them when they realise the logic, and its own order
 // otherwise.
+// carry_out_from_alm4: an MLAB whose carry out (to the LAB below) is ALM 4's
+// (carry bypass of ALMs 5-9).
 EncodeResult encode_lab(block_type_t bt, pos_t pos, const AlmLogic alm[ALMS_PER_LAB], const LabPins &P,
-                        int32_t carry_into_lab, int32_t share_into_lab, const std::vector<Hint> *mode_hints = nullptr);
+                        int32_t carry_into_lab, int32_t share_into_lab, const std::vector<Hint> *mode_hints = nullptr,
+                        bool carry_out_from_alm4 = false);
 // True for the hints encode_lab takes as `mode_hints`.
 bool is_mode_hint(const Hint &h);
 

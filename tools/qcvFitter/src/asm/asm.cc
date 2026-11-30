@@ -509,19 +509,43 @@ AsmResult assemble(CV &cv, const Netlist &nl, const PackedNetlist &pk, const Pla
     pos_t pos = e.first.second;
     auto &AL = logic[pos];
     // Carry from the LAB above: its ALM 9 bottom adder's carry out.
+    // Carry from the LAB above: its ALM 9 bottom adder's carry out, or ALM
+    // 4's for an MLAB with carry bypass (the chain continues from there).
     int32_t cin = NONE, sin = NONE;
     pos_t above = CV::xy2pos(CV::pos2x(pos), CV::pos2y(pos) + 1);
     auto ai = logic.find(above);
-    if (ai != logic.end() && ai->second[9].h[1].kind == HK_ARITH) {
-      cin = ai->second[9].h[1].co;
-      sin = ai->second[9].h[1].share_out;
+    auto takes = [&](int32_t co) {
+      return co != NONE && ((AL[0].h[0].kind == HK_ARITH && AL[0].h[0].ci == co) ||
+                            (AL[5].h[0].kind == HK_ARITH && AL[5].h[0].ci == co));
+    };
+    if (ai != logic.end()) {
+      const HalfLogic &A9 = ai->second[9].h[1], &A4 = ai->second[4].h[1];
+      bool above_mlab = labs.count({int(CV::MLAB), above}) > 0;
+      if (above_mlab && A4.kind == HK_ARITH && takes(A4.co) && !(A9.kind == HK_ARITH && takes(A9.co))) {
+        cin = A4.co;
+        sin = A4.share_out;
+      } else if (A9.kind == HK_ARITH) {
+        cin = A9.co;
+        sin = A9.share_out;
+      }
+    }
+    bool out4 = false;
+    {
+      auto bl = logic.find(CV::xy2pos(CV::pos2x(pos), CV::pos2y(pos) - 1));
+      const HalfLogic &B4 = AL[4].h[1], &B9 = AL[9].h[1];
+      if (bt == CV::MLAB && bl != logic.end() && B4.kind == HK_ARITH)
+        for (int a : {0, 5}) {
+          const HalfLogic &H = bl->second[size_t(a)].h[0];
+          if (H.kind == HK_ARITH && H.ci == B4.co && !(B9.kind == HK_ARITH && H.ci == B9.co))
+            out4 = true;
+        }
     }
     std::vector<Hint> mode_hints;
     if (opt.use_hints)
       for (auto &h : hints[pos])
         if (is_mode_hint(h))
           mode_hints.push_back(h);
-    EncodeResult E = encode_lab(bt, pos, AL.data(), lpins[pos], cin, sin, &mode_hints);
+    EncodeResult E = encode_lab(bt, pos, AL.data(), lpins[pos], cin, sin, &mode_hints, out4);
     std::string where = std::string(CV::block_type_names[bt]) + "." + std::to_string(CV::pos2x(pos)) + "." +
                         std::to_string(CV::pos2y(pos));
     for (auto &er : E.errors)
@@ -588,12 +612,8 @@ AsmResult assemble(CV &cv, const Netlist &nl, const PackedNetlist &pk, const Pla
             if (AL[size_t(a)].h[h].ff[f].used)
               used[a][h][1 + f] = true;
         }
-      if (logic.count(CV::xy2pos(CV::pos2x(pos), CV::pos2y(pos) - 1))) {
-        const HalfLogic &B0 = logic[CV::xy2pos(CV::pos2x(pos), CV::pos2y(pos) - 1)][0].h[0];
-        if (B0.kind == HK_ARITH && B0.ci != NONE && B0.ci == AL[9].h[1].co)
-          used[9][1][0] = true;
-      }
-      DecodeResult D = decode_lab(L, P, nets, L.tto_dis ? cin : NONE, L.tto_dis ? sin : NONE, used);
+      bool takes_in = L.tto_dis || (bt == CV::LAB && !L.bypass_dis && L.bto_dis);
+      DecodeResult D = decode_lab(L, P, nets, takes_in ? cin : NONE, takes_in ? sin : NONE, used);
       for (auto &p : D.problems)
         C.err(where + ": self-check decode: " + p);
       for (int a = 0; a < ALMS_PER_LAB; a++)

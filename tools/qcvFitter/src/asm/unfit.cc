@@ -477,10 +477,13 @@ UnfitResult unfit(const CV &cv, const UnfitOptions &opt) {
     pos_t above = CV::xy2pos(CV::pos2x(pos), CV::pos2y(pos) + 1);
     bool above_ok = labs.count(above) && !opaque_lab.count(above);
     int32_t cin = NONE, sin = NONE;
-    if (above_ok && L.tto_dis) {
-      if (labs.at(above).a[9].arith) {
-        cin = lab_src(above, 9, 1, 3);
-        sin = lab_src(above, 9, 1, 4);
+    bool takes_in = L.tto_dis || (L.bt == CV::LAB && !L.bypass_dis && L.bto_dis);
+    if (above_ok && takes_in) {
+      const Lab &A = labs.at(above);
+      int out_alm = A.bt == CV::MLAB && !A.bypass_dis ? 4 : 9; // MLAB carry bypass: ALM 4 drives the carry out
+      if (A.a[out_alm].arith) {
+        cin = lab_src(above, out_alm, 1, 3);
+        sin = lab_src(above, out_alm, 1, 4);
       } else if (L.a[0].arith)
         // As within a LAB: a LUT-mode ALM is taken to pass carry 0.
         st.notes.push_back(std::string(CV::block_type_names[L.bt]) + "(" + xy(L.x(), L.y()) +
@@ -498,9 +501,13 @@ UnfitResult unfit(const CV &cv, const UnfitOptions &opt) {
     pos_t below = CV::xy2pos(CV::pos2x(pos), CV::pos2y(pos) - 1);
     auto bi = dec.find(below);
     if (bi != dec.end()) {
-      const HalfLogic &H = bi->second.alm[0].h[0];
-      if (H.kind == HK_ARITH && (H.ci == lab_src(pos, 9, 1, 3) || (H.share && H.ain[4] == lab_src(pos, 9, 1, 4))))
-        u[9][1][0] = true;
+      int out_alm = L.bt == CV::MLAB && !L.bypass_dis ? 4 : 9;
+      for (int a : {0, 5}) {
+        const HalfLogic &H = bi->second.alm[a].h[0];
+        if (H.kind == HK_ARITH &&
+            (H.ci == lab_src(pos, out_alm, 1, 3) || (H.share && H.ain[4] == lab_src(pos, out_alm, 1, 4))))
+          u[out_alm][1][0] = true;
+      }
     }
     Nets nets;
     nets.f = [&](int a, int h, int w) { return lab_src(pos, a, h, w); };
@@ -551,7 +558,16 @@ UnfitResult unfit(const CV &cv, const UnfitOptions &opt) {
     std::vector<Hint> hints;
     EncodeResult E;
     if (opt.verify) {
-      E = encode_lab(L.bt, pos, D.alm, pins[pos], carry_in_of[pos].first, carry_in_of[pos].second);
+      bool out4 = false;
+      {
+        pos_t below = CV::xy2pos(CV::pos2x(pos), CV::pos2y(pos) - 1);
+        auto bi2 = dec.find(below);
+        const HalfLogic &B4 = D.alm[4].h[1];
+        if (L.bt == CV::MLAB && bi2 != dec.end() && B4.kind == HK_ARITH)
+          for (int a : {0, 5})
+            out4 |= bi2->second.alm[a].h[0].kind == HK_ARITH && bi2->second.alm[a].h[0].ci == B4.co;
+      }
+      E = encode_lab(L.bt, pos, D.alm, pins[pos], carry_in_of[pos].first, carry_in_of[pos].second, nullptr, out4);
       std::vector<std::string> unexpl;
       hints = diff_hints(E, L, unexpl);
       // Where Quartus chose another LUT arrangement than the encoder's first
@@ -571,7 +587,7 @@ UnfitResult unfit(const CV &cv, const UnfitOptions &opt) {
         modes.push_back({CV::B_FEEDBACK_SEL, a, x.h[1].fb});
       }
       if (!modes.empty()) {
-        E = encode_lab(L.bt, pos, D.alm, pins[pos], carry_in_of[pos].first, carry_in_of[pos].second, &modes);
+        E = encode_lab(L.bt, pos, D.alm, pins[pos], carry_in_of[pos].first, carry_in_of[pos].second, &modes, out4);
         unexpl.clear();
         hints = diff_hints(E, L, unexpl);
         std::set<std::pair<int, int>> fr;

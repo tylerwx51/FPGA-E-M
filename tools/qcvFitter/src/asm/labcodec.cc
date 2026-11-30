@@ -238,6 +238,11 @@ DecodeResult decode_lab(const Lab &L, const LabPins &P, DecodeNets &nets, int32_
   // Arithmetic halves to emit: sum used, or carry/share consumed by an
   // emitted later half. The caller marks ALM 9's bottom carry as used (via
   // used[9][1][0]) when the LAB below continues the chain.
+  // Carry bypass (BYPASS_DIS clear; measured on fdtd2d, docs/asm.md): in a
+  // LAB the carry entering the LAB goes to ALM 5 (when BTO_DIS lets it in),
+  // skipping ALMs 0-4; in an MLAB the LAB's carry out is ALM 4's, skipping
+  // ALMs 5-9 (the caller passes that on to the LAB below).
+  const bool lab_bypass_in = L.bt == CV::LAB && !L.bypass_dis && L.bto_dis;
   bool emit[ALMS_PER_LAB][2] = {};
   bool need_next = false; // the half after the current one is emitted and takes its carry/share
   for (int a = ALMS_PER_LAB - 1; a >= 0; a--) {
@@ -248,7 +253,7 @@ DecodeResult decode_lab(const Lab &L, const LabPins &P, DecodeNets &nets, int32_
         continue;
       }
       emit[a][h] = used[a][h][0] || need_next;
-      need_next = emit[a][h] && !(h == 0 && carry_cut(L, a));
+      need_next = emit[a][h] && !(h == 0 && (carry_cut(L, a) || (a == 5 && lab_bypass_in)));
     }
   }
   // Carry into the first half of the LAB from the ALM before.
@@ -288,7 +293,7 @@ DecodeResult decode_lab(const Lab &L, const LabPins &P, DecodeNets &nets, int32_
           H.ci = nets.source(a, 0, 3);
         else if (cut)
           H.ci = K0;
-        else if (a == 0)
+        else if (a == 0 || (a == 5 && lab_bypass_in))
           H.ci = carry_in == NONE ? K0 : carry_in;
         else if (L.a[a - 1].arith)
           H.ci = nets.source(a - 1, 1, 3);
@@ -318,7 +323,7 @@ DecodeResult decode_lab(const Lab &L, const LabPins &P, DecodeNets &nets, int32_
             sin = nets.source(a, 0, 4);
           else if (cut)
             sin = K0;
-          else if (a == 0)
+          else if (a == 0 || (a == 5 && lab_bypass_in))
             sin = share_in == NONE ? K0 : share_in;
           else if (L.a[a - 1].arith)
             sin = nets.source(a - 1, 1, 4);
@@ -428,7 +433,8 @@ bool is_mode_hint(const Hint &h) {
 }
 
 EncodeResult encode_lab(block_type_t bt, pos_t pos, const AlmLogic alm[ALMS_PER_LAB], const LabPins &P,
-                        int32_t carry_into_lab, int32_t share_into_lab, const std::vector<Hint> *mode_hints) {
+                        int32_t carry_into_lab, int32_t share_into_lab, const std::vector<Hint> *mode_hints,
+                        bool carry_out_from_alm4) {
   EncodeResult E;
   Lab &L = E.lab;
   L = Lab(bt, pos);
@@ -1139,6 +1145,20 @@ EncodeResult encode_lab(block_type_t bt, pos_t pos, const AlmLogic alm[ALMS_PER_
   };
   L.tto_dis = ci_continues(0);
   L.bto_dis = ci_continues(5);
+  bool bypass = false;
+  {
+    // The carry entering the LAB taken by ALM 5 directly (LAB bypass).
+    const HalfLogic &H5 = alm[5].h[0];
+    if (bt == CV::LAB && !L.bto_dis && H5.kind == HK_ARITH && carry_into_lab != NONE && H5.ci == carry_into_lab) {
+      L.bto_dis = true;
+      bypass = true;
+    }
+    if (bt == CV::MLAB && carry_out_from_alm4)
+      bypass = true;
+  }
+  L.bypass_dis = !bypass;
+  if (!bypass)
+    freeset(CV::BYPASS_DIS, -1);
   if (!L.tto_dis)
     freeset(CV::TTO_DIS, -1);
   if (!L.bto_dis)
@@ -1156,7 +1176,6 @@ EncodeResult encode_lab(block_type_t bt, pos_t pos, const AlmLogic alm[ALMS_PER_
     }
   freeset(CV::CLKA_SEL, -1);
   freeset(CV::CLKB_SEL, -1);
-  freeset(CV::BYPASS_DIS, -1);
   return E;
 }
 

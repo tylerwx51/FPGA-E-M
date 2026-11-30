@@ -5,8 +5,10 @@ netlist in, bitstream out. The plan is in [PLAN.md](PLAN.md) and the stage
 file formats are in [docs/formats.md](docs/formats.md).
 
 Status: K1, the foundation. The netlist, `.qsf` and `.sdc` readers, the
-device model, the stage file formats and `qcvfitter info` work. The stage
-commands are stubs.
+device model, the stage file formats and `qcvfitter info` work. K6: `asm`
+(stage files -> `.rbf`) and `unfit` (`.rbf` -> stage files) work and
+reproduce Quartus bitstreams bit for bit ([docs/asm.md](docs/asm.md)). The
+other stage commands are stubs.
 
 ## Build and test
 
@@ -36,13 +38,18 @@ Tests (`tests/`):
 | `constraints` | `hw/fdtd2d`'s `.qsf`/`.sdc`, the calibration designs, unknown-command reporting |
 | `device` | 5CSEBA6 site counts, port and routing-node lookups, all 1.8 M routing node names, package pins |
 | `info_small`, `calib_*` | the binary itself; `calib_*` synthesize qfit's three calibration designs with `tests/synth.sh` (needs yosys) |
+| `asm`, `asm_handmade` | K6: LAB encoder against decoder on synthetic logic, side file, DQS16 slots, design rules; a hand-written counter routed, assembled and decoded |
+| `k6_*` (`tests/k6.cmake`) | K6 round trips of the Quartus reference bitstreams, simulation of the decoded netlists against the RTL, a LUT edit through asm, the hand-written design simulated (skipped without `/tmp/fitlab` and `base.rbf`) |
 
 ## Commands
 
 ```
 qcvfitter info <netlist.json> [--qsf f] [--sdc f] [--top T] [--depth N] [--issues N] [--no-device]
 qcvfitter rbf2route <in.rbf> -o <out.route> [--check]   routing of an existing bitstream (reference data)
-qcvfitter prepack | place | route | sta | asm | drc | bitsim             stubs (K2-K6)
+qcvfitter unfit <in.rbf> -o <prefix> [--pin f]     bitstream -> .json .pack .place .route .bits (K6)
+qcvfitter asm <json> <pack> <place> <route> [--bits f] [--qsf f] -o <out.rbf>   stage files -> .rbf (K6)
+qcvfitter asm --compare <a.rbf> <b.rbf>              differing configuration bits by class
+qcvfitter prepack | place | route | sta | drc | bitsim                   stubs (K2-K5)
 ```
 
 `info` prints the load time and peak memory, cell counts by type (the
@@ -70,6 +77,7 @@ src/constraints/      .qsf, .sdc, shared Tcl tokenizer
 src/device/           Device (over Mistral), site/node/port names
 src/formats/          header, regions, boundary pins; .pack .place .route .sta
 src/util/             JSON pull parser, text and name helpers
+src/asm/              K6: LAB model and codec, unfit, asm, bit classes, periphery, design rules
 tests/                unit tests, synth.sh, designs/, data/
 ```
 
