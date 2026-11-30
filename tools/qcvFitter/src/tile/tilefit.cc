@@ -66,9 +66,13 @@ std::string tile_key(uint64_t module_hash, const Rect &rep, const std::vector<in
   return fmt_hex64(h.h);
 }
 
-TileResult fit_tile(Device &dev, route::Context &ctx, const Netlist &def, const PackedNetlist &mpack, const Rect &rect,
+TileResult fit_tile(Device &dev, route::Context &ctx, const Netlist &def, const PackedNetlist &mpack_in, const Rect &rect,
                     const std::vector<int> &members_dy, const std::vector<Rect> &others, const TileFitOptions &o) {
   TileResult T;
+  // The stages check a file's netlist hash against the netlist they get: the
+  // definition read as a netlist of its own (its hash is not the module hash).
+  PackedNetlist mpack = mpack_in;
+  mpack.header.netlist = fmt_hex64(def.hash);
   T.rect = rect;
   T.module_hash = def.hash;
   const CV &cv = dev.cv();
