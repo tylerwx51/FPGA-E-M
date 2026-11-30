@@ -43,6 +43,7 @@ struct ModuleNeed {
   std::string name;
   uint64_t hash = 0;
   size_t alms = 0, mlab_labs = 0, mlab_alms = 0, m10k = 0, dsp = 0, chains = 0, max_chain = 0, other_blocks = 0;
+  size_t port_bits = 0;
   std::vector<int32_t> instances; // root ModInstance indices, instance-path order
 };
 ModuleNeed module_need(const Netlist &nl, int32_t module, const PackedNetlist &pack);

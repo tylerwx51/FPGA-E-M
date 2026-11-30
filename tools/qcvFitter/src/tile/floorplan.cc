@@ -122,6 +122,8 @@ ModuleNeed module_need(const Netlist &nl, int32_t module, const PackedNetlist &p
     else
       n.other_blocks++;
   }
+  for (const TopPort &tp : md.def->ports)
+    n.port_bits += tp.nets.size();
   n.chains = pack.chains.size();
   for (const PackedChain &c : pack.chains)
     n.max_chain = std::max(n.max_chain, c.alms.size());
@@ -397,7 +399,10 @@ Floorplan make_floorplan(const Device &dev, const RegionCheck &rc, const Netlist
       int h = std::max(4, std::max(o.min_rows, int((mn.max_chain + 9) / 10)));
       h = (h + 3) / 4 * 4;
       fm.height = h;
-      int wd = h; // at least square: a strip loses most of its wires to the region edge
+      // At least square (a strip loses most of its wires to the region edge),
+      // and wide enough for the boundary pins: measured on the D2 test design,
+      // 48 port bits did not route in 4 x 4 LABs and did in 4 x 6 at every seed.
+      int wd = std::max(h, int((mn.port_bits + 2 * size_t(h) - 1) / (2 * size_t(h))));
       for (; wd <= G.nx; wd++) {
         int ok = 0;
         for (int x0 = 0; x0 + wd - 1 < G.nx && !ok; x0++)

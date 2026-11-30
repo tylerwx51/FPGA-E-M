@@ -403,9 +403,32 @@ GlueResult route_glue_once(const Device &dev, route::Context &ctx, const Netlist
     }
     finals.push_back(std::move(F));
   }
-  for (const auto &kv : parts)
-    if (!seen.count(kv.first))
-      R.problems.push_back("stamped net " + kv.first + " is not in the design's physical endpoints");
+  // Stamped nets the design's endpoints do not list: module outputs nothing
+  // outside reads. Their stamped trees (to the boundary pin) are kept as
+  // they are in every copy, locked, with no glue part.
+  for (const auto &kv : parts) {
+    if (seen.count(kv.first))
+      continue;
+    Final F;
+    F.name = kv.first;
+    for (const Part &pt : kv.second) {
+      StampedNet &sn = stamps[size_t(pt.stamp)].nets[pt.net];
+      if (sn.role != PortRole::OUT || !sn.verified || !sn.net.pins.empty()) {
+        R.problems.push_back("stamped net " + kv.first + " is not in the design's physical endpoints");
+        continue;
+      }
+      F.parts.push_back(pt);
+      for (size_t k = 0; k < sn.net.nodes.size(); k++)
+        if (sn.net.parent[k] < 0)
+          F.roots.push_back(sn.net.nodes[k]);
+      RoutedNet L = sn.net;
+      L.name = kv.first + "$tile:" + fp.insts[size_t(stamps[size_t(pt.stamp)].inst)].path;
+      L.locked = true;
+      L.pins.clear();
+      locked.push_back(std::move(L));
+    }
+    finals.push_back(std::move(F));
+  }
   if (!R.problems.empty())
     return R;
   R.glue_nets = sk.nets.size();
