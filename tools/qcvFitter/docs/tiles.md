@@ -293,3 +293,115 @@ Build times (4 threads, shared desktop): tiled 28.1 s (tiles 6.3, place
 24.4 s; flat 22.0 s. Routing nodes: tiled 9,428, flat 5,950 (each tile's
 unread outputs are routed to their boundary pins, and every port net goes
 through a boundary node: a cost of the method on a design this small).
+
+## 7. d204602 (30 Nov; shared desktop, `ulimit -v 8000000`, 4 threads)
+
+Netlist: `QCV_HIER=1 synth/run.sh` of d204602's `hw/fdtd2d` (20 s).
+
+### 7.1 Floorplan (`tile floorplan --only fdtd_engine`, 2.3 s; picture `docs/tiles-d204602.svg`)
+
+At the default fill target the floorplanner finds the plan of section 1:
+32 of 32 engines in 6-row tiles (10-row on column 86), **13 classes**, every
+member verified against its representative (clock taps the same; delay data
+differs in 5-26% of the nodes, as G2 found), tile LABs 96..110, fill up to
+96% (the note says the bands are too narrow).
+
+| Column, span | Tile x | Classes (start rows) |
+|---|---|---|
+| 20, rows 2..31 | 11..30 | {2, 14, 26}, {8, 20} |
+| 20, rows 33..80 | 11..29 | {33, 45, 57, 69}, {39, 51, 63}, {75} (top edge) |
+| 32, rows 2..31 | 31..51 | {2, 14, 26}, {8, 20} |
+| 32, rows 33..80 | 30..50 | {39, 51, 63}, {45, 57, 69}, {75} |
+| 54, rows 2..31 | 52..70 | {2, 14, 26}, {8, 20} |
+| 86, rows 2..31 | 76..88, 10 rows | {2, 22} |
+
+### 7.2 Engine tile size (class 0 of column 20, `tile fit`)
+
+| Tile | ALMs (pack) | Region LABs | Result |
+|---|---:|---:|---|
+| 6 rows, 46 inputs, dense pack | 944 | 102 | placed; 3,418 overused at iteration 1, 2,534 after 300 |
+| 6 rows, 36 inputs, local pack (build's rules) | 1,089 | 102 | does not place (1,020 ALM slots) |
+| 8 rows, x 11..30 | 1,089 | 136 (80% of the slots) | 2,580 overused at iteration 1, 684 after 200 |
+| **12 rows, x 11..29** | 1,089 | 192 (57%) | **routed in 7 iterations, 0.75 s; fit 12.8 s** |
+| 12 rows, x 11..30 | 1,089 | 204 (53%) | routed in 10 iterations |
+
+So with this kernel an engine tile routes at about 55-60% of its region's ALM
+slots, not 90%: at today's size an engine needs about 190 LAB tiles, twice
+the 96-110 the device can give 32 of them. The confined region costs more
+than density alone: wires owned outside the region cannot be used however
+close they pass, and every port net takes a boundary wire.
+
+### 7.3 Build with 12-row tiles (`build --tiles --tile-only fdtd_engine --tile-min-rows 12 --tile-fill 0.6`)
+
+16 slots (12-row tiles hold 6 DSP blocks, 3 used), 9 classes.
+
+| Class (region) | Members | Result | Fit time |
+|---|---:|---|---:|
+| 0 (x 11..29, rows 2..13) | 2 | routed, 10 iterations, 25,882 nodes | 11.8 s |
+| 1 (x 11..29, rows 33..44) | 3 | routed, 8 iterations | 11.8 s |
+| 2 (x 11..29, rows 69..80) | 1 | routed, 13 iterations | 11.5 s |
+| 6 (x 31..51, rows 2..13) | 2 | routed, 21 iterations | 13.9 s |
+| 8 (x 71..88, rows 2..13) | 2 | routed, 23 iterations | 11.1 s |
+| 3, 4, 5, 7 (column 32 upper, column 54) | 6 | 5-11 overused nodes after 300 iterations (TD, H6) | 30-40 s |
+
+- **Stamped: 10 instances** of 5 classes, **268,537 nodes, 217,917 edges,
+  61,972 pins and 11,010 sites verified** at their targets, 0 errors, 0.46 s.
+  Tiles step 64 s (9 fits, 4 at a time).
+- Placement per tile: HPWL 10,561-12,272 (K3b's one engine in an 84%
+  region: 12,005), 141-153 LABs used.
+- Timing inside a tile (`sta`, pixel clock 13.468 ns, 30% of the period
+  given to the outside at every port): WNS -7.0 to -13.4 ns, 300-350 of
+  5,446 endpoints failing. The figure includes the port budgets (4.0 ns on
+  each side); paths between registers inside the tile were not separated.
+- **Where it stops: the glue placement.** The 22 engines without a tile and
+  the core (about 29,700 ALMs) must go into the glue region (about 2,700 LAB
+  tiles once the tiles are out): `place: no legal slot for ALM
+  u_core.g_eng[19]... in region glue` after 200 s in the first run; in the
+  second, an engine carry chain whose LAB needs 40 inputs under build's 36.
+  Nothing after placement ran, so there is no route, sta, asm, drc or pin
+  simulation of d204602, no cross-boundary slack and no whole-design node
+  count. The flat build does not route either (docs/flow.md 9.6a).
+
+### 7.4 Rebuilds (same flags, cache kept between runs; each build stops at the glue placement)
+
+| Change | Synthesis | Tiles step | Classes fitted |
+|---|---:|---:|---|
+| none (first build) | 20.1 s | 64.7 s | 9 of 9 |
+| a constant inside the engine (`OP_MAX_W` - 2, scratch tree) | 19.5 s | 72.6 s | 9 of 9 (new module hash) |
+| a constant outside (`video.sv`) | 17.9 s | **4.1 s** | 0 (9 from the cache) |
+
+A change inside the engine costs every class of the engine (9 fits, 4 at a
+time, about 70 s here; one class, not one per instance). Routing nodes:
+an engine tile uses 25.9-28.5k nodes, of which 430 are boundary pins;
+Quartus's whole fit uses 766k (about 20k per engine if the engines take
+their 85% share).
+
+## 8. Shared files changed
+
+| File | Why |
+|---|---|
+| `src/flow/physmap.cc` | a net driven by a top-level port without a pad (only in a kept module's definition) is passed on without a root; nets on output ports that nothing inside reads keep their roots (the tile fit gives both a boundary pin) |
+| `src/route/router.cc` | a single-candidate node sink (not a block input) that the net's own tree already passes through counts as reached; before, a boundary pin on the path to the net's other sinks could never be routed |
+| `src/cmd/build.cc` | `--tiles` and `--tile-*`: the tile steps instead of prepack and route, `--fixed` for the placer |
+| `src/cmd/commands.h`, `src/main.cc` | the `tile` command |
+| `synth/hier.py` | auto-numbered names ranked per name family: identical instances (`$procmux$21` against `$procmux$19`) were split into variants |
+
+## 9. Open
+
+- **Engine area.** Tiles route at about 55-60% of a region's ALM slots; 32
+  engines need about 800 ALMs at 85% or a better in-region router. Measured
+  next steps: the router inside a region (TD and H6 overuse in the last 5-11
+  nodes), and boundary pins on the router's choice (an output pin as a set of
+  candidates, as for LUT inputs).
+- **Abutting tiles** (column 32 upper, column 54) have little glue room
+  around them; the glue reaches their pins through other tiles' free nodes.
+- **Unused DSP blocks inside taller tiles** are lost to the glue (12-row
+  tiles waste 3 of 6); regions that leave them out (L-shaped) would need the
+  region check on unions of rectangles.
+- **Tile timing**: separate register-to-register slack from the port
+  budgets; take the period from the design's clocks instead of
+  `--tile-period`.
+- **Classes that fail** are given to the glue as a whole; a refit with
+  another seed or a taller tile would be the next fallback.
+- Module outputs nothing reads are still routed to their boundary pins in
+  every copy (a few nodes each).
