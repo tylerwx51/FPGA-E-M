@@ -4,8 +4,11 @@
 #include "asm/lab.h"
 #include "asm/periph.h"
 #include "blocks/dsp/dsp.h"
+#include "blocks/hps/hps_map.h"
+#include "blocks/hps/hps_netlist.h"
 #include "blocks/jtag/jtag.h"
 #include "blocks/m10k/m10k.h"
+#include "blocks/mlab/mlab.h"
 #include "blocks/pll/pll_place.h"
 #include "flow/padpack.h"
 #include "device/device.h"
@@ -233,6 +236,7 @@ PhysResult physical_endpoints(const Device &dev, const Netlist &nl, const Packed
 
   // ---- ALMs -----------------------------------------------------------------
   std::map<std::tuple<int, int, int>, LabCtl> labs;
+  std::map<std::pair<int, int>, std::vector<std::pair<int, const PackedAlm *>>> mem_labs; // F2c: MLAB memory
   for (const PackedAlm &PA : pk.alms) {
     auto si = site_of.find(PA.name);
     if (si == site_of.end()) {
@@ -247,7 +251,10 @@ PhysResult physical_endpoints(const Device &dev, const Netlist &nl, const Packed
     alm::ProtoAlm proto = alm::proto_from_pack(ctx, PA);
     alm::AlmReq req = alm::make_req(ctx, proto);
     if (req.mlab) {
-      err("ALM " + PA.name + ": MLAB memory is not supported by the flow yet");
+      if (s.bt != CV::MLAB)
+        err("ALM " + PA.name + ": MLAB memory placed on " + site_name(s) + ", not an MLAB tile");
+      else
+        mem_labs[{s.x, s.y}].push_back({s.z, &PA});
       continue;
     }
     alm::AlmResult res;
@@ -390,6 +397,66 @@ PhysResult physical_endpoints(const Device &dev, const Netlist &nl, const Packed
       if (A.aclr[k] >= 0) {
         acc.pin(A.aclr[k], CV::pnode(L.bt, pos, CV::ACLR, -1, k));
         R.stats.aclr_lines++;
+      }
+    }
+  }
+
+  // ---- MLAB memory LABs (F2c, docs/mlab.md 2.2 and 5) -------------------------
+  // The memory LAB as mlab::from_pack reads it (constant address bits folded):
+  // write address on F1 of ALMs 2 3 7 6 1, write data on E0/E1, write enable
+  // on DATAIN.2, write clock on CLKIN.0 (global only), read address on A B C
+  // D F0 of each ALM; read data on FFT1 / FFB0, read registers on FFT0 / FFB1.
+  for (auto &e : mem_labs) {
+    pos_t pos = CV::xy2pos(e.first.first, e.first.second);
+    std::string where = "MLAB." + std::to_string(e.first.first) + "." + std::to_string(e.first.second) + " (memory)";
+    mlab::MemLab m;
+    std::string why;
+    if (!mlab::from_pack(nl, e.second, m, why)) {
+      err(where + ": " + why);
+      continue;
+    }
+    R.stats.alms += e.second.size();
+    R.stats.mlabs++;
+    auto real = [](int32_t n) { return n >= NET_FIRST_REAL; };
+    auto alm_pin = [&](int a, int p) { return CV::pnode(CV::MLAB, pos, lab::pin_ports[p], a, -1); };
+    auto in = [&](int32_t n, pnode_t pn, const char *what) {
+      if (!real(n))
+        return;
+      bool inv = false;
+      if (ctx.resolve(n, inv) != n) {
+        err(where + ": " + what + " " + nl.nets[size_t(n)].name + " comes from an inverter folded into its sinks");
+        return;
+      }
+      acc.pin(n, pn);
+    };
+    if (!real(m.clk) || !ctx.global[size_t(m.clk)]) {
+      err(where + ": write clock is not a global clock");
+      continue;
+    }
+    acc.pin(m.clk, CV::pnode(CV::MLAB, pos, CV::CLKIN, -1, 0));
+    R.stats.clkin_lines++;
+    in(m.we, CV::pnode(CV::MLAB, pos, CV::DATAIN, -1, 2), "write enable");
+    for (int i = 0; i < mlab::ABITS; i++)
+      in(m.waddr[i], alm_pin(mlab::waddr_alm[i], lab::P_F1), "write address");
+    for (int a = 0; a < ALMS_PER_LAB; a++) {
+      if (!m.alm_used(a))
+        continue;
+      for (int i = 0; i < mlab::ABITS; i++)
+        in(m.raddr[a][i], alm_pin(a, mlab::raddr_pin[i]), "read address");
+      for (int h = 0; h < 2; h++) {
+        const mlab::Bit &B = m.bit[a][h];
+        if (!B.used)
+          continue;
+        in(B.wdata, alm_pin(a, h ? lab::P_E1 : lab::P_E0), "write data");
+        auto port = [&](int k) { return cv.pnode_to_rnode(CV::pnode(CV::MLAB, pos, lab::out_ports[h * 3 + k], a, -1)); };
+        std::string ww = where + " ALM " + std::to_string(a) + (h ? " bottom" : " top");
+        // One output each: a memory LAB has no logic to read the LAB-local
+        // FFx1L copy, and an output the routing leaves unused would carry a
+        // setting (xDFFk = nlut) the decoder cannot explain.
+        if (real(B.rdata))
+          acc.root(B.rdata, port(h == 0 ? 1 : 0), ww + (h == 0 ? " read data on FF1" : " read data on FF0"));
+        if (B.rreg != mlab::NOPIN)
+          acc.root(B.rreg, port(h == 0 ? 0 : 1), ww + (h == 0 ? " read register on FF0" : " read register on FF1"));
       }
     }
   }
@@ -601,12 +668,79 @@ PhysResult physical_endpoints(const Device &dev, const Netlist &nl, const Packed
     return true;
   };
 
+  // The soc_system block (F2c, docs/hps.md 3 and 5): each non-constant input
+  // bit a pin on its HPS port (a fixed GOUT / DCMUX node), constants left to
+  // asm's inverters, outputs rooted at their GIN nodes; an inverted output
+  // (waitrequest) is rooted on its port inverter's output, the routed
+  // cmd_ready. h2f_reset leaves through its clock buffer (below); the DDR3
+  // pads (roles ddr) belong to the shell and get nothing.
+  auto block_hps = [&](const PackedBlock &B, const Site &s) -> bool {
+    std::string where = "soc_system " + B.name;
+    const std::string *hc = B.get("hps");
+    int32_t cell = hc ? nl.find_cell(*hc) : -1;
+    if (cell < 0) {
+      err(where + ": no soc_system cell");
+      return false;
+    }
+    if (s != hps::fixed_site()) {
+      err(where + ": placed on " + site_name(s) + ", its only site is " + site_name(hps::fixed_site()));
+      return false;
+    }
+    const hps::PortMap &PM = hps::port_map();
+    for (const auto &c : PM.in) {
+      int32_t n = nl.pin_net(uint32_t(cell), c.port, c.bit);
+      if (n == NET_CONST0 || n == NET_CONST1)
+        continue; // asm ties it (inverter), never routed
+      if (n < NET_FIRST_REAL) {
+        err(where + ": input " + c.port + "[" + std::to_string(c.bit) + "] is unconnected or x (tie it to a constant)");
+        continue;
+      }
+      if ((n = in_net(n, where)) < 0)
+        continue;
+      if (c.port == "clk_clk") {
+        if (!ctx.global[size_t(n)]) {
+          err(where + ": clk_clk " + nl.nets[size_t(n)].name + " is not on a global clock buffer");
+          continue;
+        }
+        R.stats.hps_clk++;
+      } else
+        R.stats.hps_in++;
+      acc.pin(n, c.pn);
+    }
+    for (const auto &c : PM.out) {
+      int32_t n = nl.pin_net(uint32_t(cell), c.port, c.bit);
+      if (n < NET_FIRST_REAL)
+        continue;
+      if (c.inv) {
+        int k = c.port == "f2h_sdram0_waitrequest" ? 0 : c.port == "f2h_sdram1_waitrequest" ? 1 : -1;
+        int32_t inv = k >= 0 ? hps::port_inverter(nl, uint32_t(cell), k) : -1;
+        if (inv < 0) {
+          const Net &N = nl.nets[size_t(n)];
+          if (N.sink_end > N.sink_begin)
+            err(where + ": " + c.port + " is read without its port inverter (docs/hps.md 5)");
+          continue;
+        }
+        n = nl.pin_net(uint32_t(inv), "Q");
+        if (n < NET_FIRST_REAL)
+          continue;
+      }
+      acc.root(n, port_node(c.pn, where), where + " " + hps::pn_text(c.pn));
+      R.stats.hps_out++;
+    }
+    return true;
+  };
+
   for (const PackedBlock &B : pk.blocks) {
     auto si = site_of.find(B.name);
     if (si == site_of.end())
       continue;
     const Site &s = si->second;
     pos_t pos = CV::xy2pos(s.x, s.y);
+    if (s.bt == CV::HPS_FPGA2SDRAM) {
+      if (block_hps(B, s))
+        R.stats.hps++;
+      continue;
+    }
     if (s.bt == CV::GPIO) {
       const std::string *pc = B.get("pad");
       int32_t cell = pc ? nl.find_cell(*pc) : -1;
@@ -701,6 +835,7 @@ PhysResult physical_endpoints(const Device &dev, const Netlist &nl, const Packed
       int32_t d = ctx.driver_cell[size_t(in)];
       CellKind dk = d >= 0 ? nl.cells[size_t(d)].kind : CellKind::COUNT;
       bool from_pll = d >= 0 && nl.type_name(nl.cells[size_t(d)]).find("altera_pll") != std::string::npos;
+      bool from_hps = d >= 0 && dk == CellKind::BLACKBOX && hps::is_soc_system_type(nl.type_name(nl.cells[size_t(d)]));
       bool done = false;
       if (dk == CellKind::IB) {
         // A pad through a dedicated clock input.
@@ -711,6 +846,20 @@ PhysResult physical_endpoints(const Device &dev, const Netlist &nl, const Packed
             pnode_t g = PH.p2p_source(cp);
             if (g && CV::pn2bt(g) == CV::GPIO && CV::pn2p(g) == CV::xy2pos(ps->second.x, ps->second.y) &&
                 CV::pn2bi(g) == ps->second.z) {
+              acc.nets[in].dedicated.push_back(PortNode::from(cp));
+              R.stats.dedicated++;
+              done = true;
+            }
+          }
+      } else if (from_hps) {
+        // h2f_reset (F2c, docs/hps.md 4): HPS_CLOCKS(56,79) S2F_CLK_R.0 on the
+        // mux's PLLIN.0, dedicated; asm sets RIGHT_CLOCK_SEL[0] for it.
+        if (nl.pin_net(uint32_t(d), "h2f_reset_reset_n") != in)
+          err("clock buffer " + B.name + ": its input is a soc_system output other than h2f_reset_reset_n");
+        else
+          for (int n = 0; n < 32 && !done; n++) {
+            pnode_t cp = CV::pnode(s.bt, pos, CV::PLLIN, -1, n);
+            if (PH.p2p_source(cp) == hps::port_map().h2f_reset_src) {
               acc.nets[in].dedicated.push_back(PortNode::from(cp));
               R.stats.dedicated++;
               done = true;
@@ -895,7 +1044,7 @@ std::vector<std::string> place_clock_buffers(const Device &dev, const Netlist &n
   // clocks from logic (any global mux with a CLKIN input).
   struct Todo {
     PackedBlock *B;
-    int kind; // 0 pad, 1 PLL, 2 logic
+    int kind; // 0 pad, 1 PLL, 2 logic, 3 HPS (h2f_reset)
     int32_t in;
     int32_t src; // driving cell
   };
@@ -917,13 +1066,17 @@ std::vector<std::string> place_clock_buffers(const Device &dev, const Netlist &n
       kind = 0;
     else if (d >= 0 && pll_site.count(nl.cells[size_t(d)].name))
       kind = 1;
+    else if (d >= 0 && nl.cells[size_t(d)].kind == CellKind::BLACKBOX &&
+             hps::is_soc_system_type(nl.type_name(nl.cells[size_t(d)])))
+      kind = 3;
     else if (!bc) {
       errors.push_back("clock buffer " + B.name + ": a cell-less buffer must carry a PLL output");
       continue;
     }
     todo.push_back({&B, kind, in, d});
   }
-  std::stable_sort(todo.begin(), todo.end(), [](const Todo &x, const Todo &y) { return x.kind < y.kind; });
+  static const int rank[4] = {0, 2, 3, 1}; // pads, HPS, PLL outputs, logic: fewest choices first
+  std::stable_sort(todo.begin(), todo.end(), [](const Todo &x, const Todo &y) { return rank[x.kind] < rank[y.kind]; });
   std::set<std::tuple<int, int, int, int>> taken;
   std::map<std::pair<std::string, int>, int> pll_counter_of_output; // (pll cell, outclk) -> counter
   std::map<std::string, std::set<int>> pll_counters_used;
@@ -967,6 +1120,25 @@ std::vector<std::string> place_clock_buffers(const Device &dev, const Netlist &n
       if (!done)
         errors.push_back("clock buffer " + B.name + ": pad " + site_name(ps) +
                          " reaches no free global clock mux output through a dedicated clock input");
+      continue;
+    }
+    if (t.kind == 3) {
+      // h2f_reset (docs/hps.md 4): only the right-edge muxes whose PLLIN the
+      // HPS's S2F_CLK_R.0 reaches; the global one (CMUXHG) first.
+      pnode_t src = hps::port_map().h2f_reset_src;
+      for (block_type_t bt : {CV::CMUXHG, CV::CMUXHR})
+        for (pos_t pos : dev.tiles(bt))
+          for (int n = 0; n < 32 && !done; n++) {
+            if (PH.p2p_source(CV::pnode(bt, pos, CV::PLLIN, -1, n)) != src)
+              continue;
+            for (int k = 0; k < Periph::cmux_outputs(bt) && !done; k++)
+              if (Periph::cmux_value(bt, k, CV::CMUX_PLLIN, n) >= 0 && !is_taken(bt, pos, k)) {
+                assign(B, bt, pos, k, "PLLIN." + std::to_string(n) + " from the HPS (h2f_reset)");
+                done = true;
+              }
+          }
+      if (!done)
+        errors.push_back("clock buffer " + B.name + ": no free clock mux output reachable from the HPS's h2f_reset");
       continue;
     }
     if (t.kind == 1) {

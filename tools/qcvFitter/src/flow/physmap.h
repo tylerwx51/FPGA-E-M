@@ -43,6 +43,7 @@ struct PhysStats {
   size_t alms = 0, labs = 0, pads = 0, clkbufs = 0, nets = 0, roots = 0, pins = 0, dedicated = 0;
   size_t din_lines = 0, clkin_lines = 0, aclr_lines = 0;
   size_t pads_oreg = 0, pads_od = 0, m10k = 0, dsp = 0, plls = 0, ctrl = 0; // F2a
+  size_t mlabs = 0, hps = 0, hps_in = 0, hps_out = 0, hps_clk = 0;        // F2c
 };
 
 struct PhysResult {

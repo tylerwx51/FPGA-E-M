@@ -1,4 +1,5 @@
 #include "alm/packreq.h"
+#include "blocks/hps/hps_map.h"
 #include "blocks/mlab/mlab_legal.h"
 
 #include "util/text.h"
@@ -61,6 +62,8 @@ NetCtx::NetCtx(const Netlist &n) : nl(n) {
       CellKind k = n.cells[c].kind;
       if (k == CellKind::CLKBUF || k == CellKind::BLACKBOX || k == CellKind::IB)
         global[i] = 1;
+      if (k == CellKind::BLACKBOX && hps::is_soc_system_type(n.type_name(n.cells[c])))
+        global[i] = 0; // F2c: HPS outputs leave on GIN routing nodes, not the clock network
     }
   }
   for (const TopPort &p : n.ports)

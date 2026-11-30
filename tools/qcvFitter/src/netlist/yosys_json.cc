@@ -7,6 +7,7 @@
 // a name taken twice gets "$b<N>" appended. All of this depends only on the
 // JSON content, so names are stable for an unchanged netlist.
 #include "netlist/netlist.h"
+#include "blocks/hps/hps_netlist.h"
 #include "util/json.h"
 #include "util/text.h"
 
@@ -529,6 +530,7 @@ struct Loader {
                           " (a module port feed-through); it has no pins");
       uf.clear();
     }
+    hps::rewrite_netlist(nl, notes); // F2c: waitrequest inversion, h2f_reset clock buffer (blocks/hps/hps_netlist.h)
     nl.finalize();
     for (auto &n : notes)
       if (nl.issues.size() < 200)
