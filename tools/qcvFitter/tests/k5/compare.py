@@ -39,7 +39,7 @@ CONFIG = {
                     {'clk': 'clk'}, 'fit'),
     'fdtd2d': (f'{MAIN}/hw/fdtd2d/build/qfit-base/base.rbf', f'{MAIN}/hw/fdtd2d/output_files/fdtd2d.pin',
                f'{MAIN}/hw/fdtd2d/fdtd2d.sdc', f'{MAIN}/hw/fdtd2d/output_files/fdtd2d.sta.summary',
-               {'u_pll|general[0].gpll~PLL_OUTPUT_COUNTER|divclk': 'FPLL_0_14|C7', 'clk50': 'clk50'}, 'test'),
+               {'u_pll|general[0].gpll~PLL_OUTPUT_COUNTER|divclk': ('FPLL_0_14|outclk[0]', 'FPLL_0_14|C7'), 'clk50': 'clk50'}, 'test'),
 }
 
 
@@ -98,8 +98,11 @@ def analyse(q, work, name, timing):
         raise SystemExit(f'sta {name} failed:\n{r.stdout}{r.stderr}')
     qs, us = quartus(summ), ours(pre + '.sta')
     rows = []
-    for qc, uc in clocks.items():
-        if uc not in us or ('setup', qc) not in qs:
+    for qc, ucs in clocks.items():
+        # our name: altera_pll output (unfit decodes the PLL) or FPLL counter (opaque PLL)
+        ucs = (ucs,) if isinstance(ucs, str) else ucs
+        uc = next((u for u in ucs if u in us), None)
+        if uc is None or ('setup', qc) not in qs:
             continue
         period, wns, whs_all, (wns_mod, whs) = us[uc]   # modelled logic only: no placeholder block
         qslack = qs[('setup', qc)] * 1000
@@ -113,10 +116,10 @@ def analyse(q, work, name, timing):
 
 
 def table(rows):
-    print(f"{'design':12} {'role':5} {'clock':14} {'Q setup':>8} {'ours':>8} {'Q path':>8} {'ours':>8} {'err %':>7} {'(mod.)':>7} "
+    print(f"{'design':12} {'role':5} {'clock':20} {'Q setup':>8} {'ours':>8} {'Q path':>8} {'ours':>8} {'err %':>7} {'(mod.)':>7} "
           f"{'Q hold':>7} {'ours':>7} {'ours incl. placeholders':>24}")
     for r in rows:
-        print(f"{r['design']:12} {r['role']:5} {r['clock']:14} {r['q_setup']/1000:8.3f} {r['u_setup']/1000:8.3f} "
+        print(f"{r['design']:12} {r['role']:5} {r['clock']:20} {r['q_setup']/1000:8.3f} {r['u_setup']/1000:8.3f} "
               f"{r['q_delay']/1000:8.3f} {r['u_delay']/1000:8.3f} {r['err']:7.1f} {r['err_mod']:7.1f} {r['q_hold']/1000:7.3f} "
               f"{(r['u_hold'] or 0)/1000:7.3f} {(r['u_hold_all'] or 0)/1000:24.3f}")
 

@@ -207,10 +207,7 @@ void Sta::build_clocks() {
         int32_t rn = nl_.pin_net(uint32_t(ci), "refclk");
         if (rn >= 0 && clock_of_net(rn) >= 0)
           ref = clock_of_net(rn);
-        int nclk = int(nl_.param_bits(uint32_t(ci), "number_of_clocks", 0));
-        if (const Param *p = nl_.param(uint32_t(ci), "number_of_clocks"))
-          nclk = atoi(p->value.c_str());
-        for (int k = 0; k < std::max(nclk, 18); k++) {
+        for (int k = 0; k < 18; k++) {
           int32_t on = nl_.pin_net(uint32_t(ci), "outclk", k);
           const Param *f = nl_.param(uint32_t(ci), "output_clock_frequency" + std::to_string(k));
           if (on < NET_FIRST_REAL || !f)

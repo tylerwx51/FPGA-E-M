@@ -7,7 +7,9 @@
 #include "formats/place.h"
 #include "formats/route.h"
 #include "netlist/netlist.h"
+#include "sta/route_delay.h"
 #include "sta/sta.h"
+#include "route/graph.h"
 
 #include <cstdio>
 #include <string>
@@ -260,6 +262,17 @@ static void delay_model(Device &dev) {
   CHECK(e0 > 0 && e0 < e1 && e1 < e2 && e2 < e3);
   CHECK_EQ(m.estimate(40, 60, 10, 10), e3);
   CHECK(m.node_typical(CV::rnode(CV::H6, 20, 20, 0)) > m.node_typical(CV::rnode(CV::GIN, 20, 20, 0)));
+  // The router's interface answers with the same typical delays.
+  sta::RouteDelay rd(m);
+  CHECK(std::string(rd.name()).find("K5") != std::string::npos);
+  {
+    route::Graph g(dev.cv());
+    rnode_t h6 = CV::rnode(CV::H6, 20, 20, 0);
+    uint32_t id = g.id(h6);
+    CHECK(id != route::NO_ID);
+    if (id != route::NO_ID)
+      CHECK_EQ(int(rd.node_delay_ps(g, id)), m.node_typical(h6));
+  }
   // Overrides: unknown keys are refused.
   sta::CellTiming ct;
   ct.set("ff_tco=500,route_scale=1.5");

@@ -63,7 +63,7 @@ struct StaOptions {
   std::string timing;          // CellTiming overrides "k=v,..."
 };
 
-enum class EdgeKind : uint8_t { NET, CELL, CARRY, INTERNAL };
+enum class EdgeKind : uint8_t { NET, CELL, CARRY, INTERNAL, PLACEHOLDER };  // PLACEHOLDER: arc of an unmodelled block
 
 struct TEdge {
   uint32_t from, to;
@@ -194,7 +194,8 @@ public:
   std::vector<int32_t> launch_t_;     // per node: launch arrival (max) at a startpoint
   std::vector<int32_t> launch_tmin_;  // min
   std::vector<Check> checks_;
-  std::vector<uint32_t> placeholder_start_;  // startpoints at blocks without a model
+  std::vector<uint32_t> placeholder_start_;
+  bool skip_placeholder_ = false;  // forward(): ignore PLACEHOLDER arcs (modelled-logic summary)  // startpoints at blocks without a model
   std::vector<uint8_t> no_start_, no_end_;  // false-path filters per node
   std::vector<int32_t> cell_site_;     // cell -> index into sites_ (-1 none)
   std::vector<Site> sites_;

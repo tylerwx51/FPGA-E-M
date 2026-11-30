@@ -494,7 +494,7 @@ void Sta::build_graph(DelayModel &model) {
       }
       for (uint32_t a : ins)
         for (uint32_t b : outs)
-          arc(a, b, 3000, 2000);
+          edges_.push_back(TEdge{a, b, 3000, 2000, EdgeKind::PLACEHOLDER, -1});
       break;
     }
     default:

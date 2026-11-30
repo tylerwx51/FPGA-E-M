@@ -40,6 +40,8 @@ static inline bool relax_node(const Sta &s, uint32_t v, size_t K, std::vector<in
   }
   for (uint32_t i = s.in_beg_[v]; i < s.in_beg_[v + 1]; i++) {
     const TEdge &e = s.edges_[s.in_idx_[i]];
+    if (s.skip_placeholder_ && e.kind == EdgeKind::PLACEHOLDER)
+      continue;
     const int32_t *fa = &arr[size_t(e.from) * K], *fm = &amin[size_t(e.from) * K];
     for (size_t k = 0; k < K; k++) {
       if (fa[k] != T_NONE && fa[k] + e.dmax > a[k])
@@ -336,7 +338,9 @@ void Sta::lab_only_summaries() {
   std::vector<uint8_t> keep_ns = no_start_;
   for (uint32_t p : placeholder_start_)
     no_start_[p] = 1;
+  skip_placeholder_ = true;
   forward(nullptr);
+  skip_placeholder_ = false;
   size_t K = K_;
   for (const Check &c : checks_) {
     if (c.placeholder || no_end_[c.node])
@@ -686,7 +690,7 @@ std::string Sta::report_text(int npaths) const {
       o += "      total     incr  type   location             element\n";
       for (size_t i = 0; i < p.pts.size(); i++) {
         const PathPoint &q = p.pts[i];
-        const char *type = q.clock ? "clock" : i == 0 ? "start" : q.via == EdgeKind::CELL ? "CELL" : q.via == EdgeKind::CARRY ? "CARRY" : "IC";
+        const char *type = q.clock ? "clock" : i == 0 ? "start" : q.via == EdgeKind::CELL ? "CELL" : q.via == EdgeKind::CARRY ? "CARRY" : q.via == EdgeKind::PLACEHOLDER ? "BLOCK" : "IC";
         if (i == 1 && p.pts[0].clock)
           type = "tCO";
         snprintf(b, sizeof b, "  %9s %8s  %-5s  %-20s %s\n", ns(q.arrival).c_str(), ns(q.incr).c_str(), type,
