@@ -1,0 +1,17 @@
+### 2026-11-30T13:08:10-06:00 brd_dsp sha256 fbd768c14ff7c429443c031fc78f706a0b85422dfe4046353d40b26781627260
+R jtagconfig 1) DE-SoC [1-10.3]
+R jtagconfig   4BA00477   SOCVHPS
+R jtagconfig   02D020DD   5CSEBA6(.|ES)/5CSEMA6/..
+R jtagconfig     Design hash    00000000000000000000
+R jtagconfig     + Node 00486E00  Source/Probe #0
+R jtagconfig 
+R hardware {DE-SoC [1-10.3]} {@2: 5CSEBA6(.|ES)/5CSEMA6/.. (0x02D020DD)}
+R sp_instance {0 1 80 BRD}
+R probe_a0 B0088BAB0000E9276599
+R probe_b0 B00809680000E9276599
+PASS hub lists Source/Probe #0                read + Node 00486E00  Source/Probe #0 expected Source/Probe #0
+PASS magic                                    read b008                         expected b008
+PASS windows advance (2 s apart)              read 35755 -> 2408                expected changes
+PASS windows differing from the previous (nbad) read 0                            expected 0
+PASS dsp_products = simulation                read e9276599                     expected e9276599
+board brd_dsp: PASS
