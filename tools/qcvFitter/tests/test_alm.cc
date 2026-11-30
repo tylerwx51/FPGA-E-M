@@ -116,6 +116,11 @@ void reg_rules() {
   q.r[1].ctl.aclr = Sig{7, true, false};
   CHECK(!alm_ok(q));
   q.r[0].ctl.aclr = Sig{7, true, false};
+  CHECK(!alm_ok(q)); // b.ff1 has none: all registers of an ALM share their clear (INT, docs/flow.md)
+  q.aclr_shared = false; // the hardware rule as the Quartus validator reads it: per half
+  CHECK(alm_ok(q));
+  q.aclr_shared = true;
+  q.r[3].ctl.aclr = Sig{7, true, false};
   CHECK(alm_ok(q));
   // Sync clear: a packed register without clear next to a LUT-fed one with clear.
   AlmReq s = pair(lut(range(10, 3), OUT_NONE), HalfReq());

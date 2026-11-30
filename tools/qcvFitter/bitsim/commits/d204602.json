@@ -1,0 +1,132 @@
+{
+  "commit": "d204602",
+  "about": "Grids in the HPS DDR3, 32 engines, per-row source table. base.rbf (G3 fit E) was built from exactly these sources: its build-ID ROM holds b1fdbd54, which scripts/build_id.py computes for d204602's tree.",
+  "project": "hw/fdtd2d",
+  "top": "fdtd2d_top",
+  "rtl": [
+    "gen/fdtd_pkg.sv",
+    "rtl/host_if.sv",
+    "rtl/snap.sv",
+    "rtl/ram_tdp.sv",
+    "rtl/rom.sv",
+    "rtl/fifo.sv",
+    "rtl/fdtd_engine.sv",
+    "rtl/fdtd_srcgen.sv",
+    "rtl/fdtd_core.sv",
+    "rtl/video.sv",
+    "rtl/adv7513_init.sv",
+    "rtl/fdtd2d_top.sv"
+  ],
+  "hex_guard_files": [
+    "rtl/rom.sv"
+  ],
+  "build_id": "b1fdbd54",
+  "hps": true,
+  "ddr_model": "sim/ddr_model.sv",
+  "nodes": {
+    "host": [
+      8,
+      0
+    ],
+    "snap": [
+      8,
+      1
+    ],
+    "status": [
+      9,
+      0
+    ]
+  },
+  "probe_width": 128,
+  "probe_fields": [
+    [
+      "ddr_status",
+      112,
+      16
+    ],
+    [
+      "passes",
+      80,
+      32
+    ],
+    [
+      "reg42",
+      72,
+      8
+    ],
+    [
+      "nack_count",
+      64,
+      8
+    ],
+    [
+      "init_count",
+      56,
+      8
+    ],
+    [
+      "reg3e",
+      48,
+      8
+    ],
+    [
+      "reg9e",
+      40,
+      8
+    ],
+    [
+      "scene",
+      33,
+      7
+    ],
+    [
+      "init_ok",
+      32,
+      1
+    ],
+    [
+      "step_count",
+      0,
+      32
+    ]
+  ],
+  "host_link": {
+    "frame_w": 288,
+    "status_w": 168,
+    "magic": "fd2d",
+    "sync": "b5e7",
+    "sync_w": 16,
+    "pad_w": 32
+  },
+  "snapshot": {
+    "header_w": 256,
+    "request_bits": 64,
+    "magic": "f1d6"
+  },
+  "steps_modes": {
+    "32": "10",
+    "4": "01",
+    "1": "00"
+  },
+  "frames_per_pass_max": 32,
+  "reference": {
+    "rbf": "hw/fdtd2d/build/qfit-base/base.rbf",
+    "pin": "hw/fdtd2d/output_files/fdtd2d.pin"
+  },
+  "vendor_guard_files": [
+    "rtl/fdtd2d_top.sv"
+  ],
+  "status_expect": {
+    "init_ok": "1",
+    "nack_count": "0",
+    "reg42": "60",
+    "reg3e": "10",
+    "reg9e": "10",
+    "ddr_status": "35"
+  },
+  "status_wait": [
+    "reg9e",
+    "10",
+    12000000
+  ]
+}

@@ -6,8 +6,11 @@
 #include "asm/lnetlist.h"
 #include "asm/periph.h"
 #include "blocks/pll/pll_hooks.h"
+#include "blocks/hps/hps_hooks.h"
 #include "blocks/dsp/dsp.h"
 #include "blocks/m10k/m10k.h"
+#include "blocks/mlab/mlab.h"
+#include "blocks/jtag/jtag.h"
 #include "netlist/netlist.h"
 #include "physnet.h"
 #include "util/text.h"
@@ -134,6 +137,10 @@ UnfitResult unfit(const CV &cv, const UnfitOptions &opt) {
       opaque_lab.insert(e.first);
     labs.emplace(e.first, std::move(L));
   }
+  std::set<pos_t> mem_lab; // B2: memory LABs decoded into MISTRAL_MLAB cells (src/blocks/mlab)
+  for (pos_t p : opaque_lab)
+    if (labbt[p] == CV::MLAB && mlab::is_memory_lab(cv, p))
+      mem_lab.insert(p);
 
   std::map<std::pair<int, pos_t>, OpaqueBlock> opaque;
   auto get_opaque = [&](block_type_t bt, pos_t pos) -> OpaqueBlock & {
@@ -287,7 +294,8 @@ UnfitResult unfit(const CV &cv, const UnfitOptions &opt) {
   std::map<pos_t, LabPins> pins;
   auto lab_decoded = [&](pnode_t p) {
     block_type_t bt = CV::pn2bt(p);
-    return (bt == CV::LAB || bt == CV::MLAB) && labs.count(CV::pn2p(p)) && !opaque_lab.count(CV::pn2p(p));
+    return (bt == CV::LAB || bt == CV::MLAB) && labs.count(CV::pn2p(p)) &&
+           (!opaque_lab.count(CV::pn2p(p)) || mem_lab.count(CV::pn2p(p))); // B2
   };
   auto out_index = [](port_type_t pt) {
     for (int i = 0; i < O_COUNT; i++)
@@ -318,7 +326,23 @@ UnfitResult unfit(const CV &cv, const UnfitOptions &opt) {
       }
     }
     pnode_t g = PH.gpio_of(p);
-    if (g && CV::pn2bt(g) == CV::GPIO && CV::pn2bi(g) >= 0 && CV::pn2pt(g) == CV::DATAIN && CV::pn2pi(g) == 0) {
+    // BS: an input pad's data reaches the fabric on DATAIN.0 or DATAIN.1 (both
+    // the pad value when no input register is configured: fdtd2d's KEY, SW
+    // and HDMI_TX_INT pads use DATAIN.1, directly or through the HMC bypass,
+    // with the same fabric register depth as the DATAIN.0 pads, and Quartus's
+    // fit report lists no input register). A pad with DQS16 settings may have
+    // input registers: DATAIN.1 stays an opaque port there.
+    auto plain_input = [&](pnode_t gp) {
+      if (CV::pn2pi(gp) == 0)
+        return true;
+      if (CV::pn2pi(gp) != 1)
+        return false;
+      for (auto &o : get_pad(CV::pn2p(gp), CV::pn2bi(gp)).opts)
+        if (o.first.rfind("dqs.", 0) == 0)
+          return false;
+      return true;
+    };
+    if (g && CV::pn2bt(g) == CV::GPIO && CV::pn2bi(g) >= 0 && CV::pn2pt(g) == CV::DATAIN && plain_input(g)) {
       Pad &pd = get_pad(CV::pn2p(g), CV::pn2bi(g));
       pd.in = true;
       std::string key = "P" + std::to_string(CV::pn2p(g)) + "." + std::to_string(CV::pn2bi(g));
@@ -863,6 +887,13 @@ UnfitResult unfit(const CV &cv, const UnfitOptions &opt) {
       continue;
     if (lab_decoded(p))
       continue;
+    if (CV::pn2bt(p) == CV::GPIO && CV::pn2pt(p) == CV::DATAIN && CV::pn2pi(p) == 0) {
+      // A decoded pad's input in a GPIO tile that is opaque for another pad
+      // (e.g. an unused input next to it): the pad cell drives the net (INT).
+      auto pi = pads.find({CV::pn2p(p), CV::pn2bi(p)});
+      if (pi != pads.end() && pi->second.in && !pi->second.complex)
+        continue;
+    }
     oout[key].push_back({p, phys_net[i]});
   }
   // Dedicated PLL outputs used by clock buffers.
@@ -890,11 +921,22 @@ UnfitResult unfit(const CV &cv, const UnfitOptions &opt) {
       }
       st.notes.push_back(o.name + " kept opaque: " + why);
     }
+    if (o.bt == CV::MLAB && mem_lab.count(o.pos)) { // B2: memory LAB -> MISTRAL_MLAB cells, else opaque
+      std::string why;
+      auto src = [&](int a, int h, int w) { return lab_src(o.pos, a, h, w); };
+      if (mlab::unfit_lab(cv, o.pos, pins[o.pos], oin[e.first], src, NL, PK, PL, st, why))
+        continue;
+      st.notes.push_back(o.name + " left opaque: " + why);
+      mlab::pins_as_ports(o.pos, pins[o.pos], oin[e.first], oout[e.first]);
+    }
     std::string m10k_why; // B1: an M10K block becomes a cell when it decodes
     if (o.bt == CV::M10K && m10k::unfit_block(cv, o.pos, o.name, o.bits.invs, oin[e.first], oout[e.first], NL, PK, PL, m10k_why))
       continue;
     if (o.bt == CV::M10K)
       st.notes.push_back(o.name + " left opaque: " + m10k_why);
+    std::string jtag_why; // B5: the hard JTAG block becomes a cyclonev_jtag cell (src/blocks/jtag)
+    if (o.bt == CV::CTRL && jtag::unfit_ctrl(o.name, o.pos, o.bits, oin[e.first], oout[e.first], NL, PK, PL, jtag_why))
+      continue;
     std::string type = std::string("QCV_OPAQUE_") + CV::block_type_names[o.bt];
     bool ports = oin.count(e.first) || oout.count(e.first);
     LNetlist::Cell dummy;
@@ -928,6 +970,7 @@ UnfitResult unfit(const CV &cv, const UnfitOptions &opt) {
   }
 
   pll::unfit_hook(cv, NL, PK, PL, BF, st); // B4: FPLL -> altera_pll cell
+  hps::unfit_hook(cv, NL, PK, PL, BF, st, opt.pin_file, opt.bits_ref, R.shell); // H1/H2: soc_system cell + shell
 
   // ---- routes ---------------------------------------------------------------------
   NL.finalize_port_names();
@@ -989,6 +1032,7 @@ UnfitResult unfit(const CV &cv, const UnfitOptions &opt) {
     Device scratch;
     AsmOptions ao;
     ao.verify = false;
+    ao.shell_text = R.shell; // H1
     AsmResult ar = assemble(scratch.cv(), back, PK, PL, RT, &BF, ao);
     for (auto &e : ar.errors)
       st.problems.push_back("asm of the unfit files: " + e);

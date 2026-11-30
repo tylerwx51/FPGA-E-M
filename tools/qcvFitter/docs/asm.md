@@ -233,7 +233,7 @@ two global clears `ACLR.0/1`.
 | enable of line 0 / 1 / 2 | DATAIN.2 / DATAIN.3 / DATAIN.0; always on when `ENk_EN` is clear | inverted when `ENk_NINV` is set |
 | synchronous clear | DATAIN.3 or DATAIN.1 (`SCLR_SEL`); off when `SCLR_DIS` | `SCLR_INV` |
 | synchronous load | DATAIN.1 or DATAIN.2 (`SLOAD_SEL`); never when `SLOAD_EN` is clear | `SLOAD_INV` |
-| async clear line 0 / 1 | DATAIN.3 / DATAIN.2, or global ACLR.0 / ACLR.1 (`ACLRj_SEL`) | `ACLRj_INV`; polarity not calibrated (no reference design uses an async clear) |
+| async clear line 0 / 1 | DATAIN.3 / DATAIN.2, or global ACLR.0 / ACLR.1 (`ACLRj_SEL`) | `ACLRj_INV`: clear while (line ^ INV) is 0 (settled twice, independently: on the SLD hub of base.rbf, docs/jtag.md, and on ddr_test, docs/flow.md 6) |
 
 So one LAB has at most three (clock, enable) combinations, at most two
 clock nets plus two from DATAIN.0/1, one synchronous clear and one
@@ -275,8 +275,10 @@ enables.
 - **Clock lines**: lines with an enable go where their DATAIN puts them;
   the others take the free lines in order of first use; unused lines select
   the other clock source than the first used line.
-- **Async clear**: a LAB with registers and no clear selects the global
-  ACLR.0 (`ACLR0_SEL` = aclr0), unused, for all of them.
+- **Async clear**: line 0 not used by a clear selects the global ACLR.0
+  (`ACLR0_SEL` = aclr0), unused, when the LAB has registers (ddr_test); a
+  half without registers of its own xCLR_SEL pairing takes the other half's
+  line (INT, docs/flow.md 6).
 
 **Hints** record Quartus's choice where it differs: `.pack` keys
 `x.h.<MUX>[.<alm>]=<value>` on the LAB's first ALM object, and
@@ -361,17 +363,20 @@ Raw bits are absolute positions, so a block that has them cannot move.
    compressed output differs from Quartus's; framing, CRCs and the EDCRC
    words are Mistral's).
 
-`--shell` (copying the HPS/DDR shell image, G3 section 6) is refused for now:
-it is work package H1's, and the opaque blocks of an unfit already carry
-the shell of a decoded design.
+`--shell` copies the HPS/DDR shell image (H1, docs/hps.md). unfit of a
+bitstream with the HPS configured writes `<prefix>.shell` and a `soc_system`
+cell instead of opaque HPS/DDR blocks; the `.pack`'s `meta shell` names that
+file, and a design with `soc_system` and no shell is refused.
 
 ## 7. Limits and open points
 
-- Async clears: decoded and encoded, but their polarity is not calibrated
-  (no reference design uses one).
+- Async clears: polarity settled independently on the SLD hub in base.rbf
+  (docs/jtag.md) and on ddr_test (docs/flow.md 6); the pairing of xCLR_SEL
+  with registers is still not calibrated.
 - Pads with I/O registers (27 in fdtd2d) are carried as raw options; the
   netlist omits the I/O register.
-- MLAB memory, M10K, DSP, PLL, HPS: opaque (B1-B4, H2).
+- MLAB memory, M10K, DSP, PLL: cells (B1-B4: [m10k.md](m10k.md),
+  [mlab.md](mlab.md), [dsp.md](dsp.md), [pll.md](pll.md)); HPS: opaque (H2).
 - `drc_config` cannot name the driver of some HPS-side wires (Mistral's
   HPS_CLOCKS mapping is incomplete), so those inputs are reported.
 - The 7-input LUT and the two-6-LUT ALM come from the reference designs;

@@ -166,6 +166,25 @@ what each package needs as test input:
   checked against Quartus's own timing reports), K6b (bitsim and drc on top
   of `unfit`).
 
+**Kernel status, 29 Nov (each merged after its accept commands were rerun):**
+
+| ID | Result | Open |
+|---|---|---|
+| K1 | readers, device model, stage formats | — |
+| K2 | prepack; legality accepts every ALM and LAB of the Quartus fits | — |
+| K3 | legal placements; on par with Quartus on calibration designs | full design: wirelength 3× Quartus's (K3b, running) |
+| K4 | full Quartus fit rerouted from endpoints: 0 overuse, 183 s, +0.34% nodes | no thread speedup; netlist front end untested (INT) |
+| K5 | worst-path delay within 10% of Quartus on held-out fits | block timing is placeholder; two fitted coefficients |
+| K6 | `asm(unfit(x))` = `x` bit for bit on the full Quartus fit | async clears, no-hint encoding (INT) |
+
+**INT (running):** the stages together on designs that never went through
+Quartus: `qcvfitter build`, `bitsim`, `drc`. Nothing is loaded on the board
+before its `drc` has been reviewed.
+
+**BS (after B2, B5, H1+H2):** simulate the whole decoded Quartus bitstream in
+the project's testbench against the NumPy model. This is what confirms the
+function of the M10K, DSP and MLAB decoders.
+
 ### Phase 2: block types (parallel)
 
 Each adds prepack, placement sites, encoding, decoding and bitsim support.

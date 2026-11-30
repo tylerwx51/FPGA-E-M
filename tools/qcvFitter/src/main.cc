@@ -16,6 +16,7 @@ struct Command {
 
 const Command commands[] = {
     {"info", qcv::cmd_info, "netlist, constraint and device summary"},
+    {"build", qcv::cmd_build, "netlist + .qsf + .sdc -> every stage, .rbf, drc (docs/flow.md)"},
     {"prepack", qcv::cmd_prepack, "netlist -> packed netlist (.pack)        [K2, stub]"},
     {"place", qcv::cmd_place, "packed netlist -> placement (.place)      [K3, stub]"},
     {"route", qcv::cmd_route, "placement -> routing (.route)             [K4, stub]"},
@@ -24,6 +25,7 @@ const Command commands[] = {
     {"drc", qcv::cmd_drc, "bitstream design rule check               [K6, stub]"},
     {"bitsim", qcv::cmd_bitsim, "simulate the bitstream against the RTL     [K6, stub]"},
     {"unfit", qcv::cmd_unfit, "bitstream -> netlist + .pack/.place/.route (reference data) [K6, stub]"},
+    {"shell", qcv::cmd_shell, "HPS/DDR shell image: extract, check, show, map [H1]"},
     {"rbf2route", qcv::cmd_rbf2route, "routing of an existing bitstream -> .route (reference data)"},
 };
 

@@ -15,7 +15,7 @@ cd "$PROJ"
 . "$ROOT/tools/qcvFitter/synth/flow.sh"
 export QCV_NOIOPAD=1 SYNTH_ARGS="${SYNTH_ARGS:-} -noiopad -noclkbuf"
 cat > "$O/engine.ys" <<YS
-read_verilog -lib +/intel_alm/common/alm_sim.v +/intel_alm/common/misc_sim.v
+$(qcv_cells_lib)
 read_slang --top fdtd_engine gen/fdtd_pkg.sv rtl/ram_tdp.sv rtl/fifo.sv rtl/fdtd_engine.sv
 $(qcv_flow fdtd_engine)
 tee -q -o $O/engine_stat.txt stat

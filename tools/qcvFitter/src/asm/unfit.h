@@ -39,6 +39,7 @@ struct UnfitResult {
   PlaceFile place;
   RouteFile route;
   std::string bits;        // side file text
+  std::string shell;       // H1: HPS/DDR shell image (<prefix>.shell), "" when the device has no HPS configured
   UnfitStats stats;
 };
 

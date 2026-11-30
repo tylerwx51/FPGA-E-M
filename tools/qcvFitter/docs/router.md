@@ -170,24 +170,14 @@ by two nets is reported, not routed).
   more freedom than the real LUT modes give (legality not checked), so it is
   an optimistic bound, not a result.
 
-## Netlist front end (`frontend_netlist.cc`): untested
+## Netlist front end (`frontend_netlist.cc`)
 
-Written against `docs/formats.md` before prepack and the placer produce
-files; nothing has exercised it. Assumptions K6 must confirm:
-
-- ALM outputs: combinational outputs and `ff0` leave on `FFT0`/`FFB0`; `ff1`
-  on `FFT1`/`FFB1` and its local copy `FFT1L`/`FFB1L` (both as sources).
-- LUT and adder inputs of a half form one permutable set: top
-  {A, B, C, D, E0, F0}, bottom {A, B, C, D, E1, F1}; one connection per net
-  per half. Whether a given mask/mode really allows every permutation is
-  **not checked** (nor in `--permute-alm`, which treats all eight data inputs
-  of an ALM as one set to exercise the mechanism).
-- FF `CLK` -> LAB `CLKIN.0/1`, `ACLR` -> `ACLR.0/1`, `ENA` -> `DATAIN.0..3`,
-  each as a set over the LAB-wide lines, one connection per net per LAB.
-- Not handled (warnings): M10K, MLAB write ports, DSP, GPIO, PLL, HPS ports,
-  FF `SCLR`/`SLOAD`/`SDATA`, FF data from outside the ALM, top-level ports.
-- `--fixed` route: its locked nets keep their trees, its regions and bpins
-  apply, unlocked trees are starting routes.
+Since INT it routes the physical endpoints of `flow::physical_endpoints`
+(docs/flow.md 3.1): ALM outputs and input pins by the assembler's rules, LAB
+lines, pads, clock buffers; ALM input pins only within provably
+exchangeable sets (not all eight). Unsupported blocks are an error. `--check`
+compares pins per ALM in this mode. `--fixed` route: its locked nets keep
+their trees, its regions and bpins apply, unlocked trees are starting routes.
 
 ## Shared-file changes
 

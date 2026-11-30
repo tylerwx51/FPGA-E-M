@@ -1,4 +1,5 @@
 #include "alm/packreq.h"
+#include "blocks/mlab/mlab_legal.h"
 
 #include "util/text.h"
 
@@ -145,6 +146,11 @@ Sig NetCtx::ctl(uint32_t ff, const char *port) const {
   s.net = net;
   s.inv = inv;
   s.global = global[net] && (port[0] == 'C' || active_low);
+  // An async clear reaches the LAB's global ACLR lines only from the clock
+  // network (a clock buffer); a reset from a pad or a block uses DATAIN.3/2
+  // (docs/flow.md: the flow inserts no clock buffer for it).
+  if (active_low && (driver_cell[net] < 0 || nl.cells[size_t(driver_cell[net])].kind != CellKind::CLKBUF))
+    s.global = false;
   return s;
 }
 
@@ -168,6 +174,7 @@ AlmReq make_req(const NetCtx &ctx, const ProtoAlm &a) {
     } else if (k == CellKind::MLAB) {
       R.kind = HalfKind::MLAB;
       q.mlab = true;
+      mlab::fill_half_req(nl, uint32_t(H.cell), R.in0, R.in1); // B2: address and write port (docs/mlab.md)
     } else {
       R.kind = HalfKind::LUT;
       R.in0 = support_nets(H.in, H.mask, nullptr, int(H.in.size()));
@@ -179,7 +186,8 @@ AlmReq make_req(const NetCtx &ctx, const ProtoAlm &a) {
         ign[ni++] = a.ff[h * 2 + f];
     if (H.out >= 0 && ctx.has_phys_sinks(H.out, ign, ni)) {
       R.out = OUT_GLOBAL;
-      q.drives.push_back(H.out);
+      if (!local_drives_only())
+        q.drives.push_back(H.out);
     }
   }
   for (int i = 0; i < 4; i++) {
@@ -208,8 +216,23 @@ AlmReq make_req(const NetCtx &ctx, const ProtoAlm &a) {
       r.sdata = data("SDATA");
     int32_t qn = nl.pin_net(c, "Q");
     r.q = ctx.has_phys_sinks(qn) ? OUT_GLOBAL : OUT_NONE;
-    if (r.q)
+    if (r.q && !local_drives_only())
       q.drives.push_back(qn);
+  }
+  if (!local_drives_only())
+    return q;
+  // Nets the LAB gets for free (`drives`, the LAB input count): only an
+  // output with a LAB-local copy reaches the LAB's own inputs without a TD
+  // wire. That is FFx1 (with FFx1L): register 1, or the LUT/adder output
+  // when register 1 does not leave the ALM (flow/physmap.cc assigns the
+  // outputs the same way). Register 0 and a LUT on FFx0 need a TD.
+  for (int h = 0; h < 2; h++) {
+    int lh = a.lut6 ? 0 : h;
+    const RegReq &r1 = q.r[h * 2 + 1];
+    if (r1.used && r1.q != OUT_NONE)
+      q.drives.push_back(nl.pin_net(uint32_t(a.ff[h * 2 + 1]), "Q"));
+    else if ((!a.lut6 || h == 0) && q.h[lh].out == OUT_GLOBAL && a.h[lh].out >= 0)
+      q.drives.push_back(a.h[lh].out);
   }
   return q;
 }
