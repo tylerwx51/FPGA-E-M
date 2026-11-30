@@ -18,5 +18,5 @@ pr=
 for i in $insts; do pr="$pr \$display(\"probe $i %b\", dut.$i.probe);"; done
 iverilog -g2012 -o "$W/sim" ${RTLSIM_DEFS:-} -DTOP="$top" -DPRINT="$pr" -s tb \
   "$HERE/sim/tb.sv" "$HERE/sim/altsource_probe_stub.v" "$QROOT/src/blocks/pll/altera_pll_sim.v" \
-  $(ls "$DIR"/*.sv "$DIR"/*.v 2>/dev/null) 2>&1 | grep -v -i "warning\|sorry: constant selects" || true
+  $(ls "$DIR"/*.sv "$DIR"/*.v 2>/dev/null) > "$W/iverilog.log" 2>&1 || { grep -v -i warning "$W/iverilog.log" >&2; exit 1; }
 vvp -n "$W/sim" +cycles="$n" | grep '^probe '

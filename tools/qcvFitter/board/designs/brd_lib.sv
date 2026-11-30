@@ -136,3 +136,70 @@ module brd_rom_bist #(parameter int W = 10, parameter int AW = 10, parameter int
     wire [63:0] q64 = 64'(q);
     brd_misr u_m (.clk, .clr(start), .en(fold & rv), .d(brd_fold(q64)), .q(sig));
 endmodule
+
+// Self-test of one RAM written on wclk and read on rclk (the flow maps it to
+// QCV_M10K SDP with RDCLK 1). Round r on wclk: write every address, with
+// write enable 1 in rounds r%4 = 0, 1 and a[0] ^ r[0] in rounds 2, 3 (the
+// words not written keep the last round's data), data pat(a) ^ mask(r%4);
+// then hand over (toggle, synchronised). On rclk: read every address, fold
+// into the signature, latch it as res[pass % 4], hand back. A pass's
+// signature is compared with the one four passes earlier (nbad). The read
+// side is held in reset while `rrst` (the PLL not locked).
+module brd_dc_bist #(parameter int W = 10, parameter int AW = 10) (
+    input logic wclk, input logic rclk, input logic rrst,
+    output logic [127:0] res, output logic [15:0] npass, output logic [7:0] nbad);
+    localparam int D = 1 << AW;
+    (* ramstyle = "M10K" *) logic [W-1:0] mem [0:D-1];
+    logic rtog = 0;   // read side's hand-back toggle
+    // write side
+    logic [AW-1:0] wa = 0;
+    logic [1:0] wr = 0;
+    logic wbusy = 1, wtog = 0;
+    logic [1:0] ack_s = 0;
+    wire [15:0] wa16 = 16'(wa);
+    // brd_rom_word mixes every address bit into every data bit: no write data
+    // bit is constant (constant-0 bits of a 40-bit block hit the asm limit in
+    // board/findings/README.md).
+    wire [63:0] pa = brd_rom_word(wa16, 16'h7A5B) ^ {16{wr[1] ^ wr[0], wr[1], 2'b01}};
+    wire we = wbusy && (!wr[1] || (wa[0] ^ wr[0]));
+    always_ff @(posedge wclk) begin
+        ack_s <= {ack_s[0], rtog};
+        if (we) mem[wa] <= pa[W-1:0];
+        if (wbusy) begin
+            wa <= wa + 1'b1;
+            if (&wa) begin wbusy <= 1'b0; wtog <= ~wtog; end
+        end else if (ack_s[1] == wtog) begin
+            wbusy <= 1'b1; wr <= wr + 1'b1;
+        end
+    end
+    // read side: IDLE -> READ (D addresses) -> DRAIN (last data) -> DONE -> IDLE
+    logic [1:0] req_s = 0, st = 0;
+    logic rv = 0;
+    logic [AW-1:0] ra = 0;
+    logic [W-1:0] q;
+    logic [31:0] sig = 0;
+    initial begin res = 0; npass = 0; nbad = 0; end
+    always_ff @(posedge rclk) q <= mem[ra];
+    wire [63:0] q64 = 64'(q);
+    always_ff @(posedge rclk or posedge rrst)
+        if (rrst) begin
+            req_s <= 0; st <= 0; rtog <= 0; rv <= 0; ra <= 0; sig <= 0;
+            res <= 0; npass <= 0; nbad <= 0;
+        end else begin
+            req_s <= {req_s[0], wtog};
+            rv <= (st == 2'd1);
+            if (rv) sig <= {sig[30:0], sig[31] ^ sig[21] ^ sig[1] ^ sig[0]} ^ brd_fold(q64);
+            case (st)
+                2'd0: if (req_s[1] != rtog) begin st <= 2'd1; ra <= 0; sig <= 0; end
+                2'd1: begin ra <= ra + 1'b1; if (&ra) st <= 2'd2; end
+                2'd2: if (!rv) st <= 2'd3;
+                2'd3: begin
+                    res[32 * npass[1:0] +: 32] <= sig;
+                    if (npass >= 4 && res[32 * npass[1:0] +: 32] != sig && nbad != 8'hFF) nbad <= nbad + 1'b1;
+                    npass <= npass + 1'b1;
+                    rtog <= req_s[1];
+                    st <= 2'd0;
+                end
+            endcase
+        end
+endmodule
