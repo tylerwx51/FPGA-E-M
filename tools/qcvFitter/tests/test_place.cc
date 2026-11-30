@@ -85,8 +85,12 @@ static int partial_design(const char *json, const char *packf, const char *place
   opt.seed = 11;
   opt.verbose = false;
   opt.chain_fill = true;
+  opt.chain_mid = true;    // the command's chain defaults (docs/placer.md 1): the input
+  opt.chain_bypass = true; // placement may use them, and the freed chains need them to fit
   place::Result r = place::run(dev, nl, pk, in, opt);
   place::CheckOptions co;
+  co.chain_mid = true;
+  co.chain_bypass = true;
   co.constraints = &fixed;
   place::CheckReport cr = place::check(dev, nl, pk, r.place, co);
   printf("partial   %zu of %zu objects fixed; re-placed: hpwl %.0f (previous run's file: see its log)\n%s", nfix,
@@ -97,6 +101,11 @@ static int partial_design(const char *json, const char *packf, const char *place
 }
 
 int main(int argc, char **argv) {
+  // QCV_LAB_INPUTS=N: the strict LAB input rule of qcvfitter build (docs/flow.md 3.2).
+  if (const char *li = getenv("QCV_LAB_INPUTS")) {
+    alm::set_default_ext_inputs(atoi(li));
+    alm::set_local_drives_only(true);
+  }
   if (argc >= 4)
     return partial_design(argv[1], argv[2], argv[3], argc >= 5 ? argv[4] : "");
   Netlist nl = read_yosys_json(std::string(QCV_TEST_DIR) + "/data/small.json");

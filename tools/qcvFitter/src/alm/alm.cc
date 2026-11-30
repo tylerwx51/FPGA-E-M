@@ -410,6 +410,35 @@ bool check_alm(const AlmReq &req, AlmResult &res) {
   return true;
 }
 
+bool trusted_summary(const AlmReq &req, AlmSummary &sum) {
+  AlmReq r = req;
+  if (r.topo == AlmReq::LUT6)
+    r.lut6_bottom = true; // a bottom register may take the 6-LUT's output
+  std::vector<Net> in;
+  for (int h = 0; h < 2; h++) {
+    r.h[h].out = OUT_NONE; // which output port carries what is the decoded mode's business
+    for (auto *v : {&r.h[h].in0, &r.h[h].in1}) {
+      for (Net n : *v)
+        if (n >= 0)
+          in.push_back(n);
+      v->clear();
+    }
+  }
+  for (int i = 0; i < 4; i++)
+    if (r.r[i].used)
+      for (Net n : {r.r[i].d, r.r[i].sdata})
+        if (n >= 0)
+          in.push_back(n);
+  AlmResult res;
+  if (!check_alm(r, res))
+    return false;
+  sum = res.sum;
+  sum.in.insert(sum.in.end(), in.begin(), in.end());
+  std::sort(sum.in.begin(), sum.in.end());
+  sum.in.erase(std::unique(sum.in.begin(), sum.in.end()), sum.in.end());
+  return true;
+}
+
 // ---------------------------------------------------------------- LAB control lines
 
 std::string control_feasible(const std::vector<Line> &lines, const std::vector<Sig> &aclr, const Sig *sclr,

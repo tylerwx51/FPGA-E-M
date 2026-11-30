@@ -944,6 +944,14 @@ Result Router::run() {
       for (auto &e : by)
         m += " " + e.first + " " + std::to_string(e.second.first) + "/" + std::to_string(e.second.second);
       res.problems.push_back(m);
+      // ... and by tile column x (where in the device).
+      std::map<int, size_t> col;
+      for (uint32_t v : keys)
+        col[int(CV::rn2x(g.rnode(v)))]++;
+      m = "overused by tile column (x: nodes):";
+      for (auto &e : col)
+        m += " " + std::to_string(e.first) + ":" + std::to_string(e.second);
+      res.problems.push_back(m);
     }
     for (size_t k = 0; k < keys.size() && int(k) < O.report_max; k++) {
       std::string m = "overused " + rnode_name(g.rnode(keys[k])) + ":";

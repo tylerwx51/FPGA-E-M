@@ -111,6 +111,8 @@ struct Worker {
   Rng rng{1};
   std::vector<Mv> mv, old;
   bool span_mode = false;
+  int mc = -1;                     // chain whose shape mode the move changes (-1 none)
+  uint8_t mc_new = 0, mc_old = 0;
   std::vector<std::pair<int32_t, int32_t>> span_pairs;
   std::vector<int32_t> lab_stamp, net_stamp, net_tidx, touched_labs, touched;
   std::vector<BB> tbb;
@@ -121,6 +123,7 @@ struct Worker {
   std::vector<double> lcost;
   std::vector<uint32_t> lph;
   std::vector<int32_t> movers;
+  double rep_d = 0;                // repair-penalty change of the move (touched LABs)
   uint64_t accepted = 0;
   uint64_t evaluated = 0; // moves that were legal and costed (the acceptance rate's base, as VPR)
   uint64_t no_prop = 0, outside = 0, illegal = 0; // why the others were not
@@ -144,13 +147,33 @@ private:
   std::vector<int32_t> slot;          // lab*10 + z -> atom
   std::vector<alm::LabState> lst;
   std::vector<int32_t> sidx;          // LAB -> its LabState in lst (whole-LAB swaps swap indices)
+  // Repair mode for LABs whose kept (fixed) contents alone exceed the input
+  // limit (a kept part of a legal LAB can, under the strict input count,
+  // docs/placer.md 6): per LabState, the ceiling on its external inputs (-1:
+  // the normal limit applies), which only falls; the excess over the limit
+  // is a cost (REPAIR_W per input) so the annealer brings drivers back.
+  std::vector<int16_t> rcap;
+  std::vector<int32_t> rover;         // excess inputs per LabState at the last accepted move
+  size_t n_relaxed = 0;
+  int ext_lim = 46;
+  static constexpr double REPAIR_W = 20.0;
+  int over_lim(int s) const { return rcap[s] < 0 ? 0 : std::max(0, lst[s].ext_inputs() - ext_lim); }
+  void tighten(int l) {
+    int s = sidx[l];
+    if (rcap[s] >= 0)
+      rcap[s] = int16_t(std::max(ext_lim, std::min<int>(rcap[s], lst[s].ext_inputs())));
+  }
   std::vector<int16_t> nchain, nfree, nalm, nmem;
   std::vector<uint8_t> movable;       // atom may move
   std::vector<int32_t> movers;        // movable atoms
   std::vector<int32_t> keep_site;     // init: atom kept where the input put it
   std::vector<std::string> pad_std;   // pad atom: I/O standard
   std::vector<Rect> rbox;             // bounding box per region
-  int head_step = 10;                 // chain head slots: 0 (step 10) or 0/5 (step 5)
+  // Chain shapes (docs/placer.md 2): per chain its mode (0 contiguous, 1 LAB
+  // bypass, 2 MLAB bypass, 3 some other legal shape from the input) and the
+  // (head slot, mode) options it may take.
+  std::vector<uint8_t> cmode;
+  std::vector<std::vector<std::pair<int8_t, int8_t>>> hopts;
 
   // Nets.
   std::vector<BB> bb;
@@ -178,7 +201,7 @@ private:
   void setup_constraints();
   void setup_pads();
   void place_kept();
-  void initial();
+  bool initial(bool try_mincut); // true if the min-cut start was used
   void place_blocks();
   void analytic(const std::vector<std::vector<int32_t>> &ua, const std::vector<int> &usz, std::vector<double> &ux,
                 std::vector<double> &uy, std::vector<int> &tgx, std::vector<int> &tgy);
@@ -191,6 +214,11 @@ private:
   std::vector<std::string> label_name;
   void make_labels();
   std::vector<int32_t> btgt;          // block: analytic target x*1024+y, -1 none
+  // Min-cut global placement (global.cc): target per atom (-1: none) and the
+  // leaf region of free ALMs and chains, the clustering key.
+  std::vector<double> mcx, mcy;
+  std::vector<int32_t> ckey;
+  bool run_mincut();
   // Greedy LAB clustering of free ALMs; with seeds (the ALMs of chains' last
   // LABs), first fills those LABs (fill_out[i]).
   std::vector<std::vector<int32_t>> cluster(const std::vector<int32_t> &alms, int target,
@@ -211,7 +239,33 @@ private:
       return false;
     if (nmem[l] && !m.labs[l].mlab) // LabStates are built MLAB-capable; the tile rule is checked here
       return false;
-    return lst[sidx[l]].legal();
+    int s = sidx[l];
+    if (rcap[s] >= 0 && lst[s].ext_inputs() > rcap[s])
+      return false;
+    return carry_ok(l) && lst[s].legal();
+  }
+  // Carry rules of one LAB from its slot contents: a chain entering at ALM 5
+  // from the LAB above (bypass) needs a LAB tile; one leaving from ALM 4
+  // needs an MLAB tile, and then no chain may also leave from ALM 9.
+  bool carry_ok(int l) const {
+    const int32_t *s = &slot[size_t(l) * 10];
+    int a5 = s[5];
+    if (a5 >= 0 && m.at[a5].chain >= 0 && m.at[a5].coff > 0 &&
+        s[4] != m.chains[m.at[a5].chain][size_t(m.at[a5].coff) - 1] && m.labs[l].mlab)
+      return false;
+    int a4 = s[4];
+    if (a4 >= 0 && m.at[a4].chain >= 0) {
+      const auto &ch = m.chains[m.at[a4].chain];
+      size_t k = size_t(m.at[a4].coff);
+      if (k + 1 < ch.size() && s[5] != ch[k + 1]) {
+        if (!m.labs[l].mlab)
+          return false;
+        int a9 = s[9];
+        if (a9 >= 0 && m.at[a9].chain >= 0 && size_t(m.at[a9].coff) + 1 < m.chains[m.at[a9].chain].size())
+          return false;
+      }
+    }
+    return true;
   }
   // ---- state changes
   void vacate(int a);
@@ -237,11 +291,38 @@ private:
   std::vector<std::vector<int32_t>> chains_by_len; // chain indices per length
   size_t n_movable = 0;                             // movable atoms (the schedule's N)
   bool propose_block(Worker &w, int a, int r);
-  int chain_slot(int hx, int hy, int z0, int i) const {
-    int k = z0 + i;
-    int l = m.lab_at(hx, hy - k / 10);
-    return l < 0 ? -1 : l * 10 + k % 10;
+  // Slot (lab*10 + z) of ALM i of a chain of length L with head (hx, hy, z0)
+  // in `mode`; -1 off the device. Mode 0: consecutive slots. Mode 1: the
+  // first LAB from z0 to 9, then ALMs 5-9 of each LAB below. Mode 2 (z0 < 5):
+  // the first LAB from z0 to 4, then ALMs 0-4 of each LAB below, the last LAB
+  // contiguous (up to 10).
+  int chain_slot(int hx, int hy, int z0, int mode, int L, int i) const {
+    int dy, z;
+    if (mode == 1) {
+      int n1 = 10 - z0;
+      if (i < n1)
+        dy = 0, z = z0 + i;
+      else
+        dy = 1 + (i - n1) / 5, z = 5 + (i - n1) % 5;
+    } else if (mode == 2) {
+      int n1 = 5 - z0;
+      if (i < n1) {
+        dy = 0, z = z0 + i;
+      } else {
+        int j = i - n1, R = L - n1, tl = R > 10 ? (R - 10 + 4) / 5 : 0;
+        if (j < 5 * tl)
+          dy = 1 + j / 5, z = j % 5;
+        else
+          dy = 1 + tl, z = j - 5 * tl;
+      }
+    } else {
+      dy = (z0 + i) / 10, z = (z0 + i) % 10;
+    }
+    int l = m.lab_at(hx, hy - dy);
+    return l < 0 ? -1 : l * 10 + z;
   }
+  int chain_mode_of(int c) const; // shape of a placed chain (3 if no standard one)
+  void make_hopts();
   bool try_move(Worker &w, int r, double t);
   size_t run_phases(double t, int r, size_t moves); // parallel: returns accepted moves
   void init_worker(Worker &w);
@@ -467,10 +548,41 @@ void Placer::place_kept() {
       occupy(int(ai), m.labs[l].x, m.labs[l].y, z, l);
     }
   }
-  for (size_t l = 0; l < m.labs.size(); l++)
-    if (nalm[l] && !lab_ok(int(l)))
+  // A LAB the input makes illegal: input positions that are only a start
+  // (--refine) leave it first, whole chains and groups at a time; if the
+  // fixed rest exceeds only the input limit, the LAB is repaired (rcap).
+  for (size_t l = 0; l < m.labs.size(); l++) {
+    if (!nalm[l] || lab_ok(int(l)))
+      continue;
+    for (int z = 0; z < 10 && !lab_ok(int(l)); z++) {
+      int a = slot[l * 10 + z];
+      if (a < 0 || m.at[a].locked)
+        continue;
+      const Atom &A = m.at[a];
+      std::vector<int32_t> unit = A.chain >= 0 ? m.chains[A.chain] : A.group >= 0 ? m.groups[A.group] : std::vector<int32_t>{a};
+      for (int32_t b : unit) {
+        vacate(b);
+        keep_site[b] = -1;
+      }
+    }
+    if (lab_ok(int(l)))
+      continue;
+    int s = sidx[l];
+    alm::LabLimits big;
+    big.ext_inputs = 1 << 14;
+    alm::LabState st(true, big);
+    for (int z = 0; z < 10; z++)
+      if (slot[l * 10 + z] >= 0)
+        st.add(m.reqs.sum[m.at[slot[l * 10 + z]].pack]);
+    if (!st.legal() || !carry_ok(int(l)))
       fail("place: input placement has an illegal LAB at " + std::to_string(m.labs[l].x) + "," +
-           std::to_string(m.labs[l].y) + ": " + lst[sidx[l]].why());
+           std::to_string(m.labs[l].y) + ": " + lst[s].why());
+    lst[s] = st;
+    rcap[s] = int16_t(st.ext_inputs());
+    rover[s] = over_lim(s);
+    n_relaxed++;
+  }
+  res.relaxed_labs = n_relaxed;
 }
 
 // Greedy LAB clustering (VPR-style attraction): seed with the next free ALM
@@ -491,6 +603,8 @@ std::vector<std::vector<int32_t>> Placer::cluster(const std::vector<int32_t> &al
   std::vector<int32_t> key(m.at.size(), 0);
   if (o.qp_hier && !label.empty())
     key = label;
+  else if (!ckey.empty() && !o.e1) // E1 forms full LABs: leaves of a sparse design are too small
+    key = ckey;
   int32_t cur_key = 0;
   // Grows one LAB: st/mem hold what is already in it; adds ALMs of `alms`.
   auto grow = [&](alm::LabState &st, std::vector<int32_t> &mem, std::vector<int32_t> &added, int limit) {
@@ -584,7 +698,7 @@ std::vector<std::vector<int32_t>> Placer::cluster(const std::vector<int32_t> &al
   return out;
 }
 
-void Placer::initial() {
+bool Placer::initial(bool try_mincut) {
   // Snake order of LAB tiles per region (-1 = whole device), column by column.
   std::map<int, std::vector<int32_t>> snake;
   auto snake_of = [&](int r) -> std::vector<int32_t> & {
@@ -631,6 +745,15 @@ void Placer::initial() {
       free_by_region[a.region].push_back(int32_t(ai));
   }
   size_t nchain_units = units.size();
+  bool mc = try_mincut && !o.qp_hier && run_mincut();
+  if (!mc) {
+    ckey.clear();
+    mcx.clear();
+    mcy.clear();
+  }
+  if (mc)
+    for (auto &kv : free_by_region)
+      std::stable_sort(kv.second.begin(), kv.second.end(), [&](int32_t a, int32_t b) { return ckey[a] < ckey[b]; });
   if (o.qp_hier) {
     make_labels();
     for (auto &kv : free_by_region)
@@ -682,6 +805,12 @@ void Placer::initial() {
     if (!ok)
       for (int32_t a : alms)
         vacate(a);
+    else if (n_relaxed)
+      for (int sl2 : slots)
+        if (rcap[sidx[sl2 / 10]] >= 0) {
+          rover[sidx[sl2 / 10]] = over_lim(sidx[sl2 / 10]);
+          tighten(sl2 / 10);
+        }
     return ok;
   };
   // Analytic targets per unit (star-model quadratic positions, spread by
@@ -717,7 +846,21 @@ void Placer::initial() {
       ux[u] = t.x, uy[u] = t.y;
       c += size_t(usz[u]);
     }
-    analytic(ua, usz, ux, uy, tgx, tgy);
+    if (mc) {
+      for (size_t u = 0; u < ua.size(); u++) {
+        double sx = 0, sy = 0;
+        int k = 0;
+        for (int32_t a : ua[u])
+          if (mcx[a] >= 0)
+            sx += mcx[a], sy += mcy[a], k++;
+        if (k)
+          tgx[u] = int(std::lround(sx / k)), tgy[u] = int(std::lround(sy / k));
+        else
+          tgx[u] = int(ux[u]), tgy[u] = int(uy[u]);
+      }
+    } else {
+      analytic(ua, usz, ux, uy, tgx, tgy);
+    }
     btgt.assign(m.at.size(), -1);
     for (size_t i = 0; i < blks.size(); i++)
       btgt[blks[i]] = tgx[nlu + i] * 1024 + tgy[nlu + i];
@@ -725,16 +868,21 @@ void Placer::initial() {
   std::vector<size_t> order(units.size());
   std::iota(order.begin(), order.end(), 0);
   std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) {
-    int ka = units[a].kind == 2 ? 2 : 0, kb = units[b].kind == 2 ? 2 : 0;
+    // MLAB groups first (they need empty MLAB tiles, which chains may also
+    // take), then chains by length, then clusters.
+    int ka = units[a].kind, kb = units[b].kind;
     if (ka != kb)
       return ka < kb;
-    if (ka == 0 && units[a].alms.size() != units[b].alms.size())
+    if (ka != 2 && units[a].alms.size() != units[b].alms.size())
       return units[a].alms.size() > units[b].alms.size();
     return false;
   });
-  // One free ALM into any free slot (of its region) that keeps the LAB legal.
+  // One free ALM into any free slot (of its region) that keeps the LAB legal:
+  // the tiles nearest the current unit's target first (cur_near), else the
+  // region's snake order.
+  const std::vector<int32_t> *cur_near = nullptr;
   auto put_single = [&](int32_t a, int avoid_lab) {
-    auto &sn = snake_of(m.at[a].region);
+    const std::vector<int32_t> &sn = cur_near ? *cur_near : snake_of(m.at[a].region);
     for (size_t j = 0; j < sn.size(); j++) {
       int l = sn[j];
       if (l == avoid_lab || nalm[l] >= 10)
@@ -786,25 +934,24 @@ void Placer::initial() {
   for (size_t ui : order) {
     Unit &u = units[ui];
     int r = m.at[u.alms[0]].region;
-    auto &sn = snake_of(r);
-    size_t cur = 0;
     bool placed = false;
-    size_t n = sn.size();
     std::vector<int32_t> near;
     tiles_near(tgx[ui], tgy[ui], r, near);
+    cur_near = &near;
     // Chains with spare-slot fillers: first with them, then alone (the
     // fillers then go ALM by ALM, below).
     std::vector<int32_t> loose;
+    int uc = u.kind == 1 ? m.at[u.alms[0]].chain : -1;
     for (int pass = 0; pass < (u.fill.empty() ? 1 : 2) && !placed; pass++) {
     if (pass == 1) {
       loose = u.fill;
       u.fill.clear();
     }
-    // Chains try head ALM 0 and, with chain_mid, ALM 5 on each tile.
-    size_t nh = u.kind == 1 && o.chain_mid ? 2 : 1;
+    // Chains try each of their (head slot, shape) options on each tile.
+    size_t nh = uc >= 0 ? hopts[uc].size() : 1;
     for (size_t k = 0; k < near.size() * nh && !placed; k++) {
       int l = near[k / nh];
-      int z0 = int(k % nh) * 5;
+      int z0 = uc >= 0 ? hopts[uc][k % nh].first : 0, md = uc >= 0 ? hopts[uc][k % nh].second : 0;
       const LabTile &t = m.labs[l];
       sl.clear();
       if (u.kind == 0) {
@@ -813,10 +960,23 @@ void Placer::initial() {
         for (size_t i = 0; i < u.alms.size(); i++)
           sl.push_back(l * 10 + int(i));
       } else if (u.kind == 1) {
-        for (size_t i = 0; i < u.alms.size(); i++)
-          sl.push_back(chain_slot(t.x, t.y, z0, int(i)));
-        for (size_t i = 0; i < u.fill.size(); i++)
-          sl.push_back(chain_slot(t.x, t.y, z0, int(u.alms.size() + i)));
+        int L = int(u.alms.size());
+        for (int i = 0; i < L; i++)
+          sl.push_back(chain_slot(t.x, t.y, z0, md, L, i));
+        if (!u.fill.empty() && std::find(sl.begin(), sl.end(), -1) == sl.end()) {
+          // Fillers: free slots of the chain's LABs, last LAB first.
+          size_t want = sl.size() + u.fill.size();
+          for (int j = L - 1; j >= 0 && sl.size() < want; j--) {
+            int lab = sl[size_t(j)] / 10;
+            if (j < L - 1 && lab == sl[size_t(j) + 1] / 10)
+              continue;
+            for (int z = 0; z < 10 && sl.size() < want; z++)
+              if (slot[size_t(lab) * 10 + z] < 0 && std::find(sl.begin(), sl.end(), lab * 10 + z) == sl.end())
+                sl.push_back(lab * 10 + z);
+          }
+          while (sl.size() < want)
+            sl.push_back(-1);
+        }
       } else {
         if (10 - nalm[l] < int(u.alms.size()))
           continue;
@@ -839,16 +999,17 @@ void Placer::initial() {
         loose = u.fill;
         u.fill.clear();
       }
-      size_t nh2 = u.kind == 1 && o.chain_mid ? 2 : 1;
+      size_t nh2 = uc >= 0 ? hopts[uc].size() : 1;
       for (size_t k = 0; k < near.size() * nh2 && !placed; k++) {
         int l = near[k / nh2];
-        int z0 = int(k % nh2) * 5;
+        int z0 = uc >= 0 ? hopts[uc][k % nh2].first : 0, md = uc >= 0 ? hopts[uc][k % nh2].second : 0;
         const LabTile &t = m.labs[l];
         if (u.kind == 0 && m.group_mlab[m.at[u.alms[0]].group] && !t.mlab)
           continue;
         sl.clear();
-        for (size_t i = 0; i < u.alms.size(); i++)
-          sl.push_back(u.kind == 1 ? chain_slot(t.x, t.y, z0, int(i)) : l * 10 + int(i));
+        int L = int(u.alms.size());
+        for (int i = 0; i < L; i++)
+          sl.push_back(u.kind == 1 ? chain_slot(t.x, t.y, z0, md, L, i) : l * 10 + i);
         placed = put_evicting(u.alms, sl);
       }
     }
@@ -874,8 +1035,8 @@ void Placer::initial() {
     for (int32_t a : u.alms) {
       bool ok = put_single(a, -1);
       // Ejection: take the slot of another free ALM b, then re-home b.
-      for (size_t k = 0; k < n && !ok; k++) {
-        int l = sn[(cur + k) % n];
+      for (size_t k = 0; k < near.size() && !ok; k++) {
+        int l = near[k];
         for (int z = 0; z < 10 && !ok; z++) {
           int b = slot[size_t(l) * 10 + z];
           if (b < 0 || m.at[b].chain >= 0 || m.at[b].group >= 0 || m.at[b].locked)
@@ -898,6 +1059,7 @@ void Placer::initial() {
     }
   }
   place_blocks();
+  return mc;
 }
 
 // Module labels for the analytic start: the depth-2 instance of each atom's
@@ -989,6 +1151,162 @@ void Placer::tiles_near(int x, int y, int region, std::vector<int32_t> &out) con
       }
     }
   }
+}
+
+// Min-cut global placement of everything unplaced (docs/placer.md 5). Needs
+// one region (or none) for every unplaced ALM; DSP and M10K blocks of another
+// region are left to place_blocks.
+bool Placer::run_mincut() {
+  int rg = -2;
+  for (size_t a = 0; a < m.at.size(); a++)
+    if (m.at[a].kind == A_ALM && loc[a] < 0) {
+      if (rg == -2)
+        rg = m.at[a].region;
+      else if (rg != m.at[a].region)
+        return false;
+    }
+  if (rg == -2)
+    return false;
+  Timer t;
+  std::vector<GpNode> nodes;
+  std::vector<int32_t> fixed_xy(m.at.size(), -1);
+  std::vector<uint8_t> in_node(m.at.size(), 0);
+  auto add = [&](const std::vector<int32_t> &atoms, std::array<int32_t, GP_NRES> w) {
+    GpNode nd;
+    nd.atoms = atoms;
+    nd.w = w;
+    for (int32_t a : atoms)
+      in_node[a] = 1;
+    nodes.push_back(std::move(nd));
+  };
+  for (size_t g = 0; g < m.groups.size(); g++)
+    if (loc[m.groups[g][0]] < 0)
+      add(m.groups[g], {10, m.group_mlab[g] ? 1 : 0, 0, 0});
+  for (size_t c = 0; c < m.chains.size(); c++)
+    if (loc[m.chains[c][0]] < 0)
+      add(m.chains[c], {int32_t(m.chains[c].size()), 0, 0, 0});
+  for (size_t a = 0; a < m.at.size(); a++) {
+    const Atom &A = m.at[a];
+    if (loc[a] >= 0 || in_node[a])
+      continue;
+    if (A.kind == A_ALM && A.chain < 0 && A.group < 0)
+      add({int32_t(a)}, {1, 0, 0, 0});
+    else if (A.kind == A_BLOCK && A.region == rg) {
+      block_type_t bt = m.stypes[A.stype].bt;
+      if (bt == CV::DSP)
+        add({int32_t(a)}, {0, 0, 1, 0});
+      else if (bt == CV::M10K)
+        add({int32_t(a)}, {0, 0, 0, 1});
+    }
+  }
+  for (size_t a = 0; a < m.at.size(); a++)
+    if (loc[a] >= 0)
+      fixed_xy[a] = px[a] * 1024 + py[a];
+  Rect root{0, 0, m.W - 1, m.H - 1};
+  if (rg >= 0)
+    root = rbox[rg];
+  std::array<std::vector<float>, GP_NRES> cap;
+  for (auto &c : cap)
+    c.assign(size_t(m.W) * m.H, 0.f);
+  auto inreg = [&](int x, int y) { return rg < 0 || m.regions[rg].contains(x, y); };
+  for (size_t l = 0; l < m.labs.size(); l++) {
+    const LabTile &lt = m.labs[l];
+    if (m.lab_at(lt.x, lt.y) != int(l) || !inreg(lt.x, lt.y))
+      continue;
+    size_t ti = size_t(lt.x) * m.H + lt.y;
+    cap[GP_ALM][ti] += float(10 - nalm[l]);
+    if (lt.mlab && nalm[l] == 0)
+      cap[GP_MLAB][ti] += 1.f;
+  }
+  for (const SiteType &st : m.stypes) {
+    int r = st.bt == CV::DSP ? GP_DSP : st.bt == CV::M10K ? GP_M10K : -1;
+    if (r < 0)
+      continue;
+    for (size_t si = 0; si < st.sites.size(); si++)
+      if (st.occ[si] < 0 && inreg(st.sites[si].x, st.sites[si].y))
+        cap[r][size_t(st.sites[si].x) * m.H + st.sites[si].y] += 1.f;
+  }
+  GpParams gp;
+  gp.threads = std::max(1, o.threads);
+  gp.seed = o.seed;
+  gp.leaf_area = o.gp_leaf;
+  gp.fill_slack = o.gp_slack;
+  gp.fill_max = o.gp_fill;
+  gp.fill_min = o.gp_min_fill;
+  gp.verbose = o.verbose;
+  GpResult r = mincut_place(m, nodes, fixed_xy, cap, root, gp);
+  mcx.assign(m.at.size(), -1.0);
+  mcy.assign(m.at.size(), -1.0);
+  ckey.assign(m.at.size(), -1);
+  for (size_t i = 0; i < nodes.size(); i++)
+    for (int32_t a : nodes[i].atoms) {
+      mcx[a] = r.x[i];
+      mcy[a] = r.y[i];
+      ckey[a] = r.leaf[i];
+    }
+  res.gp_secs = t.secs();
+  {
+    // HPWL with every node at its leaf centre (before legalisation).
+    double h = 0;
+    for (size_t n = 0; n + 1 < m.np_begin.size(); n++) {
+      double x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+      for (uint32_t k = m.np_begin[n]; k < m.np_begin[n + 1]; k++) {
+        int a = m.np[k];
+        double x = mcx[a] >= 0 ? mcx[a] : (loc[a] >= 0 ? px[a] : -1), y = mcx[a] >= 0 ? mcy[a] : py[a];
+        if (x < 0)
+          continue;
+        x0 = std::min(x0, x), x1 = std::max(x1, x), y0 = std::min(y0, y), y1 = std::max(y1, y);
+      }
+      if (x1 >= x0)
+        h += (x1 - x0) + (y1 - y0);
+    }
+    res.gp_hpwl = h;
+  }
+  res.gp_levels = r.levels;
+  res.gp_leaves = r.leaves;
+  if (o.verbose)
+    printf("  mincut: %zu nodes, %d levels, %d leaves, cut weight %.0f, hpwl at leaf centres %.0f, %.2f s\n",
+           nodes.size(), r.levels, r.leaves, r.cut_weight, res.gp_hpwl, res.gp_secs);
+  return true;
+}
+
+void Placer::make_hopts() {
+  cmode.assign(m.chains.size(), 0);
+  hopts.assign(m.chains.size(), {});
+  for (size_t c = 0; c < m.chains.size(); c++) {
+    int L = int(m.chains[c].size());
+    std::vector<int> zs = {0};
+    if (o.chain_mid) {
+      zs.push_back(5);
+      if (o.chain_any && m.chain_free[c])
+        for (int z = 1; z < 10; z++)
+          if (z != 5)
+            zs.push_back(z);
+    }
+    auto &v = hopts[c];
+    for (int z : zs)
+      v.push_back({int8_t(z), 0});
+    if (o.chain_bypass)
+      for (int z : zs) {
+        if (L > 10 - z)
+          v.push_back({int8_t(z), 1});
+        if (z < 5 && L > 5 - z)
+          v.push_back({int8_t(z), 2});
+      }
+  }
+}
+
+int Placer::chain_mode_of(int c) const {
+  const auto &ch = m.chains[c];
+  int h = ch[0], L = int(ch.size());
+  for (int md = 0; md < 3; md++) {
+    bool ok = true;
+    for (int i = 0; i < L && ok; i++)
+      ok = loc[ch[i]] >= 0 && chain_slot(px[h], py[h], pz[h], md, L, i) == loc[ch[i]] * 10 + pz[ch[i]];
+    if (ok)
+      return md;
+  }
+  return 3;
 }
 
 void Placer::analytic(const std::vector<std::vector<int32_t>> &ua, const std::vector<int> &usz,
@@ -1427,11 +1745,7 @@ void Placer::recompute_all() {
 void Placer::update_crit() {
   if (have_sta || o.timing_weight <= 0)
     return;
-  size_t nn = m.net_raw.size();
-  hp.resize(nn);
-  for (size_t n = 0; n < nn; n++)
-    hp[n] = (bb[n].x1 - bb[n].x0) + (bb[n].y1 - bb[n].y0);
-  tim.update(m, hp, crit);
+  res.est_delay = tim.update(m, px, py, loc, crit);
 }
 
 void Placer::update_penalty() {
@@ -1521,6 +1835,30 @@ void Placer::update_penalty() {
 
 // w.mv has been applied (positions updated); w.old holds the previous ones.
 double Placer::eval_delta(Worker &w) {
+  if (w.par) {
+    // Phase caches of nets not yet touched in this phase are filled from the
+    // positions before the move: the moved atoms go back to their old places
+    // for the fill (the move is already applied).
+    bool need = false;
+    for (const Mv &v : w.mv)
+      for (uint32_t k = m.an_begin[v.a]; k < m.an_begin[v.a + 1] && !need; k++)
+        need = w.lph[m.an[k]] != w.phase;
+    if (need) {
+      for (const Mv &v : w.old)
+        px[v.a] = v.x, py[v.a] = v.y;
+      for (const Mv &v : w.mv)
+        for (uint32_t k = m.an_begin[v.a]; k < m.an_begin[v.a + 1]; k++) {
+          int n = m.an[k];
+          if (w.lph[n] != w.phase) {
+            bb_full(n, w.lbb[n], &w);
+            w.lcost[n] = net_cost(n, w.lbb[n]);
+            w.lph[n] = w.phase;
+          }
+        }
+      for (const Mv &v : w.mv)
+        px[v.a] = v.x, py[v.a] = v.y;
+    }
+  }
   ++w.nstamp;
   w.touched.clear();
   for (size_t i = 0; i < w.mv.size(); i++) {
@@ -1676,6 +2014,8 @@ bool Placer::apply(Worker &w) {
   }
   for (const Mv &v : w.mv)
     vacate(v.a);
+  if (w.mc >= 0)
+    cmode[w.mc] = w.mc_new; // before the LAB checks, which do not read it
   size_t done = 0;
   bool ok = true;
   for (; done < w.mv.size(); done++) {
@@ -1711,6 +2051,8 @@ bool Placer::apply(Worker &w) {
       vacate(w.mv[i].a);
     for (const Mv &v : w.old)
       occupy(v.a, v.x, v.y, v.z, v.loc);
+    if (w.mc >= 0)
+      cmode[w.mc] = w.mc_old;
     return false;
   }
   return true;
@@ -1731,6 +2073,8 @@ void Placer::revert(Worker &w) {
     vacate(v.a);
   for (const Mv &v : w.old)
     occupy(v.a, v.x, v.y, v.z, v.loc);
+  if (w.mc >= 0)
+    cmode[w.mc] = w.mc_old;
 }
 
 bool Placer::pick_lab_tile(Worker &w, int a, int cx, int cy, int r, bool need_mlab, int &tx, int &ty) {
@@ -1853,7 +2197,7 @@ bool Placer::propose_span(Worker &w, int a, int r, bool need_mlab) {
   return true;
 }
 
-// Moves a chain to new slots (head at ALM 0, or 0/5 with chain_mid); the
+// Moves a chain to new slots (one of its head and shape options); the
 // ALMs it displaces take the slots it frees.
 bool Placer::propose_chain_slots(Worker &w, int a, int r) {
   const auto &ch = m.chains[m.at[a].chain];
@@ -1861,11 +2205,14 @@ bool Placer::propose_chain_slots(Worker &w, int a, int r) {
   int tx, ty;
   if (!pick_lab_tile(w, h, px[h], py[h], r, false, tx, ty))
     return false;
-  int z0 = head_step == 5 ? 5 * int(w.rng.below(2)) : 0;
+  int c = m.at[a].chain;
+  const auto &ho = hopts[c];
+  auto hz = ho[w.rng.below(uint32_t(ho.size()))];
+  int z0 = hz.first, md = hz.second;
   int L = int(ch.size());
   std::vector<int> tslot(L), oslot(L);
   for (int i = 0; i < L; i++) {
-    tslot[i] = chain_slot(tx, ty, z0, i);
+    tslot[i] = chain_slot(tx, ty, z0, md, L, i);
     if (tslot[i] < 0)
       return false;
     int b = ch[i];
@@ -1891,6 +2238,7 @@ bool Placer::propose_chain_slots(Worker &w, int a, int r) {
   }
   if (displaced.size() > vacated.size())
     return false;
+  w.mc = c, w.mc_new = uint8_t(md), w.mc_old = cmode[c];
   w.mv.clear();
   for (int i = 0; i < L; i++) {
     const LabTile &t = m.labs[tslot[i] / 10];
@@ -1921,7 +2269,7 @@ bool Placer::propose_chain_swap(Worker &w, int a, int r) {
     const auto &cb = m.chains[d];
     int hb = cb[0];
     if (std::abs(px[hb] - px[ha]) > r || std::abs(py[hb] - py[ha]) > r || !movable[hb] ||
-        pz[hb] != pz[ha]) // same head slot keeps both heads legal in any mode
+        pz[hb] != pz[ha] || cmode[d] != cmode[c] || cmode[c] == 3) // same head slot and shape: both stay legal
       continue;
     w.mv.clear();
     bool ok = true;
@@ -1974,6 +2322,7 @@ bool Placer::propose_block(Worker &w, int a, int r) {
 
 bool Placer::propose(Worker &w, int r) {
   w.span_mode = false;
+  w.mc = -1;
   if (w.movers.empty())
     return false;
   int a = w.movers[w.rng.below(uint32_t(w.movers.size()))];
@@ -1988,7 +2337,7 @@ bool Placer::propose(Worker &w, int r) {
     uint32_t k = w.rng.below(3);
     if (k == 0)
       return propose_chain_swap(w, a, r);
-    if (k == 1 && (o.chain_fill || o.chain_mid))
+    if (k == 1 && (o.chain_fill || o.chain_mid || o.chain_bypass))
       return propose_chain_slots(w, a, r);
     return propose_span(w, a, r, false);
   }
@@ -2013,12 +2362,27 @@ bool Placer::try_move(Worker &w, int r, double t) {
     return false;
   }
   double d = eval_delta(w);
+  w.rep_d = 0;
+  if (n_relaxed && !w.span_mode)
+    for (int l : w.touched_labs) {
+      int s = sidx[l];
+      if (rcap[s] >= 0)
+        w.rep_d += REPAIR_W * (over_lim(s) - rover[s]);
+    }
+  d += w.rep_d;
   w.evaluated++;
   bool acc = d <= 0 || (t > 0 && w.rng.uni() < std::exp(-d / t));
-  if (acc)
+  if (acc) {
     commit_delta(w);
-  else
+    if (n_relaxed && !w.span_mode)
+      for (int l : w.touched_labs)
+        if (rcap[sidx[l]] >= 0) {
+          rover[sidx[l]] = over_lim(sidx[l]);
+          tighten(l);
+        }
+  } else {
     revert(w);
+  }
   w.accepted += acc;
   return acc;
 }
@@ -2277,10 +2641,13 @@ Result Placer::run() {
     sidx[l] = int32_t(l);
   }
   nmem.assign(m.labs.size(), 0);
+  rcap.assign(m.labs.size(), -1);
+  rover.assign(m.labs.size(), 0);
+  ext_lim = alm::LabLimits().ext_inputs;
   nchain.assign(m.labs.size(), 0);
   nfree.assign(m.labs.size(), 0);
   nalm.assign(m.labs.size(), 0);
-  head_step = o.chain_mid ? 5 : 10;
+  make_hopts();
   setup_constraints();
 
   // Input placement.
@@ -2374,8 +2741,75 @@ Result Placer::run() {
     }
   }
 
-  // Initial placement of everything not kept.
-  initial();
+  // Initial placement of everything not kept: with --global best (default),
+  // both the min-cut and the quadratic start, keeping the one with the lower
+  // HPWL after legalisation.
+  auto placed_hpwl = [&]() {
+    double h = 0;
+    BB b;
+    for (size_t n = 0; n < nn; n++) {
+      bb_full(int(n), b);
+      h += (b.x1 - b.x0) + (b.y1 - b.y0);
+    }
+    return h;
+  };
+  // Fill of the ALMs' region: the min-cut start is for dense designs; sparse
+  // ones (and E1, whose LABs are clustered before placement) start quadratic.
+  double fill = 0;
+  {
+    size_t alms = 0, cap = 0;
+    int rg = -2;
+    for (size_t a = 0; a < na; a++)
+      if (m.at[a].kind == A_ALM) {
+        alms++;
+        rg = rg == -2 ? m.at[a].region : (rg == m.at[a].region ? rg : -1);
+      }
+    for (size_t l = 0; l < m.labs.size(); l++)
+      if (m.lab_at(m.labs[l].x, m.labs[l].y) == int(l) && (rg < 0 || m.regions[rg].contains(m.labs[l].x, m.labs[l].y)))
+        cap += 10;
+    fill = cap ? double(alms) / double(cap) : 0;
+  }
+  if (o.global == 2 && (o.e1 || fill < o.gp_auto_fill)) {
+    res.start = initial(false) ? "min-cut" : "quadratic";
+  } else if (o.global == 2) {
+    bool used_mc = initial(true);
+    if (used_mc) {
+      double ha = placed_hpwl();
+      struct P {
+        int32_t a;
+        int16_t x, y, z;
+        int32_t l;
+      };
+      std::vector<P> snap;
+      for (size_t a = 0; a < na; a++)
+        if (keep_site[a] < 0 && loc[a] >= 0)
+          snap.push_back({int32_t(a), px[a], py[a], pz[a], loc[a]});
+      for (const P &p : snap)
+        vacate(p.a);
+      Timer tq;
+      initial(false);
+      double hb = placed_hpwl();
+      if (o.verbose)
+        printf("  starts: min-cut hpwl %.0f, quadratic hpwl %.0f (%.2f s): %s\n", ha, hb, tq.secs(),
+               ha <= hb ? "min-cut" : "quadratic");
+      res.start_hpwl_mincut = ha;
+      res.start_hpwl_qp = hb;
+      if (ha <= hb) {
+        for (size_t a = 0; a < na; a++)
+          if (keep_site[a] < 0 && loc[a] >= 0)
+            vacate(int(a));
+        for (const P &p : snap)
+          occupy(p.a, p.x, p.y, p.z, p.l);
+      }
+      res.start = ha <= hb ? "min-cut" : "quadratic";
+    } else {
+      res.start = "quadratic";
+    }
+  } else {
+    res.start = initial(o.global == 1) ? "min-cut" : "quadratic";
+  }
+  for (size_t c = 0; c < m.chains.size(); c++)
+    cmode[c] = uint8_t(chain_mode_of(int(c)));
   movable.assign(na, 0);
   movers.clear();
   n_movable = 0;
@@ -2398,6 +2832,14 @@ Result Placer::run() {
   }
   for (size_t n = 0; n < nn; n++)
     bb_full(int(n), bb[n]);
+  {
+    double h0 = 0;
+    for (size_t n = 0; n < nn; n++)
+      h0 += (bb[n].x1 - bb[n].x0) + (bb[n].y1 - bb[n].y0);
+    res.hpwl_start = h0;
+    if (o.verbose)
+      printf("  start: hpwl %.0f after %.2f s\n", h0, tall.secs());
+  }
   int nth = std::max(1, o.threads);
   wk.assign(size_t(nth), Worker{});
   for (int k = 0; k < nth; k++) {
@@ -2451,6 +2893,10 @@ void Placer::finish() {
     }
   res.chains = m.chains.size();
   res.unconstrained_alms = m.reqs.bad.size();
+  res.trusted_alms = m.reqs.trusted.size();
+  for (size_t l = 0; l < m.labs.size(); l++)
+    if (rcap[sidx[l]] >= 0 && lst[sidx[l]].ext_inputs() > ext_lim)
+      res.relaxed_over++;
   {
     // If every ALM shares one region: its LAB capacity and the fill.
     int rg = -2;
@@ -2473,9 +2919,9 @@ void Placer::finish() {
     pf.constraints.default_region = in.init->constraints.default_region;
     pf.constraints.bpins = in.init->constraints.bpins;
   }
-  char buf[64];
-  snprintf(buf, sizeof buf, "seed=%llu mode=%s chain-head=%s chain-spare=%s", (unsigned long long)o.seed,
-           o.e1 ? "e1" : "e2", o.chain_mid ? "0,5" : "0", o.chain_fill ? "fill" : "empty");
+  char buf[160];
+  snprintf(buf, sizeof buf, "seed=%llu mode=%s chain-head=%s chain-spare=%s chain-bypass=%s", (unsigned long long)o.seed,
+           o.e1 ? "e1" : "e2", o.chain_any ? "any" : o.chain_mid ? "0,5" : "0", o.chain_fill ? "fill" : "empty", o.chain_bypass ? "on" : "off");
   pf.header.meta.push_back({"options", buf});
   std::unordered_map<std::string, const Placement *> pidx;
   if (in.init)
@@ -2518,6 +2964,16 @@ std::string Result::text() const {
   snprintf(b, sizeof b, "placed    %zu ALMs (%zu chains, %zu lab groups), %zu blocks, %zu fixed; %d nets\n", alms, chains,
            groups, blocks, fixed, nets);
   s += b;
+  if (relaxed_labs) {
+    snprintf(b, sizeof b, "repair    %zu LABs over the input limit from the kept input alone; %zu still over it\n",
+             relaxed_labs, relaxed_over);
+    s += b;
+  }
+  if (trusted_alms) {
+    snprintf(b, sizeof b, "note      %zu decoded ALMs in modes the pack cannot describe: LAB rules with every net they read as an input\n",
+             trusted_alms);
+    s += b;
+  }
   if (unconstrained_alms) {
     snprintf(b, sizeof b, "note      %zu ALMs the legality model rejects were placed without LAB constraints\n",
              unconstrained_alms);
@@ -2542,6 +2998,10 @@ std::string Result::text() const {
            "congest   estimated utilisation of LAB tiles: peak %.2f, mean %.2f, peak/mean %.2f (uncalibrated scale)\n",
            hpwl, wl, cost, cong_peak, cong_mean, cong_peak_rel);
   s += b;
+  if (est_delay > 0) {
+    snprintf(b, sizeof b, "timing    built-in estimate (K5 delays, one clock): longest path %.2f ns\n", est_delay / 1000);
+    s += b;
+  }
   if (hpwl_by_fanout.size() == 4) {
     snprintf(b, sizeof b, "hpwl      by pins: 2-3 %.0f (%d nets), 4-16 %.0f (%d), 17-64 %.0f (%d), 65+ %.0f (%d)\n",
              hpwl_by_fanout[0], nets_by_fanout[0], hpwl_by_fanout[1], nets_by_fanout[1], hpwl_by_fanout[2],
@@ -2556,6 +3016,17 @@ std::string Result::text() const {
            "outside the thread's strip, %llu LAB illegal\n",
            (unsigned long long)no_prop, (unsigned long long)outside, (unsigned long long)illegal);
   s += b;
+  snprintf(b, sizeof b, "start     %s, hpwl %.0f", start.c_str(), hpwl_start);
+  s += b;
+  if (start_hpwl_qp > 0) {
+    snprintf(b, sizeof b, " (min-cut %.0f, quadratic %.0f)", start_hpwl_mincut, start_hpwl_qp);
+    s += b;
+  }
+  if (gp_secs > 0) {
+    snprintf(b, sizeof b, "; min-cut %.2f s, %d leaves, hpwl at leaf centres %.0f", gp_secs, gp_leaves, gp_hpwl);
+    s += b;
+  }
+  s += "\n";
   snprintf(b, sizeof b, "time      init %.2f s, anneal %.2f s, total %.2f s\n", secs_init, secs_anneal, secs_total);
   s += b;
   return s;

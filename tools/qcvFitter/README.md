@@ -14,7 +14,8 @@ route` routes ([docs/router.md](docs/router.md)). B4: the FPLL as an
 memory as `MISTRAL_MLAB` cells ([docs/mlab.md](docs/mlab.md)). The other
 stage commands are stubs.
 route` routes ([docs/router.md](docs/router.md)). K3: `qcvfitter place`,
-ALM-level annealing with the LAB rules as legality check
+ALM-level annealing with the LAB rules as legality check; K3b: min-cut
+global placement, carry bypass, timing-driven by K5's delay estimate
 ([docs/placer.md](docs/placer.md)). The other stage commands are stubs.
 `altera_pll` cell, solver and codec ([docs/pll.md](docs/pll.md)). K5:
 `qcvfitter sta`, timing analysis with Mistral's routing delays, within 10 %
@@ -63,6 +64,7 @@ Tests (`tests/`):
 | `alm` | ALM and LAB legality rules, accepted and rejected cases; incremental `LabState` against rebuilds, and its speed |
 | `prepack`, `prepack_*` | inverter folds, `small.json` in four option sets; the calibration designs packed twice (byte-identical), validated, every cell once, every ALM legal, every LUT/adder half checked against the netlist by exhaustive evaluation (`tests/k2.cmake`) |
 | `place` (K3) | `data/small.json`: E2, E1, E4 knobs, determinism, threads, regions (`--region` and from a `.place`), partial placement and `--refine`, relative files; the independent checker rejects broken placements |
+| `place_k3b_*` (K3b) | chain shapes and the min-cut start on calib1/calib_arith, the strict LAB input rule of `build`, a strict-count partial re-placement, Quartus's calib1 re-placed from its unfit pack (`tests/k3b.cmake`; flow benchmark `tests/place_flow_bench.sh`) |
 | `place_calib*`, `place_dense_calib1` (K3) | calibration designs in E2 (2 seeds, same seed twice byte-identical), E4 and E1, each checked; calib1 at 90% of a region's ALM sites, then re-placed with half its objects fixed (`tests/k3.cmake`; 5-seed benchmark `tests/place_bench.sh`) |
 | `alm_quartus_*` | the legality model accepts every ALM and LAB of the Quartus bitstreams in `/tmp/fitlab` and `hw/fdtd2d/build/qfit-base` (skipped when absent) |
 | `asm`, `asm_handmade` | K6: LAB encoder against decoder on synthetic logic, side file, DQS16 slots, design rules; a hand-written counter routed, assembled and decoded |
@@ -123,7 +125,7 @@ src/device/           Device (over Mistral), site/node/port names
 src/formats/          header, regions, boundary pins; .pack .place .route .sta
 src/alm/              ALM/LAB legality model, .pack -> requirements, Quartus validation
 src/prepack/          the packer
-src/place/            K3: placer model, annealer, timing estimate, independent checker
+src/place/            K3/K3b: placer model, min-cut global placement, annealer, timing estimate, independent checker
 src/util/             JSON pull parser, text and name helpers
 src/asm/              K6: LAB model and codec, unfit, asm, bit classes, periphery, design rules
 src/blocks/jtag/      B5: hard JTAG block (CTRL) <-> cyclonev_jtag cell

@@ -4,6 +4,7 @@
 
 #include "place/placer.h"
 
+#include <array>
 #include <cstdint>
 #include <string>
 #include <unordered_map>
@@ -51,6 +52,7 @@ struct Model {
   std::vector<Atom> at;
   std::vector<int32_t> alm_atom, blk_atom;    // pack index -> atom, -1 if filtered out
   std::vector<std::vector<int32_t>> chains;   // atoms in carry order
+  std::vector<uint8_t> chain_free;            // chain_head_free: the head may sit at any ALM
   std::vector<std::vector<int32_t>> groups;   // `lab` groups
   std::vector<uint8_t> group_mlab;
   std::vector<int32_t> cell_atom;             // netlist cell -> atom
@@ -95,27 +97,74 @@ float fanout_q(int pins);
 namespace qcv::place {
 
 // Built-in timing estimate (no .sta): levelised arrival/required times over
-// the netlist's combinational cells with a delay per tile of half-perimeter
-// on each net, giving a criticality per placement net. timing.cc.
+// the netlist's combinational cells, each connection delayed by K5's
+// placement estimate for its tile distance, giving a criticality per
+// placement net. timing.cc.
 class TimingEst {
 public:
   void build(const Model &m);
-  // hp: current half-perimeter of each placement net. Fills crit (size =
-  // placement nets). Returns the longest path delay in ps.
-  double update(const Model &m, const std::vector<int32_t> &hp, std::vector<float> &crit);
+  // Atom positions (loc < 0: unplaced). Fills crit (size = placement nets).
+  // Returns the longest path delay in ps.
+  double update(const Model &m, const std::vector<int16_t> &px, const std::vector<int16_t> &py,
+                const std::vector<int32_t> &loc, std::vector<float> &crit);
 
 private:
   struct In {
     int32_t net;
-    int16_t delay;
+    int32_t sink;   // atom of the cell reading it
+    int16_t delay;  // cell delay from this input
+  };
+  struct End {
+    int32_t net, sink; // sink atom (-1: a top-level port)
+    int16_t tsu;
   };
   std::vector<int32_t> order;            // comb cells, topological
   std::vector<uint32_t> in_begin, out_begin;
   std::vector<In> ins;
   std::vector<int32_t> outs;
+  std::vector<End> ends;                 // endpoint connections (registers, blocks, ports)
   std::vector<int32_t> src_arr;          // netlist net -> arrival at its driver if a source, else -1
-  std::vector<uint8_t> endpoint;         // netlist net read by a register, memory, pad or port
+  std::vector<int32_t> drv_atom;         // netlist net -> atom of its driving cell, -1
+  std::vector<int16_t> est;              // routing delay estimate by (|dx|, |dy|), ps
+  int est_w = 0, est_h = 0;
   std::vector<float> arr, req;
 };
+
+} // namespace qcv::place
+
+namespace qcv::place {
+
+// Global placement by recursive min-cut bisection (global.cc, docs/placer.md 5).
+// Nodes are the movable units (free ALMs, chains, lab groups, DSP and M10K
+// blocks) with their demand of four resources; the device offers them per
+// tile (cap). Each bisection splits a region's capacity in two halves and
+// partitions its nodes (multilevel FM, nets to the outside as terminals on
+// the side they lie) so that each half's demand fits its capacity.
+enum GpRes { GP_ALM, GP_MLAB, GP_DSP, GP_M10K, GP_NRES };
+struct GpNode {
+  std::vector<int32_t> atoms;
+  std::array<int32_t, GP_NRES> w{};  // ALM slots, empty MLAB tiles, DSP sites, M10K sites
+};
+struct GpParams {
+  int threads = 1;
+  uint64_t seed = 1;
+  int leaf_area = 4;          // regions of at most this many tiles are not split
+  double fill_slack = 0.02;   // a half may fill its ALM capacity to the region's fill + this
+  double fill_max = 0.95;     // ... but never above this
+  double fill_ratio = 1.1;    // ... or to this times the region's fill, if more
+  double fill_min = 0.6;      // ... and always to this (a sparse design is not spread over the device)
+  int multi_cut_nodes = 2000; // regions with this many nodes try several cut lines
+  bool verbose = false;
+};
+struct GpResult {
+  std::vector<double> x, y;    // target per node (centre of its leaf region)
+  std::vector<int32_t> leaf;   // leaf region per node
+  int levels = 0, leaves = 0;
+  double cut_weight = 0;       // total weight of nets cut, over all bisections
+};
+// fixed_xy: per atom x*1024+y when it is fixed (placed and in no node), else -1.
+// cap[r]: capacity per tile (x*H+y) of each resource; root: the region to place in.
+GpResult mincut_place(const Model &m, const std::vector<GpNode> &nodes, const std::vector<int32_t> &fixed_xy,
+                      const std::array<std::vector<float>, GP_NRES> &cap, const Rect &root, const GpParams &p);
 
 } // namespace qcv::place

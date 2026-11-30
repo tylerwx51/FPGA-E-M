@@ -29,7 +29,7 @@ namespace {
 const char *kUsage =
     "usage: qcvfitter build <netlist.json> --qsf f --sdc f -o <outdir> [--name N] [--seed N] [--threads N]\n"
     "                       [--pins quartus.pin] [--io-banks B,..] [--place-opt \"ARGS\"] [--route-opt \"ARGS\"]\n"
-    "                       [--lab-inputs N] [--allow-timing-fail]\n";
+    "                       [--lab-inputs N] [--prepack-local on|off] [--allow-timing-fail]\n";
 
 std::vector<std::string> split_args(const std::string &s) {
   std::vector<std::string> v;
@@ -72,6 +72,7 @@ int cmd_build(int argc, char **argv) {
   std::string json, qsf, sdc, out, name = "design", pins, banks, place_opt, route_opt;
   int seed = 1, threads = 4, lab_inputs = 36;
   bool allow_timing_fail = false;
+  bool prepack_local = true; // K3b: local packing (docs/placer.md 9), on in the flow
   for (int i = 0; i < argc; i++) {
     std::string a = argv[i];
     auto val = [&]() -> std::string {
@@ -103,6 +104,12 @@ int cmd_build(int argc, char **argv) {
       lab_inputs = atoi(val().c_str());
     else if (a == "--allow-timing-fail")
       allow_timing_fail = true;
+    else if (a == "--prepack-local") {
+      std::string v = val();
+      if (v != "on" && v != "off")
+        throw Error("build: --prepack-local on|off");
+      prepack_local = v == "on";
+    }
     else if (a[0] != '-' && json.empty())
       json = a;
     else {
@@ -124,7 +131,8 @@ int cmd_build(int argc, char **argv) {
   std::string failed;
   auto finish = [&](int rc) {
     std::string r = "qcvfitter build report\nnetlist " + json + "\nqsf " + qsf + "\nsdc " + sdc + "\nseed " +
-                    std::to_string(seed) + "\nlab-inputs " + std::to_string(lab_inputs) + "\n";
+                    std::to_string(seed) + "\nlab-inputs " + std::to_string(lab_inputs) +
+                    "\nprepack-local " + (prepack_local ? "on" : "off") + "\n";
     for (auto &s : log) {
       char b[160];
       snprintf(b, sizeof b, "stage %-8s rc %d  %7.2f s  peak %6.0f MiB\n", s.name.c_str(), s.rc, s.secs, s.rss);
@@ -139,7 +147,8 @@ int cmd_build(int argc, char **argv) {
   };
 
   // 1. prepack
-  if (int rc = run_cmd(cmd_prepack, "prepack", {json, "--qsf", qsf, "-o", P + ".pack"}, log)) {
+  if (int rc = run_cmd(cmd_prepack, "prepack",
+                       {json, "--qsf", qsf, "-o", P + ".pack", "--local", prepack_local ? "on" : "off"}, log)) {
     failed = "prepack";
     return finish(rc);
   }

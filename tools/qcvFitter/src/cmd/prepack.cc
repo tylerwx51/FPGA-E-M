@@ -25,7 +25,7 @@ namespace qcv {
 namespace {
 
 const char *usage = "qcvfitter prepack <netlist.json> [--qsf f] -o <out.pack> [--density high|low] "
-                    "[--chain-spare fill|open] [--no-route-through] [--no-dsp-regs] [--fit-rpt f] [--top T]\n"
+                    "[--chain-spare fill|open] [--local on|off] [--no-route-through] [--no-dsp-regs] [--fit-rpt f] [--top T]\n"
                     "qcvfitter prepack --validate-rbf <quartus.rbf>";
 
 // Re-reads every ALM of the written pack and checks it with the model.
@@ -63,6 +63,11 @@ int cmd_prepack(int argc, char **argv) {
       if (v != "high" && v != "low")
         throw Error("prepack: --density high|low");
       opt.dense = v == "high";
+    } else if (a == "--local") {
+      std::string v = val();
+      if (v != "on" && v != "off")
+        throw Error("prepack: --local on|off");
+      opt.local = v == "on";
     } else if (a == "--chain-spare") {
       std::string v = val();
       if (v != "fill" && v != "open")
@@ -107,6 +112,7 @@ int cmd_prepack(int argc, char **argv) {
   p.header.meta.push_back({"source", escape_name(in)});
   p.header.meta.push_back({"options", std::string("density=") + (opt.dense ? "high" : "low") +
                                           ",chain-spare=" + (opt.chain_fill ? "fill" : "open") +
+                                          (opt.local ? ",local=on" : "") +
                                           ",route-through=" + (opt.route_through ? "on" : "off")});
   auto errs = p.validate();
   if (!errs.empty()) {

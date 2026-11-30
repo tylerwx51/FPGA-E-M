@@ -19,6 +19,13 @@ struct PrepackOptions {
   bool route_through = true; // register-only ALMs feed one register per half through a route-through LUT
   bool dsp_regs = true;      // B3: DSP blocks absorb product/operand registers and operand inverters (docs/dsp.md)
   const Qsf *qsf = nullptr;  // F2a: FAST_OUTPUT_REGISTER pads take their register (flow/padpack.h)
+  // K3b (docs/placer.md 9), local packing: LUTs pair only over nets of at most
+  // 16 sinks or with a leftover in their netlist neighbourhood; lone registers
+  // go only into ALMs within a few nets of them, never into an unrelated ALM
+  // of the same control set; register-only ALMs gather registers by the ALM
+  // they connect to. Off: the dense rules above, which pack cells of one
+  // engine into ALMs of another (broadcast inputs, netlist order).
+  bool local = false;
 };
 
 struct PrepackStats {
