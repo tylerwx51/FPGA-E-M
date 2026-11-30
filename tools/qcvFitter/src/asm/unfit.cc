@@ -7,6 +7,7 @@
 #include "asm/periph.h"
 #include "blocks/pll/pll_hooks.h"
 #include "blocks/dsp/dsp.h"
+#include "blocks/m10k/m10k.h"
 #include "netlist/netlist.h"
 #include "physnet.h"
 #include "util/text.h"
@@ -889,6 +890,11 @@ UnfitResult unfit(const CV &cv, const UnfitOptions &opt) {
       }
       st.notes.push_back(o.name + " kept opaque: " + why);
     }
+    std::string m10k_why; // B1: an M10K block becomes a cell when it decodes
+    if (o.bt == CV::M10K && m10k::unfit_block(cv, o.pos, o.name, o.bits.invs, oin[e.first], oout[e.first], NL, PK, PL, m10k_why))
+      continue;
+    if (o.bt == CV::M10K)
+      st.notes.push_back(o.name + " left opaque: " + m10k_why);
     std::string type = std::string("QCV_OPAQUE_") + CV::block_type_names[o.bt];
     bool ports = oin.count(e.first) || oout.count(e.first);
     LNetlist::Cell dummy;
