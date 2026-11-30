@@ -482,7 +482,7 @@ static bool core_idle(Bits *pb = nullptr) {
   if (pb) *pb = b;
   return (field(b, "ddr_status") & 15) == 5;
 }
-static bool wait_idle(uint64_t max_pclk = 40000000) {
+static bool wait_idle(uint64_t max_pclk = 10000000) {
   // Poll the probe until the core is idle twice, 2000 pixel clocks apart.
   uint64_t end = pclk_cycles + max_pclk;
   int quiet = 0;
@@ -643,7 +643,7 @@ int main(int argc, char **argv) {
     } else if (cmd == "wait_ready") {
       // DDR probe passed, maps loaded, the first clear pass done, idle.
       Bits b;
-      uint64_t end = pclk_cycles + 20000000;
+      uint64_t end = pclk_cycles + 6000000;   // ready after about 1 M pixel clocks
       while (true) {
         bool idle = core_idle(&b);
         uint64_t ds = field(b, "ddr_status");
@@ -655,7 +655,7 @@ int main(int argc, char **argv) {
         }
         run_pclk(20000);
       }
-      wait_idle();
+      if (!failed) wait_idle();
       print_probe("ready", read_probe());
     } else if (cmd == "status") {
       std::string label;

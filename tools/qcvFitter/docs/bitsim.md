@@ -129,7 +129,45 @@ not read; Verilator warns (`UNOPTFLAT`) and settles them.
 
 ## 4. The unverified items of the block documents
 
-MUTATION_TABLE
+Status: **confirmed** = the decoded netlist with that reading passes the runs
+of section 1 bit for bit *and* flipping it makes them fail (section 5 names the
+mutation); **confirmed (run)** = exercised by the passing runs, not mutated;
+**not exercised** = this design does not depend on it in these runs (the
+mutation, where there is one, is not caught); **fixed** = found wrong or
+missing and changed. "test" = `test` 64 steps, "live" = `live` 716/800.
+
+| Block | Item (from the block document) | Status | Evidence |
+|---|---|---|---|
+| M10K | address bits per mode (SDP 20/40/5, ROM 2/20/40; `MISTRAL_M10K` ROM 10/20) | confirmed | test, live; `m10k_raddr`, `m10k_rom_addr` caught. Every mode of the reference is in use: delay lines, FIFOs, accumulators, snapshot ring, map/material/palette/sine/ramp ROMs |
+| M10K | data lane order, write and read side | confirmed | `m10k_wdata`, `m10k_rdata` caught |
+| M10K | ROM contents layout | confirmed | sine, ramp, map_rle, mat_lut, palette in the fields and the frame; the build ID ROM reads `b1fdbd54` over the host link |
+| M10K | write-enable polarity per width (Quartus: active high at 5, 20 and 40 bits, `WE_INV` = 0) | confirmed | `m10k_we_inv` caught (329 RAM blocks) |
+| M10K | Yosys's `MISTRAL_M10K` write polarity (G1's fix) | not exercised | the three `MISTRAL_M10K` blocks of base.rbf are ROMs; B1's `b1_sim_*` cover it |
+| M10K | output register (`OUTREG`) | confirmed | `m10k_outreg` caught (334 blocks) |
+| M10K | read clock line 1 (`RDCLK`), clock enable | confirmed (run) | srctab, accumulators and the dual-clock snapshot ring (read on TCK) work in live |
+| M10K | read-during-write, same port clock (`RDW` OLD) | not exercised | `m10k_rdw_new` not caught: the delay lines read `waddr - (dly - 2)`, never the written address (`rtl/fifo.sv`) |
+| M10K | constant 0 through the input inverter; read-data power-up | not exercised | the inverter form is the open flow's only (none in base.rbf); no read before the first write |
+| DSP | operand bit order inside the 9-bit blocks and across them | confirmed | `dsp_a_bits` caught |
+| DSP | product bit order | confirmed | `dsp_y_bits` caught |
+| DSP | signedness, 18x18 (192 engine + srcgen's p10) | confirmed | `dsp_signed` caught |
+| DSP | signedness, 27x27 (srcgen's p12, p14) | confirmed | live passes; `dsp27_signed` caught by live to step 224 (amplitude 30,000), **not** by test: scene 0's amplitude 2^15 and row gain 2^12 shift the 2^27 x B difference out of the used product bits |
+| DSP | `DATA_INV` on constant (unrouted) bits | confirmed (run) | srcgen's zero-extended operands (X[17], Y[16..26]) |
+| DSP | `DATA_INV` polarity on routed inputs; inverter before or after the input register | not exercised | no routed DSP input of base.rbf is inverted (0 `MISTRAL_NOT` on DSP inputs; Quartus inverts in LUTs) |
+| DSP | input/output register power-up and enable | confirmed (run) | 14,001 decoded DSP registers in every engine and srcgen; power-up covered by `ff_powerup1` as a whole |
+| MLAB | read address bit positions (A B C D F0), write address (F1 of ALMs 2 3 7 6 1) | confirmed | `mlab_raddr`, `mlab_waddr` caught |
+| MLAB | address bit 4 (the material bank) | confirmed | the live scenario's material-table swaps pass; `mlab_raddr4` caught (in the FIFOs first) |
+| MLAB | write data E0 top / E1 bottom | confirmed (run) | the per-lane kh/ke tables feed the engines' multipliers in every step |
+| MLAB | asynchronous read | confirmed | `mlab_sync_read` caught |
+| MLAB | read registers (548, the FIFOs) | confirmed | `mlab_rreg` caught |
+| MLAB | contents layout (INIT), per-ALM read addresses | not exercised | no initial contents; Quartus shares the read address |
+| PLL | output phases as the design sees them: HDMI_TX_CLK 180 degrees after the pixel clock | confirmed | the harness checks each HDMI_TX_CLK rising edge at 0.5 period; `pll_phase` caught. Frequencies: the decoded parameters equal the RTL's and drive the clocks; the 50 MHz / 74.25 MHz domains (I2C, status probe) behave as in the RTL clock for clock |
+| FF | power-up 0 (Quartus), also of registers without reset | confirmed | `ff_powerup1` caught (the step count goes wrong at once). The RTL control's registers start at 0 too, and the two agree clock for clock, so no difference between Quartus's power-up and the RTL's 0 shows in this design |
+| FF | asynchronous clear polarity (B5's fix) | confirmed | `ff_aclr_pol` caught: the hub never enumerates |
+| Pads | inputs on `DATAIN.1` / HMC bypass | **fixed** (`src/asm/unfit.cc`) | KEY, SW, HDMI_TX_INT now decoded; `bs_unfit_pads` |
+| Pads | I/O output registers (27 HDMI pins) | modelled from the pad keys (`prep.py`) | `pad_no_oreg` caught at the cycle level only (the frame itself shifts as a whole) |
+| Pads | open drain with DATAOUT inverter (I2C) | modelled from the pad keys | `pad_od_inv0` caught: the ADV7513 init and status polls fail |
+| JTAG | the decoded hub, the hard block cell | confirmed (run) | 2.2-3 M TCK cycles per live run through it: enumeration, 5,090 host frames, snapshots, probe reads, identical to the RTL control |
+
 
 ## 5. Mutation checks
 
@@ -141,7 +179,23 @@ writes `mutations.txt`. Netlist mutations edit unfit's JSON (as if the decoder
 were wrong); model mutations edit a copy of a simulation model; pad mutations
 switch off one of `prep.py`'s pad readings.
 
-MUTATION_RESULTS
+| Mutation | What is flipped | Result (test unless noted) |
+|---|---|---|
+| m10k_we_inv | `WE_INV` 0 -> 1 on 329 RAM blocks | caught: fields differ |
+| m10k_rdata / m10k_wdata | read / write lanes 0 and 1 swapped | caught (rdata: the DDR probe never passes) |
+| m10k_raddr / m10k_rom_addr | read address bits 0 and 1 swapped (QCV_M10K / MISTRAL_M10K) | caught |
+| m10k_outreg | output register removed (334 blocks) | caught |
+| m10k_rdw_new | same-cycle read returns new data | **not caught**: not exercised |
+| dsp_signed / dsp_a_bits / dsp_y_bits | 18x18: Y signedness; A bits 0/1; product bits 20/21 | caught |
+| dsp27_signed | 27x27 X signedness | not caught by test (see section 4); **caught** by live to 224 |
+| mlab_raddr / mlab_waddr / mlab_raddr4 | read / write address bits 0/1; read bits 3/4 | caught |
+| mlab_rreg / mlab_sync_read | FIFO read registers bypassed; read made synchronous | caught |
+| pll_phase | output 1 phase 6734 -> 0 ps | caught (phase check) |
+| ff_aclr_pol / ff_powerup1 | clear active high; power-up 1 | caught |
+| pad_no_oreg / pad_od_inv0 | I/O output registers left out; I2C inverter ignored | caught (no_oreg: cycle level only) |
+
+Each took 3-14 minutes (a 5.5-minute rebuild plus the run); the whole set 3.8 hours.
+
 
 ## 6. Run time and memory
 
@@ -162,7 +216,7 @@ This host (shared, 16 cores), `ulimit -v 8000000`.
 `--quantum 32` sends each event at the next multiple of 32 steps (a video
 frame per 32 steps instead of up to 11 frames for a remainder): about a
 quarter of the time, with the same frames and the model told the actual steps.
-The exact scenario was run here; the opt-in ctest uses it too.
+The exact scenario was run here, and the opt-in ctest runs it too.
 
 ## 7. ctest
 
