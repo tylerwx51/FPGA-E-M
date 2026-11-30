@@ -86,8 +86,22 @@ including Yosys; rebuild after an edit inside the engine under 45 s.
   lost their parameterised port widths, which deleted the live view). The
   figures above this heading are from that version. The fix is in
   `gates/G4/synth.sh` (`FLOW=fixed`) and goes into `synth/` with G1.
-- **Follow-up for tier 1 (G1b):** dual-clock RAM to M10K, the 64 `snap_code`
-  ROMs, the display buffer's second read port, registers into DSP blocks.
+- **G1, passed:** d204602 synthesizes to 59,376 ALUT halves (was 90,079),
+  99 DSP blocks, 370 M10K, in 87 s. Two mapping rules did it: wide compares
+  against constants as LUT logic, and no adder bits for constant-zero inputs.
+  Formal check on seven modules and a bit-exact simulation of the synthesized
+  32-engine core both pass. Prepack turns it into 36,468 ALMs (device:
+  41,910). Yosys's M10K simulation model has the write enable inverted in
+  256×40 mode; B1 must encode the polarity Yosys's mapping assumes.
+- **G2, done:** tiles translate along a DSP column with a period of 4 rows.
+  No shift maps one DSP column onto another, and row 32 splits the tall
+  columns. A 6-row engine tile therefore needs about twelve fitted variants
+  for 32 engines; a 12-row two-engine tile needs six. Delay data differs
+  between otherwise identical tiles, so stamped copies get their own timing
+  check. D2 chooses the tile shape.
+- **Follow-up for tier 1 (G1b, running):** dual-clock RAM to M10K, the 64
+  `snap_code` ROMs, the display buffer's second read port, registers into
+  M10K and DSP blocks; one synthesis entry point for all ten commits.
 
 ## 4. Architecture
 
