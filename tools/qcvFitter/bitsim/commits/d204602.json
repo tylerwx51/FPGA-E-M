@@ -115,5 +115,18 @@
   },
   "vendor_guard_files": [
     "rtl/fdtd2d_top.sv"
+  ],
+  "status_expect": {
+    "init_ok": "1",
+    "nack_count": "0",
+    "reg42": "60",
+    "reg3e": "10",
+    "reg9e": "10",
+    "ddr_status": "35"
+  },
+  "status_wait": [
+    "reg9e",
+    "10",
+    12000000
   ]
 }

@@ -661,6 +661,26 @@ int main(int argc, char **argv) {
       std::string label;
       ls >> label;
       print_probe(label.c_str(), read_probe());
+    } else if (cmd == "wait_field") {
+      // wait_field <field> <value hex> <max pixel clocks>: poll the probe
+      std::string f, v;
+      uint64_t mx;
+      ls >> f >> v >> mx;
+      uint64_t want = std::stoull(v, nullptr, 16), end = pclk_cycles + mx;
+      while (field(read_probe(), f.c_str()) != want && pclk_cycles < end) run_pclk(50000);
+      printf("wait_field %s = 0x%llx: %s at pixel clock %llu\n", f.c_str(), (unsigned long long)want,
+             pclk_cycles < end ? "reached" : "NOT reached", (unsigned long long)pclk_cycles);
+      if (pclk_cycles >= end) fail("status field %s never became 0x%llx", f.c_str(), (unsigned long long)want);
+    } else if (cmd == "expect") {
+      // expect <field> <value>: a status probe field (hex)
+      std::string f, v;
+      ls >> f >> v;
+      Bits b = read_probe();
+      uint64_t got = field(b, f.c_str()), want = std::stoull(v, nullptr, 16);
+      printf("expect %s = 0x%llx: 0x%llx %s\n", f.c_str(), (unsigned long long)want, (unsigned long long)got,
+             got == want ? "ok" : "WRONG");
+      if (got != want) fail("status field %s is 0x%llx, expected 0x%llx", f.c_str(), (unsigned long long)got,
+                            (unsigned long long)want);
     } else if (cmd == "steps") {
       uint64_t n;
       ls >> n;

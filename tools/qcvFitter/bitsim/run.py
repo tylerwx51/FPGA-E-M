@@ -108,7 +108,10 @@ def prepare_dut(args, cfg, proj, gen, work):
         sh([sys.executable, os.path.join(HERE, "prep.py"), "rtl", args.cfg, d, proj, gen], log=os.path.join(d, "prep.log"))
     else:
         sh([sys.executable, os.path.join(HERE, "prep.py"), "unfit", kind[1], d], log=os.path.join(d, "prep.log"))
-    _, t = sh([os.path.join(HERE, "build.sh"), d, proj, gen])
+    env = dict(os.environ)
+    if kind[0] != "rtl":
+        env.setdefault("BITSIM_THREADS", "4")   # 2.7x on the decoded netlist (docs/bitsim.md section 6)
+    _, t = sh([os.path.join(HERE, "build.sh"), d, proj, gen], env=env)
     open(stamp, "w").write(want)
     return tag, d, exe
 
@@ -200,6 +203,13 @@ def main():
             S.append("sync_count")
             events_applied += [(st, f) for f in ev[st]]
         S.append(f"steps {steps - total}")
+        # The board's own status (make status): the HDMI transmitter configured over
+        # I2C without a NAK, its registers read back, the DDR probe passed and maps loaded.
+        # adv7513_init polls the registers every 2^22 clocks of 50 MHz (84 ms), after its first init pass.
+        w = cfg.get("status_wait")
+        if w:
+            S.append(f"wait_field {w[0]} {w[1]} {w[2]}")
+        S += [f"expect {k} {v}" for k, v in cfg.get("status_expect", {}).items()]
         S += ["status end", "snap build/sim_snap.bin 2", "snap build/sim_snap_half.bin 3", "dump", "frame build/sim_frame.ppm"]
     open(os.path.join(run, "script.txt"), "w").write("\n".join(S) + "\n")
     evapp = os.path.join(run, "events_applied.txt")

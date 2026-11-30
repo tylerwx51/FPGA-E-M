@@ -144,6 +144,11 @@ def prep_unfit(prefix, work):
         bad = [k for k in keys if k not in BENIGN_PAD_KEYS]
         if bad:
             errors.append(f"pad {cell}: keys with unknown effect: {' '.join(bad)}")
+        pm = os.environ.get("BITSIM_PREP_MUTATE", "")      # mutate.py: pad semantics flipped
+        if pm == "no_oreg":
+            oreg = None
+        if pm == "od_inv0" and inv == "1":
+            inv = "0"
         if oreg is not None:
             if oreg != "SEL_SDR" or c["type"] != "MISTRAL_OB" or od or inv:
                 errors.append(f"pad {cell}: output register {oreg} on a {c['type']} (od={od} inv={inv}) not modelled")
