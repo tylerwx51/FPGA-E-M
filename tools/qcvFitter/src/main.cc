@@ -23,6 +23,7 @@ const Command commands[] = {
     {"asm", qcv::cmd_asm, "bitstream assembly (.rbf)                 [K6, stub]"},
     {"drc", qcv::cmd_drc, "bitstream design rule check               [K6, stub]"},
     {"bitsim", qcv::cmd_bitsim, "simulate the bitstream against the RTL     [K6, stub]"},
+    {"unfit", qcv::cmd_unfit, "bitstream -> netlist + .pack/.place/.route (reference data) [K6, stub]"},
     {"rbf2route", qcv::cmd_rbf2route, "routing of an existing bitstream -> .route (reference data)"},
 };
 

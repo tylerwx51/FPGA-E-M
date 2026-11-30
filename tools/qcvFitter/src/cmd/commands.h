@@ -16,6 +16,7 @@ int cmd_asm(int argc, char **argv);
 int cmd_drc(int argc, char **argv);
 int cmd_bitsim(int argc, char **argv);
 int cmd_rbf2route(int argc, char **argv); // development helper
+int cmd_unfit(int argc, char **argv);     // development helper (K6)
 
 // For stubs: prints "<name>: not implemented yet (<package>)" and returns 2.
 int not_implemented(const char *name, const char *package, const char *usage);

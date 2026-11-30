@@ -67,6 +67,28 @@ including Yosys; rebuild after an edit inside the engine under 45 s.
 - **Earlier nextpnr trial** (8-lane design): placement 9 min, router never
   converged. Not a base to build on.
 
+### Gate results (29 Nov, reports in `gates/`)
+
+- **G3, passed:** the HPS/DDR shell is 14,533 bits and is identical in the
+  four distinct Quartus fits that share the `.qsys`. Only one of them
+  (`ddr_test`) has a different top level. `HPS_CLOCKS(51,80).RIGHT_CLOCK_SEL`
+  is outside the shell and its encoding is unknown; H3 needs it.
+  `hw/fdtd2d/output_files/fdtd2d.rbf` is stale; the current fits exist only as
+  `.sof`. Uncompressed copies: `hw/fdtd2d/build/qfit-base/base.rbf` and
+  `gates/G3/run.sh`'s work directory.
+- **G4, done:** all ten commits synthesize; none fits as synthesized.
+  With the vendor-stub fix, tier 1 needs 109% of the ALUT halves before the
+  live view and 134% after it (and 633 M10K against 553); tier 2 needs 107%.
+  The 32 engines are one netlist. The engines are 80,476 of d204602's 90,079
+  halves; the `c_h`/`c_e` hypothesis above was wrong (those cells are engine
+  logic named after the nets they drive).
+- **The first version of `synth/run.sh` dropped logic** (vendor black boxes
+  lost their parameterised port widths, which deleted the live view). The
+  figures above this heading are from that version. The fix is in
+  `gates/G4/synth.sh` (`FLOW=fixed`) and goes into `synth/` with G1.
+- **Follow-up for tier 1 (G1b):** dual-clock RAM to M10K, the 64 `snap_code`
+  ROMs, the display buffer's second read port, registers into DSP blocks.
+
 ## 4. Architecture
 
 ```
@@ -119,7 +141,16 @@ orchestrator reruns itself.
 | K5 | Timing analysis | K1 | paths agree with qfit's estimator on shared cases |
 | K6 | Assembler for LAB, I/O and pin clocks, plus drc and bitsim | K1 | bitsim passes; a counter design runs on the board |
 
-K2–K6 run in parallel once K1 has frozen the file formats.
+K1 is merged; the formats are in `docs/formats.md`. Order after K1, set by
+what each package needs as test input:
+
+- **First wave:** K2 (needs only a netlist), K4 (reroutes the endpoints of a
+  Quartus fit's routing, exported by `rbf2route`), K6 (`unfit` turns a Quartus
+  bitstream into netlist + `.pack`/`.place`/`.route`; `asm` must reproduce the
+  bitstream from them bit for bit).
+- **Second wave:** K3 (needs K2's packer), K5 (needs `unfit` output, and is
+  checked against Quartus's own timing reports), K6b (bitsim and drc on top
+  of `unfit`).
 
 ### Phase 2: block types (parallel)
 

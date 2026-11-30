@@ -26,31 +26,12 @@ target_include_directories(qfit_core PUBLIC ${QFIT_SRC} ${MISTRAL_ROOT}/libmistr
 target_link_libraries(qfit_core PUBLIC mistral lzma)
 
 # Everything except main(): readers, formats, device model, stage commands.
-add_library(qcv_core STATIC
-  src/util/text.cc
-  src/util/json.cc
-  src/netlist/netlist.cc
-  src/netlist/yosys_json.cc
-  src/constraints/qsf.cc
-  src/constraints/sdc.cc
-  src/constraints/tcl.cc
-  src/device/device.cc
-  src/formats/common.cc
-  src/formats/pack.cc
-  src/formats/place.cc
-  src/formats/route.cc
-  src/formats/sta.cc
-  # One file per subcommand, so the stage packages edit disjoint files.
-  src/cmd/info.cc
-  src/cmd/prepack.cc
-  src/cmd/place.cc
-  src/cmd/route.cc
-  src/cmd/sta.cc
-  src/cmd/asm.cc
-  src/cmd/drc.cc
-  src/cmd/bitsim.cc
-  src/cmd/rbf2route.cc
-)
+# Every .cc under src/ except main.cc is part of the library, found by glob so
+# that packages add files without editing this list. Rerun cmake (build.sh
+# does) after adding a file.
+file(GLOB_RECURSE QCV_SRC CONFIGURE_DEPENDS src/*.cc)
+list(FILTER QCV_SRC EXCLUDE REGEX "/src/main\\.cc$")
+add_library(qcv_core STATIC ${QCV_SRC})
 target_include_directories(qcv_core PUBLIC src)
 target_link_libraries(qcv_core PUBLIC qfit_core)
 target_compile_options(qcv_core PRIVATE -Wall -Wextra -Wno-unused-parameter -Wno-deprecated-declarations)
