@@ -920,6 +920,9 @@ Result Router::run() {
     if (occ[v] > 1)
       over++, who[v];
   res.overused = over;
+  for (uint32_t v = 0; v < g.size(); v++)
+    if (hist[v] > 0 || occ[v] > 1)
+      res.cong.push_back({g.rnode(v), hist[v], uint16_t(occ[v] > 1 ? occ[v] - 1 : 0)});
   if (!success) {
     for (uint32_t ni = 0; ni < nets.size(); ni++)
       for (auto &e : nets[ni].tree) {

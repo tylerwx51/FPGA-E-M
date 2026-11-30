@@ -80,6 +80,14 @@ struct NetResult {
   std::vector<rnode_t> sink_nodes;               // per Sink: chosen node, 0 if unrouted
 };
 
+// A node that was overused in some iteration (history > 0) or is overused at
+// the end: the router's congestion map (route --cong-out, docs/m1.md).
+struct CongNode {
+  rnode_t node;
+  float hist;     // accumulated history cost
+  uint16_t over;  // nets on the node beyond one, at the end
+};
+
 struct Result {
   bool ok = false;
   std::vector<IterStat> iters;
@@ -89,6 +97,7 @@ struct Result {
   size_t overused = 0;
   double secs = 0;
   std::vector<std::string> problems; // overused nodes with competing nets, unroutable connections, input errors
+  std::vector<CongNode> cong;        // congestion map
 };
 
 // Everything that depends only on the device: the graph, the lookahead and

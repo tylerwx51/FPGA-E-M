@@ -26,6 +26,10 @@ Reference: `hw/fdtd2d/build/qfit-base/base.rbf` (fit E of G3) with
 | function (`b2_sim`) | two 32 × 8 memories (separate read and write addresses; one read through a register) through Yosys, prepack, encode, device bits, decode, simulated against the RTL: 18,000 checks, 0 differing. Negative control (two read address bits swapped in one decoded cell): 2,271 differing |
 | unit (`mlab`) | 80 random memory LABs (1-20 bits, read registers, per-ALM read addresses, clock on CLKIN.0/1, constant address bit, always-on write enable) through encode, device, read back, decode: all equal; error cases; the legality rule's accept and reject cases |
 
+**Board (BRD, 30 Nov):** not tested. Yosys maps a 32-word RAM to
+`MISTRAL_MLAB` only without initial contents, and the flow's router still
+refuses MLAB memory (docs/board.md 4.2, `board/findings/mlab_refused`).
+
 **Not verified until a whole-design simulation of the decoded Quartus
 bitstream or a board test:** the contents layout (2.4: every reference
 memory starts at zero, so where a non-zero word sits is a hypothesis), and

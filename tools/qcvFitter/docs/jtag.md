@@ -198,6 +198,18 @@ gives each string its own untyped `parameter`; the netlists of 8703173,
 
 ## 7. Only the board can confirm
 
+**Board (BRD, 30 Nov, docs/board.md):** confirmed. With qcvFitter's hub
+(design hash 0) and source/probe in `blk_jtag` and every BRD design,
+`jtagconfig -n` lists `Source/Probe #0`, and `quartus_stp` reads the
+instance info (`0 4 80 STAT`), reads probes and writes sources, which read
+back on both sides; the TCK domain runs on the inverted-TCK global buffer.
+Virtual JTAG nodes on the board: not tested (8703173 has none). **But in
+the full-size 8703173 bitstream the hub does not enumerate on the board**
+(no design hash, no nodes, also at 1 MHz TCK), although it does in the
+pin-level simulation of the same file: docs/board.md 5. The TCK domain is
+not timed by sta (hold, skew against the CTRL outputs).
+Below, the text as it stood before.
+
 That `quartus_stp` accepts the hub: `get_device_names`/`device_virtual_*`
 and the In-System Sources and Probes commands over the real cable, i.e. that
 the stimulus here is what quartus_stp sends and that nothing it reads

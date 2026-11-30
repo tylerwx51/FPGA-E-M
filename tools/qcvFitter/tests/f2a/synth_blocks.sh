@@ -22,7 +22,7 @@ bb=; STUBS=
 . "$ROOT/tools/qcvFitter/synth/flow.sh"
 . "$ROOT/tools/qcvFitter/synth/jtag.sh"
 cat > "$O/synth.ys" <<YS
-read_verilog -lib +/intel_alm/common/alm_sim.v +/intel_alm/common/misc_sim.v
+$(qcv_cells_lib)
 read_slang --top $TOP $bb $STUBS $rtl
 read_verilog -sv -lib $STUBS
 hierarchy -top $TOP

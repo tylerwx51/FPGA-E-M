@@ -39,7 +39,8 @@ const char *usage =
     "  --exclude PREFIX         leave objects whose first cell starts with PREFIX unplaced (repeatable)\n"
     "  --skip-type T,...        leave blocks of these types unplaced (types without modelled sites)\n"
     "  --sta f                  net criticalities (else the built-in estimate)\n"
-    "  --cong f                 router feedback: 'tile X Y V' / 'node NAME [V]' lines\n"
+    "  --cong f                 router feedback: 'tile X Y V' / 'node NAME [V]' / 'lab X Y inputs|alms|dinputs|dalms N' lines\n"
+    "  --caps-out f             write the per-tile caps in force ('lab' lines of --cong, resolved)\n"
     "  --inner F --t0 F --t0-acc F --rlim F --timing-weight F --crit-exp F --cong-weight F --cong-target F --lab-swap F --qp-rounds N --qp-growth F --qp-hier\n"
     "  --global best|mincut|qp  start: both, the one with the lower HPWL (default); min-cut global placement; quadratic\n"
     "  --gp-leaf N --gp-slack F --gp-fill F --gp-min-fill F   min-cut leaf area, fill slack, maximum and minimum fill\n"
@@ -64,7 +65,7 @@ bool parse_xy(const std::string &s, int &x, int &y) {
 } // namespace
 
 int cmd_place(int argc, char **argv) {
-  std::string json, packf, out, qsff, staf, fixedf, pinsf, checkf, measuref, outorig, origin;
+  std::string json, packf, out, qsff, staf, fixedf, pinsf, checkf, measuref, outorig, origin, capsf;
   place::Options opt;
   // Command defaults (docs/placer.md 1): chain spares filled, heads at ALM 0
   // or 5, carry bypass, timing weight 4; the library's Options keep the K3
@@ -149,6 +150,8 @@ int cmd_place(int argc, char **argv) {
       staf = val();
     else if (a == "--cong")
       in.cong_file = val();
+    else if (a == "--caps-out")
+      capsf = val();
     else if (a == "--inner")
       opt.inner = num();
     else if (a == "--t0")
@@ -305,6 +308,8 @@ int cmd_place(int argc, char **argv) {
     write_file(out, write_place(pf));
   }
   printf("%s", r.text().c_str());
+  if (!capsf.empty())
+    write_file(capsf, r.caps);
   printf("time      read %.2f s (netlist, pack, device)\n", t_read);
   if (no_check)
     return 0;

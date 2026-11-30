@@ -9,6 +9,7 @@
 # writes, random scans).
 #
 #   e2e_blocks.sh <qcvfitter> <design-dir> <work> <seed> <cycles> [--ref-netlist] [--jtag CFG] [build options...]
+# E2E_RTL=a.sv,b.v overrides the RTL bitsim compares with (default: the design directory).
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 Q=$1 DIR=$(realpath "$2") W=$(realpath -m "$3") SEED=$4 CYC=$5
@@ -35,7 +36,7 @@ grep -E "MISTRAL_(M10K|MUL|CLKBUF|IO)|altera_pll|cyclonev_jtag|TBUF" "$W/syn/sta
 grep -E "^(stage|total|result)|^(clock buffer|PLL) .*->|^PLL .*: FPLL" "$W/build.log"
 ref=()
 [ "$REFNL" = 1 ] && ref=(--ref-netlist "$W/syn/$top.json")
-"$Q" bitsim "$W/out/$top.rbf" --rtl "$DIR" --top "$top" --sdc "$sdc" --pins "$W/out/$top.pin" --cycles "$CYC" \
+"$Q" bitsim "$W/out/$top.rbf" --rtl "${E2E_RTL:-$DIR}" --top "$top" --sdc "$sdc" --pins "$W/out/$top.pin" --cycles "$CYC" \
   "${ref[@]}" -o "$W/sim" > "$W/bitsim.log" 2>&1 || { tail -20 "$W/bitsim.log"; echo "e2e $name seed $SEED: FAIL (bitsim)"; exit 1; }
 grep "^bitsim: [0-9]* inputs" "$W/bitsim.log"
 if [ -n "$JTAG" ]; then

@@ -190,6 +190,10 @@ from that edge. No loop dynamics, jitter or loss of reference.
   defaults. `parse_request` refuses such values with a message; the stub or
   `synth/run.sh` must keep full strings (`parameter string ...`), which is
   outside B4's files.
+- **Board (BRD, 30 Nov, docs/board.md 3.2):** fdtd2d's request (N 1, M 8,
+  K 0xe8f5c239, C 6, FPLL(0,14), feedback route) locks and stays locked,
+  and both outputs run at exactly 74.25 MHz (edge counts against the 50 MHz
+  reference). The 180° phase was not measured.
 - Lock behaviour, jitter and loop stability: only the board can confirm
   (later package). The charge pump/resistor rule matters most there for
   other frequency plans.

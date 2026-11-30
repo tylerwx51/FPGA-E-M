@@ -1,0 +1,26 @@
+qcvfitter drc /home/tyler/.t3/worktrees/fpga-cpu/t3-743632f0-296fbb644dfa9c86/tools/qcvFitter/build/board/brd_pll/out/brd_pll.rbf
+rule D1  pass    checked 7007204  bitstream framing: Mistral re-serialises the file byte for byte, at this die's size
+rule D2  pass    checked 32       device: the option RAM is the 5CSEBA6's (as asm writes it)
+rule D3  pass    checked 1491040  every routing mux holds a value Mistral lists for it
+rule D4  pass    checked 1491040  every block mux holds a value Mistral lists for it
+rule D5  pass    checked 13634    no routing node is driven twice or used by two nets
+rule D6  pass    checked 1491040  every used block input has exactly one driver, a block output
+rule D7  pass    checked 6001     the bitstream's routing is exactly the .route (no wire added or missing)
+rule D8  pass    checked 30       every pin the .qsf assigns is configured with its port's direction, I/O standard, I/O register (FAST_OUTPUT_REGISTER) and open drain (inout ports)
+rule D9  pass    checked 18042    no pad outside the .qsf is configured or reached by routing (Quartus's unused-pin state)
+rule D10 pass    checked 10       no output on a pin the board drives
+rule D12 pass    checked 0        every M10K, DSP, FPLL and JTAG block decodes into cells, as many as the netlist has
+    note: M10K blocks: netlist 0, decoded 0
+    note: multipliers: netlist 0, decoded 0
+    note: PLLs: netlist 1, decoded 1
+    note: JTAG blocks: netlist 1, decoded 1
+rule D13 pass    checked 94       every block clock input (LAB, M10K, DSP global, I/O register, PLL feedback) is on a global clock network
+rule D14 pass    checked 37       every FPLL setting is computed, fitted or copied (docs/pll.md), the PLL implements the netlist's request, every counter a clock mux takes is enabled
+    note: FPLL(0,14): N=1 M=8 K=0xe8f5c239 (0.909999980) VCO=445.499999 MHz (890.999998 physical) Icp=20uA R=4000ohm
+  out0: C8 div 6 (hi 3 lo 3) prst 1 phmux 0 -> 74.250000 MHz, 0.000 ps, duty 50.0%
+  out1: C7 div 6 (hi 3 lo 3) prst 4 phmux 0 -> 74.250000 MHz, 6734.007 ps, duty 50.0%; computed 16 copied 17 fitted 1
+rule D11 pass    checked 3        no failing constrained setup path in the timing report (.sta)
+    note: clock clk50: worst slack 4668 ps, 0 failing endpoints
+    note: clock u_pll|outclk[0]: worst slack 9635 ps, 0 failing endpoints
+    note: clock u_pll|outclk[1]: worst slack 9056 ps, 0 failing endpoints
+drc: PASS, 14 rules, 0 violations, 18.26 s

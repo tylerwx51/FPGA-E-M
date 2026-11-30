@@ -21,7 +21,9 @@
 #include "util/text.h"
 
 #include <cstdio>
+#include <array>
 #include <cstring>
+#include <map>
 #include <random>
 #include <thread>
 #include <unordered_set>
@@ -35,7 +37,7 @@ const char *kUsage =
     "       qcvfitter route --from-route <in.route> [--reroute] [--permute-alm] -o <out.route> [options]\n"
     "       qcvfitter route check <in.route> <out.route> [--permute-alm]\n"
     "       qcvfitter route endpoints <in.route> -o <out.route> [--lock-frac F] [--seed S] [--region x0 y0 x1 y1] [--keep-clocks]\n"
-    "options: --threads N --max-iters N --timing --sta f --lock-clocks --check --quiet\n"
+    "options: --threads N --max-iters N --timing --sta f --lock-clocks --check --quiet --cong-out f\n"
     "         --pres F --pres-mult F --hist F --astar F --margin N\n";
 
 int usage() {
@@ -180,7 +182,7 @@ int cmd_route(int argc, char **argv) {
     return cmd_endpoints(argc - 1, argv + 1);
 
   std::vector<std::string> pos;
-  std::string from_route, out, sta, fixed;
+  std::string from_route, out, sta, fixed, cong_out;
   route::Options ro;
   route::FrontOptions fo;
   bool check = false;
@@ -198,6 +200,8 @@ int cmd_route(int argc, char **argv) {
       from_route = val();
     else if (a == "--fixed")
       fixed = val();
+    else if (a == "--cong-out")
+      cong_out = val();
     else if (a == "--sta")
       sta = val();
     else if (a == "--reroute")
@@ -288,6 +292,33 @@ int cmd_route(int argc, char **argv) {
     }
   for (const auto &p : res.problems)
     printf("  %s\n", p.c_str());
+  if (!cong_out.empty()) {
+    // Congestion map for the placer's --cong input (docs/m1.md): one 'node'
+    // line per node overused in any iteration, value = history + final
+    // overuse; per tile, '#' summary lines split LAB input wires (TD) from
+    // the rest.
+    std::map<std::pair<int, int>, std::array<double, 4>> tiles; // over TD, over other, hist TD, hist other
+    std::string t = std::string("# qcvfitter route congestion map: ") + (res.ok ? "converged" : "FAILED") + " after " +
+                    std::to_string(res.iters.size()) + " iterations, " + std::to_string(res.overused) +
+                    " overused nodes\n# node NAME VALUE (history + final overuse)\n";
+    for (const auto &c : res.cong) {
+      char b[96];
+      snprintf(b, sizeof b, "node %s %.3g\n", rnode_name(c.node).c_str(), double(c.hist + c.over));
+      t += b;
+      bool td = CV::rn2t(c.node) == CV::TD;
+      auto &a = tiles[{int(CV::rn2x(c.node)), int(CV::rn2y(c.node))}];
+      a[td ? 0 : 1] += c.over;
+      a[td ? 2 : 3] += c.hist;
+    }
+    t += "# tile X Y over_td over_other hist_td hist_other\n";
+    for (const auto &kv : tiles) {
+      char b[128];
+      snprintf(b, sizeof b, "# tile %d %d %.0f %.0f %.3g %.3g\n", kv.first.first, kv.first.second, kv.second[0],
+               kv.second[1], kv.second[2], kv.second[3]);
+      t += b;
+    }
+    write_file(cong_out, t);
+  }
   int rc = res.ok ? 0 : 1;
   if (check) {
     Timer tc;
