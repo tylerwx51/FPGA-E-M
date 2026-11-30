@@ -1,0 +1,77 @@
+# claimed valid
+signature claim: valid
+verify box x 11..25 y 2..7 shift (+0,+4): 3000/3000 routes pass (26705 hops checked; fails: 0 missing node, 0 missing edge, 0 port)
+   route ends: DSP-in=200 DSP-out=188 LAB-in=1966 LAB-out=2034 M10K-in=229 M10K-out=183 MLAB-in=605 MLAB-out=595
+signature claim: valid
+verify box x 11..25 y 2..7 shift (+0,+24): 3000/3000 routes pass (26501 hops checked; fails: 0 missing node, 0 missing edge, 0 port)
+   route ends: DSP-in=204 DSP-out=186 LAB-in=1887 LAB-out=2055 M10K-in=280 M10K-out=190 MLAB-in=629 MLAB-out=569
+signature claim: valid
+verify box x 11..25 y 4..9 shift (+0,+20): 3000/3000 routes pass (26483 hops checked; fails: 0 missing node, 0 missing edge, 0 port)
+   route ends: DSP-in=207 DSP-out=173 LAB-in=1927 LAB-out=2022 M10K-in=265 M10K-out=192 MLAB-in=601 MLAB-out=613
+signature claim: valid
+verify box x 11..25 y 33..38 shift (+0,+4): 3000/3000 routes pass (26450 hops checked; fails: 0 missing node, 0 missing edge, 0 port)
+   route ends: DSP-in=193 DSP-out=198 LAB-in=1981 LAB-out=2021 M10K-in=229 M10K-out=181 MLAB-in=597 MLAB-out=600
+signature claim: valid
+verify box x 11..25 y 33..38 shift (+0,+36): 3000/3000 routes pass (26460 hops checked; fails: 0 missing node, 0 missing edge, 0 port)
+   route ends: DSP-in=193 DSP-out=196 LAB-in=1963 LAB-out=2051 M10K-in=247 M10K-out=183 MLAB-in=597 MLAB-out=570
+signature claim: valid
+verify box x 11..25 y 35..40 shift (+0,+36): 3000/3000 routes pass (26625 hops checked; fails: 0 missing node, 0 missing edge, 0 port)
+   route ends: DSP-in=211 DSP-out=196 LAB-in=1883 LAB-out=2020 M10K-in=271 M10K-out=197 MLAB-in=635 MLAB-out=587
+signature claim: valid
+verify box x 26..43 y 2..7 shift (+0,+24): 3000/3000 routes pass (26413 hops checked; fails: 0 missing node, 0 missing edge, 0 port)
+   route ends: DSP-in=163 DSP-out=169 LAB-in=1726 LAB-out=1835 M10K-in=616 M10K-out=475 MLAB-in=495 MLAB-out=521
+signature claim: valid
+verify box x 26..43 y 39..44 shift (+0,+32): 3000/3000 routes pass (26401 hops checked; fails: 0 missing node, 0 missing edge, 0 port)
+   route ends: DSP-in=149 DSP-out=160 LAB-in=1776 LAB-out=1879 M10K-in=592 M10K-out=486 MLAB-in=483 MLAB-out=475
+signature claim: valid
+verify box x 26..43 y 41..46 shift (+0,+28): 3000/3000 routes pass (26409 hops checked; fails: 0 missing node, 0 missing edge, 0 port)
+   route ends: DSP-in=168 DSP-out=137 LAB-in=1769 LAB-out=1842 M10K-in=583 M10K-out=514 MLAB-in=480 MLAB-out=507
+signature claim: valid
+verify box x 45..66 y 2..7 shift (+0,+24): 3000/3000 routes pass (26961 hops checked; fails: 0 missing node, 0 missing edge, 0 port)
+   route ends: DSP-in=122 DSP-out=113 LAB-in=1947 LAB-out=2027 M10K-in=369 M10K-out=306 MLAB-in=562 MLAB-out=554
+signature claim: valid
+verify box x 45..66 y 4..9 shift (+0,+20): 3000/3000 routes pass (27195 hops checked; fails: 0 missing node, 0 missing edge, 0 port)
+   route ends: DSP-in=135 DSP-out=118 LAB-in=1965 LAB-out=2070 M10K-in=361 M10K-out=268 MLAB-in=539 MLAB-out=544
+signature claim: valid
+verify box x 67..88 y 2..7 shift (+0,+24): 3000/3000 routes pass (26939 hops checked; fails: 0 missing node, 0 missing edge, 0 port)
+   route ends: DSP-in=142 DSP-out=110 LAB-in=1822 LAB-out=1923 M10K-in=351 M10K-out=261 MLAB-in=685 MLAB-out=706
+signature claim: valid
+verify box x 67..88 y 4..9 shift (+0,+20): 3000/3000 routes pass (27069 hops checked; fails: 0 missing node, 0 missing edge, 0 port)
+   route ends: DSP-in=131 DSP-out=133 LAB-in=1818 LAB-out=1889 M10K-in=335 M10K-out=271 MLAB-in=716 MLAB-out=707
+signature claim: valid
+verify box x 11..50 y 39..44 shift (+0,+32): 3000/3000 routes pass (32339 hops checked; fails: 0 missing node, 0 missing edge, 0 port)
+   route ends: DSP-in=127 DSP-out=151 LAB-in=1884 LAB-out=1891 M10K-in=448 M10K-out=400 MLAB-in=541 MLAB-out=558
+signature claim: valid
+verify box x 11..88 y 2..7 shift (+0,+24): 3000/3000 routes pass (40100 hops checked; fails: 0 missing node, 0 missing edge, 0 port)
+   route ends: DSP-in=162 DSP-out=156 LAB-in=1905 LAB-out=1954 M10K-in=368 M10K-out=303 MLAB-in=565 MLAB-out=587
+# claimed invalid
+signature claim: INVALID
+verify box x 11..25 y 36..41 shift (+0,+2): 693/3000 routes pass (13891 hops checked; fails: 0 missing node, 2307 missing edge, 0 port); first: no edge V2.011.039.0013 -> H6.012.040.0003
+   route ends: DSP-in=181 DSP-out=193 LAB-in=1956 LAB-out=2005 M10K-in=252 M10K-out=183 MLAB-in=611 MLAB-out=619
+signature claim: INVALID
+verify box x 11..25 y 26..31 shift (+0,+7): 704/3000 routes pass (14120 hops checked; fails: 0 missing node, 2296 missing edge, 0 port); first: no edge V2.017.034.0015 -> H3.015.035.0020
+   route ends: DSP-in=194 DSP-out=161 LAB-in=1975 LAB-out=1973 M10K-in=264 M10K-out=214 MLAB-in=567 MLAB-out=652
+signature claim: INVALID
+verify box x 11..25 y 2..7 shift (+0,+31): 661/3000 routes pass (13760 hops checked; fails: 0 missing node, 2339 missing edge, 0 port); first: no edge V2.018.034.0004 -> H3.019.034.0001
+   route ends: DSP-in=193 DSP-out=224 LAB-in=1965 LAB-out=1967 M10K-in=255 M10K-out=216 MLAB-in=587 MLAB-out=593
+signature claim: INVALID
+verify box x 11..25 y 69..74 shift (+0,+4): 2976/3000 routes pass (26206 hops checked; fails: 0 missing node, 24 missing edge, 0 port); first: no edge V12.014.077.0000 -> V4.014.078.0006
+   route ends: DSP-in=183 DSP-out=210 LAB-in=1939 LAB-out=1999 M10K-in=283 M10K-out=193 MLAB-in=595 MLAB-out=598
+signature claim: INVALID
+verify box x 26..43 y 33..38 shift (+0,+8): 3000/3000 routes pass (26470 hops checked; fails: 0 missing node, 0 missing edge, 0 port)
+   route ends: DSP-in=143 DSP-out=167 LAB-in=1756 LAB-out=1837 M10K-in=632 M10K-out=494 MLAB-in=469 MLAB-out=502
+signature claim: INVALID
+verify box x 10..25 y 7..12 shift (+0,+8): 2952/3000 routes pass (26213 hops checked; fails: 0 missing node, 48 missing edge, 0 port); first: no edge GIN.010.020.0027 -> H6.010.020.0017
+   route ends: DSP-in=182 DSP-out=168 LAB-in=2022 LAB-out=2073 M10K-in=232 M10K-out=199 MLAB-in=564 MLAB-out=560
+signature claim: INVALID
+verify box x 18..22 y 8..13 shift (+12,+0): 848/3000 routes pass (26093 hops checked; fails: 0 missing node, 921 missing edge, 1507 port); first: no edge H3.032.013.0009 -> WM.032.013.0003
+   route ends: DSP-in=627 DSP-out=556 LAB-in=1750 LAB-out=1866 MLAB-in=623 MLAB-out=578
+signature claim: INVALID
+verify box x 52..56 y 8..13 shift (+32,+0): 109/3000 routes pass (10862 hops checked; fails: 0 missing node, 2831 missing edge, 67 port); first: no edge V4.086.009.0007 -> H6.087.010.0001
+   route ends: DSP-in=645 DSP-out=566 LAB-in=1871 LAB-out=1828 MLAB-in=484 MLAB-out=606
+signature claim: INVALID
+verify box x 16..18 y 40..45 shift (+6,+0): 2356/3000 routes pass (28768 hops checked; fails: 0 missing node, 644 missing edge, 0 port); first: no edge H3.022.041.0018 -> WM.022.041.0000
+   route ends: LAB-in=3000 LAB-out=3000
+signature claim: INVALID
+verify box x 11..19 y 8..13 shift (+44,+0): 265/3000 routes pass (11545 hops checked; fails: 0 missing node, 2735 missing edge, 0 port); first: no edge GIN.058.013.0035 -> H3.056.013.0022
+   route ends: LAB-in=2240 LAB-out=2355 M10K-in=434 M10K-out=309 MLAB-in=326 MLAB-out=336

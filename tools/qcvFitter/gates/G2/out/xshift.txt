@@ -1,0 +1,122 @@
+x=20 -> x=32 (dx=+12), region rows 8..13:
+  dy=+0: DSP column alone does not map: (20,8)->(32,8) sources of WM.020.008.0000 differ: -H6(+0,+0).2 +H3(+0,+0).10 +H6(+0,+0).12
+  shifts with dy in -8..8 under which the DSP column alone maps: 0
+x=32 -> x=20 (dx=-12), region rows 40..45:
+  dy=-1: DSP column alone does not map: (32,40)->(20,39) block DSP2[] vs DSP[DSP]
+  dy=+0: DSP column alone does not map: (32,40)->(20,40) sources of WM.032.040.0000 differ: -H3(+0,+0).10 -H6(+0,+0).12 +H6(+0,+0).2
+  dy=+2: DSP column alone does not map: (32,40)->(20,42) sources of V2.032.040.0013 differ: -V2(+0,+1).19 +V4(+0,+1).9
+  shifts with dy in -8..8 under which the DSP column alone maps: 0
+x=54 -> x=86 (dx=+32), region rows 8..13:
+  dy=+0: DSP column alone does not map: (54,8)->(86,8) sources of H3.054.008.0000 differ: -GIN(+0,+0).5 -GIN(+0,+0).6 -H6(+0,+0).11 +GIN(+0,+0).1 +GIN(+0,+0).2
+  shifts with dy in -8..8 under which the DSP column alone maps: 0
+x=20 -> x=54 (dx=+34), region rows 8..13:
+  dy=+0: DSP column alone does not map: (20,8)->(54,8) sources of H3.020.008.0000 differ: -GIN(+0,+0).1 -GIN(+0,+0).2 +GIN(+0,+0).5 +GIN(+0,+0).6 +H6(+0,+0).11
+  shifts with dy in -8..8 under which the DSP column alone maps: 0
+x=32 -> x=86 (dx=+54), region rows 8..13:
+  dy=+0: DSP column alone does not map: (32,8)->(86,8) sources of H6.032.008.0020 differ: -H14(+0,+0).1
+  shifts with dy in -8..8 under which the DSP column alone maps: 0
+x=20 -> x=86 (dx=+66), region rows 8..13:
+  dy=+0: DSP column alone does not map: (20,8)->(86,8) sources of H6.020.008.0020 differ: -H14(+0,+0).1
+  shifts with dy in -8..8 under which the DSP column alone maps: 0
+x=32 -> x=54 (dx=+22), region rows 8..13:
+  dy=+0: DSP column alone does not map: (32,8)->(54,8) sources of H3.032.008.0000 differ: -GIN(+0,+0).1 -GIN(+0,+0).2 +GIN(+0,+0).5 +GIN(+0,+0).6 +H6(+0,+0).11
+  shifts with dy in -8..8 under which the DSP column alone maps: 0
+box x 16..18 y 40..45 shift (+6,+0): invalid: first difference (16,40)->(22,40) sources of H3.016.040.0002 differ: -H14(+0,+0).1; clock structure same, clock exact differs; timing 2736/5652 nodes differ
+   ignoring track labels (z): (16,40)->(22,40) differs even ignoring track labels
+   72 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:line-length: 720
+   timing H14:line-length: 30
+   timing H14:line-rc: 6
+   timing H3:line-length: 432
+   timing H6:line-length: 684
+   timing TD:line-length: 252
+   timing V12:line-length: 18
+   timing V12:line-rc: 18
+   timing V2:line-rc: 251
+   timing V2:load-cap: 137
+   timing V2:target-count: 8
+   timing V4:line-rc: 119
+   timing V4:load-cap: 60
+   timing V4:target-count: 1
+box x 11..19 y 8..13 shift (+44,+0): invalid: first difference (11,8)->(55,8) sources of H3.011.008.0012 differ: -H14(+3,+0).1; clock structure same, clock exact differs; timing 7965/17088 nodes differ
+   ignoring track labels (z): (11,8)->(55,8) differs even ignoring track labels
+   1158 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:line-length: 960
+   timing GIN:line-rc: 240
+   timing GIN:target-node: 870
+   timing H14:line-length: 108
+   timing H3:line-length: 1116
+   timing H3:line-rc: 156
+   timing H3:target-count: 12
+   timing H3:target-node: 12
+   timing H6:line-length: 1962
+   timing H6:line-rc: 60
+   timing H6:target-count: 24
+   timing H6:target-node: 6
+   timing TD:line-length: 336
+   timing TD:line-rc: 84
+   timing V12:line-length: 40
+   timing V12:line-rc: 50
+   timing V12:target-count: 1
+   timing V12:target-node: 17
+   timing V2:line-rc: 548
+   timing V2:load-cap: 15
+   timing V2:target-count: 282
+   timing V2:target-kind: 7
+   timing V2:target-node: 327
+   timing V4:line-rc: 246
+   timing V4:load-cap: 5
+   timing V4:target-count: 169
+   timing V4:target-node: 120
+   timing WM:target-node: 192
+box x 63..70 y 8..13 shift (+7,+0): invalid: first difference (63,8)->(70,8) sources of H3.063.008.0000 differ: -GIN(+0,+0).7 -GIN(+0,+0).9 -H6(+0,+0).10 +GIN(+0,+0).11 +GIN(+0,+0).13 +H6(+0,+0).11; clock structure same, clock exact differs; timing 7036/15204 nodes differ
+   ignoring track labels (z): (63,8)->(70,8) differs even ignoring track labels
+   72 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:line-length: 600
+   timing GIN:line-rc: 120
+   timing GIN:target-node: 1200
+   timing H14:line-length: 96
+   timing H3:line-length: 1104
+   timing H3:line-rc: 42
+   timing H3:target-count: 6
+   timing H6:line-length: 1788
+   timing H6:line-rc: 36
+   timing TD:line-length: 240
+   timing TD:line-rc: 12
+   timing V12:line-length: 30
+   timing V12:line-rc: 32
+   timing V12:target-node: 34
+   timing V2:line-rc: 406
+   timing V2:target-count: 296
+   timing V2:target-node: 354
+   timing V4:line-rc: 190
+   timing V4:target-count: 169
+   timing V4:target-node: 121
+   timing WM:target-node: 160
+box x 22..24 y 8..13 shift (+2,+0): invalid: first difference (22,8)->(24,8) sources of H3.022.008.0010 differ: -GIN(+0,+0).37 -GIN(+0,+0).39 +GIN(+0,+0).17 +GIN(+0,+0).19; clock structure same, clock exact differs; timing 3816/5532 nodes differ
+   ignoring track labels (z): (22,8)->(24,8) differs even ignoring track labels
+   timing GIN:line-length: 360
+   timing GIN:line-rc: 360
+   timing GOUT:driver: 504
+   timing H14:line-length: 36
+   timing H3:line-length: 432
+   timing H6:line-length: 594
+   timing H6:line-rc: 72
+   timing H6:target-count: 6
+   timing H6:target-distance: 12
+   timing LD:line-rc: 120
+   timing TD:line-length: 156
+   timing TD:line-rc: 456
+   timing V12:line-length: 20
+   timing V12:line-rc: 13
+   timing V12:target-node: 3
+   timing V2:line-rc: 355
+   timing V2:load-cap: 6
+   timing V2:target-count: 25
+   timing V2:target-node: 10
+   timing V4:line-rc: 169
+   timing V4:load-cap: 4
+   timing V4:target-count: 3
+   timing V4:target-node: 4
+   timing WM:target-node: 60
+   timing XCLKB2A:target-count: 36
