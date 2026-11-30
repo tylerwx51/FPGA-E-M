@@ -33,7 +33,7 @@ for d in calib1 calib_logic calib_arith; do
       labs=$(echo "$out" | awk '/^LABs/{print $2}')
       hp=$(echo "$out" | awk '/^wire/{gsub(",","",$3); print $3}')
       wl=$(echo "$out" | awk '/^wire/{gsub(";","",$5); print $5}')
-      t=$(echo "$out" | awk '/^time  *init/{print $8}')
+      t=$(echo "$out" | awk '/^time  *init/{print $9}')
       ok=$(echo "$out" | grep -q ': legal' && echo legal || echo ILLEGAL)
       printf "%-12s %-8s %4s %6s %9s %9s %7s %s\n" "$d" "$mode" "$s" "$labs" "$hp" "$wl" "$t" "$ok"
       tl=$((tl + labs)); th=$((th + hp)); tt=$(echo "$tt + $t" | bc)

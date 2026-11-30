@@ -273,7 +273,7 @@ int cmd_place(int argc, char **argv) {
   Timer tc;
   place::CheckReport cr = place::check(dev, nl, pack, pf, co);
   printf("%s", cr.text().c_str());
-  printf("time      check %.2f s\n", tc.secs());
+  printf("time      check %.2f s; peak RSS %.0f MiB\n", tc.secs(), peak_rss_mib());
   return cr.errors.empty() ? 0 : 3;
 }
 
