@@ -16,7 +16,7 @@ namespace qcv {
 static const char *k_usage =
     "qcvfitter sta <netlist.json> <in.pack> <in.place> [<in.route>] --sdc f -o <out.sta>\n"
     "      [--report f] [--paths N] [--conn] [--bits f] [--timing k=v,...] [--threads N]\n"
-    "      [--delay-cache f | --no-delay-cache] [--check-incremental N] [--quiet]";
+    "      [--delay-cache f | --no-delay-cache] [--check-incremental N] [--estimate-check] [--quiet]";
 
 static double now_s() {
   return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -27,6 +27,7 @@ int cmd_sta(int argc, char **argv) {
   std::string sdc_path, out, report, cache;
   bool use_cache = true, quiet = false;
   int check_inc = 0;
+  bool est_check = false;
   sta::StaOptions opt;
   for (int i = 0; i < argc; i++) {
     std::string a = argv[i];
@@ -57,6 +58,8 @@ int cmd_sta(int argc, char **argv) {
       use_cache = false;
     else if (a == "--check-incremental")
       check_inc = atoi(next().c_str());
+    else if (a == "--estimate-check")
+      est_check = true;
     else if (a == "--quiet")
       quiet = true;
     else if (!a.empty() && a[0] == '-')
@@ -125,6 +128,8 @@ int cmd_sta(int argc, char **argv) {
            t_read, t_dev, sta.t_route, sta.t_graph, sta.t_analyse, peak_rss_mib());
   }
 
+  if (est_check && routed)
+    printf("%s", sta.estimate_check(model).c_str());
   if (check_inc > 0 && routed) {
     // Self-check of the incremental update: unroute N random nets (they
     // fall back to placement estimates), update incrementally, and compare

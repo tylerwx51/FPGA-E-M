@@ -101,6 +101,10 @@ uint64_t mix(uint64_t h, uint64_t v) {
   return h * 0x100000001b3ull;
 }
 constexpr double k_ramp_s = 100e-12; // nominal input transition (0 -> vdd)
+// The best wire mix underestimates real routes (detours, congestion): linear
+// correction fitted on the routed connections of the three calibration
+// designs (docs/sta.md, `sta --estimate-check`).
+constexpr double k_est_a = -353, k_est_b = 1.85;
 } // namespace
 
 DelayModel::DelayModel(const CV &cv, CV::timing_slot_t temp) : cv_(cv), temp_(temp) {
@@ -476,7 +480,9 @@ void DelayModel::build_estimate() {
   for (int dx = 0; dx < est_w_; dx++)
     for (int dy = 0; dy < est_h_; dy++)
       est_[size_t(dx) * size_t(est_h_) + size_t(dy)] =
-          (dx == 0 && dy == 0) ? typ(CV::TD) + typ(CV::GOUT) : base + hx[size_t(dx)] + vy[size_t(dy)];
+          (dx == 0 && dy == 0) ? typ(CV::TD) + typ(CV::GOUT)
+                               : std::max(typ(CV::TD) + typ(CV::GOUT),
+                                          int(std::lround(k_est_a + k_est_b * (base + hx[size_t(dx)] + vy[size_t(dy)]))));
 }
 
 int DelayModel::estimate(int x0, int y0, int x1, int y1) {

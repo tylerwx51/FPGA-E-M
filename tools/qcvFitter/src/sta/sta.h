@@ -125,6 +125,9 @@ public:
   void update_nets(DelayModel &model, const RouteFile &route, const std::vector<int32_t> &nets);
 
   StaFile result(int npaths) const;
+  // Routed delay against the placement estimate over all routed data
+  // connections between different tiles: text with fit and correlation.
+  std::string estimate_check(DelayModel &model) const;
   std::string report_text(int npaths) const;   // readable path report
   std::string summary_text() const;
 

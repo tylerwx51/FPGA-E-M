@@ -6,12 +6,14 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <queue>
 
 namespace qcv::sta {
 
 namespace {
+bool is_alm_site(const Site &s) { return s.bt == CV::LAB || s.bt == CV::MLAB; }
 double secs_since(std::chrono::steady_clock::time_point t0) {
   return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
 }
@@ -593,6 +595,40 @@ StaFile Sta::result(int npaths) const {
     f.paths.push_back(std::move(sp));
   }
   return f;
+}
+
+std::string Sta::estimate_check(DelayModel &model) const {
+  double n = 0, sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0, sabs = 0;
+  for (const auto &e : edges_) {
+    if (e.kind != EdgeKind::NET || e.net < 0 || e.to >= nl_.pins.size() || !net_routed_[size_t(e.net)])
+      continue;
+    const Net &net = nl_.nets[size_t(e.net)];
+    if (net.dkind != DriverKind::CELL || net_clock_[size_t(e.net)] >= 0)
+      continue;
+    int32_t a = cell_site_[nl_.pins[size_t(net.driver)].cell], b = cell_site_[nl_.pins[e.to].cell];
+    if (a < 0 || b < 0)
+      continue;
+    const Site &sa = sites_[size_t(a)], &sb = sites_[size_t(b)];
+    if (!is_alm_site(sa) || !is_alm_site(sb))
+      continue;
+    double x = model.estimate(sa.x, sa.y, sb.x, sb.y) * ct_.route_scale, y = e.dmax;
+    n++;
+    sx += x;
+    sy += y;
+    sxx += x * x;
+    syy += y * y;
+    sxy += x * y;
+    sabs += std::abs(x - y);
+  }
+  if (n < 2)
+    return "estimate check: no routed connections\n";
+  double cov = sxy / n - sx / n * sy / n, vx = sxx / n - sx * sx / n / n, vy = syy / n - sy * sy / n / n;
+  char b[256];
+  snprintf(b, sizeof b,
+           "estimate check: %.0f connections, mean routed %.0f ps, mean estimate %.0f ps, mean |err| %.0f ps, "
+           "correlation %.3f, fit routed = %.0f + %.3f * estimate\n",
+           n, sy / n, sx / n, sabs / n, cov / std::sqrt(vx * vy), sy / n - cov / vx * sx / n, cov / vx);
+  return b;
 }
 
 std::string Sta::summary_text() const {
