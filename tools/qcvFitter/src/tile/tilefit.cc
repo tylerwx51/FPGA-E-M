@@ -198,12 +198,16 @@ TileResult fit_tile(Device &dev, route::Context &ctx, const Netlist &def, const 
     uint32_t id;
     int x, y, rank;
     bool in_ok, out_ok;
+    bool in_open, out_open; // the glue reaches it without crossing other tiles
   };
   std::vector<Cand> cands;
   // The glue's side of a candidate: at every member's position, a search
-  // from the translated node through nodes outside every tile (backwards for
-  // an input pin, forwards for an output pin) must reach at least 64 nodes,
-  // so the glue router can reach the pin (or leave it) from the open device.
+  // from the translated node (backwards for an input pin, forwards for an
+  // output pin) through nodes outside the member's own region, within 8
+  // tiles, must reach 8 general wires 3 or more tiles away, so the glue
+  // router can reach the pin (or leave it). "Open" pins reach them without
+  // crossing other tiles too, and are preferred; tiles that abut on every
+  // side (d204602) have few, and the glue may use other tiles' free nodes.
   auto in_any_tile = [&](int x, int y) {
     for (const Rect &q : others)
       if (q.contains(x, y))
@@ -213,6 +217,8 @@ TileResult fit_tile(Device &dev, route::Context &ctx, const Netlist &def, const 
   std::vector<uint32_t> seen(g.size(), 0);
   uint32_t seen_gen = 0;
   std::vector<uint32_t> bq;
+  Rect own_cur = rect;
+  bool strict_cur = true;
   auto glue_reach = [&](uint32_t start, bool in) {
     seen_gen++;
     bq.clear();
@@ -226,7 +232,8 @@ TileResult fit_tile(Device &dev, route::Context &ctx, const Netlist &def, const 
         uint32_t u = *p;
         int d = std::abs(g.x(u) - x0) + std::abs(g.y(u) - y0);
         // within the router's reach (its search box is the net's box plus a margin)
-        if (seen[u] == seen_gen || d > 8 || route::is_clock_type(g.type(u)) || in_any_tile(g.x(u), g.y(u)))
+        if (seen[u] == seen_gen || d > 8 || route::is_clock_type(g.type(u)) ||
+            (strict_cur ? in_any_tile(g.x(u), g.y(u)) : own_cur.contains(g.x(u), g.y(u))))
           continue;
         seen[u] = seen_gen;
         bq.push_back(u);
@@ -235,13 +242,15 @@ TileResult fit_tile(Device &dev, route::Context &ctx, const Netlist &def, const 
     }
     return far >= 8;
   };
-  auto glue_ok = [&](uint32_t i, bool in) {
+  auto glue_ok = [&](uint32_t i, bool in, bool strict) {
     rnode_t r = g.rnode(i);
+    strict_cur = strict;
     for (int dy : members_dy) {
       int y = g.y(i) + dy;
       if (y < 0 || y > 127)
         return false;
       uint32_t t = g.id(CV::rnode(CV::rn2t(r), uint32_t(g.x(i)), uint32_t(y), CV::rn2z(r)));
+      own_cur = Rect{rect.x0, rect.y0 + dy, rect.x1, rect.y1 + dy};
       if (t == route::NO_ID || !glue_reach(t, in))
         return false;
     }
@@ -250,7 +259,7 @@ TileResult fit_tile(Device &dev, route::Context &ctx, const Netlist &def, const 
   for (uint32_t i = 0; i < g.size(); i++) {
     if (!rect.contains(g.x(i), g.y(i)) || !general_wire(g.type(i)))
       continue;
-    Cand c{i, g.x(i), g.y(i), type_rank(g.type(i)), false, false};
+    Cand c{i, g.x(i), g.y(i), type_rank(g.type(i)), false, false, false, false};
     // in: a source outside (the glue's side) and a fanout inside (the
     // tile's side); out: the reverse.
     bool fi_in = false, fo_in = false;
@@ -258,8 +267,10 @@ TileResult fit_tile(Device &dev, route::Context &ctx, const Netlist &def, const 
       fi_in |= rect.contains(g.x(*p), g.y(*p)) && !route::is_clock_type(g.type(*p));
     for (const uint32_t *p = g.fo_begin(i); p != g.fo_end(i); p++)
       fo_in |= rect.contains(g.x(*p), g.y(*p)) && !route::is_clock_type(g.type(*p));
-    c.in_ok = fo_in && glue_ok(i, true);
-    c.out_ok = fi_in && glue_ok(i, false);
+    c.in_ok = fo_in && glue_ok(i, true, false);
+    c.out_ok = fi_in && glue_ok(i, false, false);
+    c.in_open = c.in_ok && glue_ok(i, true, true);
+    c.out_open = c.out_ok && glue_ok(i, false, true);
     if (c.in_ok || c.out_ok)
       cands.push_back(c);
   }
@@ -379,6 +390,7 @@ TileResult fit_tile(Device &dev, route::Context &ctx, const Netlist &def, const 
           continue;
         auto pt = per_tile.find({c.x, c.y});
         double d = std::fabs(c.x - pn.cx) + std::fabs(c.y - pn.cy) + 0.01 * c.rank +
+                   ((pn.in ? c.in_open : c.out_open) ? 0.0 : 4.0) +
                    0.5 * (pt == per_tile.end() ? 0 : pt->second);
         if (d < bd) {
           bd = d;

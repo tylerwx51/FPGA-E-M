@@ -104,3 +104,192 @@ the budget.
   the tile fit attempted on the real regions at today's area, and, where a
   tile does not route at 96%, the largest subset: the tiles that route are
   stamped and the rest of the design is fitted around them (section 6).
+
+Correction found while building the floorplanner (section 2): the x = 86
+band (x 71..88) holds one M10K column, 6 blocks per 6 rows, and the engine
+needs 9. Those tiles must be 10 rows tall (3 of 5 DSP blocks used), which
+gives column 86 three tiles instead of five; the plan that results is 12 + 13
+on the tall columns (two of them one-member classes at the top edge), 5 on
+x = 54 and 2-3 on x = 86. The verdict does not change.
+
+## 2. Floorplanner (D2): `qcvfitter tile floorplan`
+
+```
+qcvfitter tile floorplan <netlist.json> -o <f.floorplan> [--svg f.svg] [--fill F] [--only M] [--max-tiles N]
+                         [--min-instances N] [--min-rows N] [--lab-inputs N] [--module-local on|off]
+qcvfitter tile check <x0> <y0> <x1> <y1> <dx> <dy> [--timing]        one region and shift (G2's check)
+```
+
+Input: a hierarchical netlist (docs/modules.md) and the module packs
+`pack_design` makes (the glue and each kept module packed as `build` packs
+them). Nothing is specific to fdtd2d; the unit is "a kept module with N root
+instances" (at least `--min-instances`, default 2; modules holding blocks
+other than M10K and DSP are left to the glue).
+
+- **Region check** (`src/tile/region_check.*`): G2's `region_cmp` as a
+  library, unchanged rules: same block types and bels per tile, every data
+  node owned in the box at the same (type, z) in the shifted box with the same
+  port, inverter and sources among nodes owned in the box, no extra nodes;
+  clock taps (TCLK, XCLKB*) the same structure. Built in 0.07 s. Test `tile`
+  reproduces G2's table (15 cases: the valid shifts and each kind of break).
+- **Anchor**: the scarcest hard block the module uses (DSP, else M10K, else
+  none). A tile holds k anchor blocks of one column (k = the module's count,
+  at least `--min-rows`, default 4 = the graph's vertical period, and at
+  least the longest carry chain in rows).
+- **Spans and bands**: per anchor column, runs of evenly spaced blocks.
+  Spans whose rows overlap share the x axis: their outer edges are trimmed
+  from the device edge inward while slot pairs (row difference a multiple of
+  4) do not translate (keeping the outermost x where all pairs but one pass,
+  so one edge slot does not cost the whole span a column), then the trimmed
+  range is split between the columns at equal LAB-tile shares.
+- **Width**: the narrowest x range around the anchor column, inside its
+  band, that holds the module at the fill target (`--fill`, default 0.9) in
+  every slot of the span; the whole band (and a note) when none does. Where
+  the band cannot hold the module's M10K or MLAB memories in k blocks' rows,
+  the span uses taller tiles (more anchor blocks, unused ones wasted).
+  LAB-only modules: tiles of 4 rows (or the chain length), at least square
+  and at least `port bits / (2 x rows)` wide (measured: 48 port bits do not
+  route in 4 x 4 LABs, do in 4 x 6 at every seed).
+- **Classes**: slots of one column, span and shape are compared with each
+  class's first slot (`compare(rep, 0, dy)`), union by stampable. After
+  selection every member is checked again against the representative (the
+  lowest member) with the timing comparison too (delay data differs, as G2
+  found; it is reported per class, not used).
+- **Selection**: slots in snake order (left to right, up one column, down
+  the next; LAB-only: strips with the largest classes first), one-member
+  classes dropped first, then slots from the end; instances in instance-path
+  order with numbers compared as numbers, so instance k and k+1 are
+  neighbours (the fdtd2d engine chain). Instances beyond the slots are glue.
+- **Glue**: the device minus the tiles, as rectangles (row runs merged).
+- **File** (`.floorplan`): `module`, `class` (representative region,
+  members, clock, timing difference), `inst` (path, module, class, region,
+  shift), `glue`, `note` lines; `bind_floorplan` finds the instances again
+  by path and checks the module hashes. `--svg`: the device's block columns
+  with the tiles coloured by class.
+
+## 3. Tile fit (D3): `qcvfitter tile fit`
+
+`fit_tile` (`src/tile/tilefit.cc`) fits a module's definition netlist with
+its module pack in the representative's region:
+
+1. **Place** with the placer's command defaults (E4 chains, timing weight 4)
+   and `Inputs::region` = the region; the independent placement check.
+2. **Physical endpoints** (`flow::physical_endpoints` on the definition):
+   input port nets have no source in a module (no pad); physmap now passes
+   them on without a root, and keeps output port nets that no logic inside
+   reads (shared change, below). A port net used both as a clock and as data
+   is refused (not stampable).
+3. **Clock ports** are not routed in the tile: their pins (LAB `CLKIN`
+   lines, block clock inputs) are kept as a net with pins only. The global
+   network (GCLK -> SCLK -> HCLK -> TCLK) differs per clock sector (G2 step
+   4), so it is the glue's; the taps are the same in every member.
+4. **Boundary pins** (one per port net): a general wire (H3, H6, H14, V2, V4,
+   V12) owned in the region,
+   - on the tile's side: an input pin must reach every (sampled) sink of its
+     net, an output pin must be reachable from the net's drivers, by a search
+     over the region's nodes that does not pass through other nets' sources
+     or pins already given (after all are chosen, every net is checked again
+     and broken ones are reassigned, up to 4 rounds);
+   - on the glue's side, at every member's position: a search from the pin
+     through nodes outside every tile (backwards for inputs, forwards for
+     outputs), within 8 tiles, must reach 8 general wires 3 or more tiles away
+     (a neighbour outside the tile is not enough: H14.13.17.0 next to a pe
+     tile is fed only by one LAB's own outputs);
+   - nearest the net's tile-side ends, spread (a cost per pin already in the
+     same tile).
+5. **Route** inside the region (`route::Problem` region for every net,
+   boundary pins as sources and node sinks, exchangeable ALM pins as in the
+   netlist front end), then the independent route check.
+6. **Timing inside the tile** (`sta`): the clock ports at `--period`, and
+   `--budget` (0.3) of it given to the outside at every boundary
+   (`set_input_delay`/`set_output_delay` on the module's ports).
+7. **Stored relative** to the region's corner with module-local names:
+   `tile.place`, `tile.route` (with the `bpin` lines and the clock nets'
+   pins), `tile.info` (module and hash, cache key, class, region, numbers).
+
+## 4. Stamping, cache, glue routing (D4)
+
+- **Stamp** (`stamp_tile`): placement and routing translated by the class
+  shift; objects `<instance>.<object>`, internal nets `<instance>.<net>`,
+  port nets through the instance's net map (docs/modules.md 9). Every
+  translated node must exist, every edge must be a real mux edge (the
+  parent is in the child's fanin), every pin must map to the translated
+  routing node, every site must exist. A failure is a bug of the class
+  definition; it is reported and the net's stamp is not used (repair).
+- **Cache**: one directory per class, `<cache>/<module>-<key>`; the key
+  hashes the kernel version, the module hash, the representative region,
+  the members' shifts, the floorplan's layout (boundary pins avoid the other
+  tiles) and the options that change the result (seed, LAB input limit,
+  router iterations). An entry is complete when `tile.info` exists and has
+  the key. Classes not in the cache are fitted in subprocesses
+  (`qcvfitter tile fit`, `--tile-jobs`, default 4, one thread each).
+- **Glue placement**: the stamped objects locked (`--fixed`, region
+  `tiles`), everything else in the default region `glue`.
+- **Glue routing** (`route_glue`): physmap of the whole design; pins inside
+  tiles come from the stamps (the tile's LAB line choices are the ones asm
+  must encode), glue pins and roots from physmap. Per net: a port net enters
+  a tile at its boundary node (a node sink of the glue's part) or leaves it
+  there (a source); clock nets are routed from the clock buffer to the glue
+  pins and every stamped clock pin; internal tile nets, and the tile part of
+  port nets without the boundary node, are locked trees. A boundary node goes
+  to the glue only when the net has a glue part (else the tile keeps it).
+  The glue router may use free nodes inside tiles (the tiles of d204602 abut
+  on every side, so there is no other way between them). Results are merged
+  per net at the boundary nodes and checked by the independent route
+  checker against the stamps' and physmap's roots and pins.
+- **Repair**: a net the glue cannot complete through its boundary pins loses
+  its stamped boundary parts and is routed whole by the glue (2 more passes
+  at most). With the boundary-pin rules above the D2 design needs none.
+- **Router change**: a single-candidate node sink that is not a block input
+  and that the net's own tree already passes through counts as reached
+  (before, it was "taken by another sink of this net" and never routed).
+
+`qcvfitter build --tiles` runs these instead of prepack and route:
+`--tile-cache dir` (default `<out>/tiles`), `--tile-fill`, `--tile-max`,
+`--tile-only M`, `--tile-min-rows`, `--tile-jobs`, `--tile-period ns`,
+`--tile-seed`, `--tile-iters`, `--tile-lab-inputs`, `--tile-module-local`.
+Outputs besides build's: `<name>.floorplan`, `.floorplan.svg`, `.tiles`
+(class -> cache entry), `.tiles.txt` (per class: hit or fit, numbers),
+`.fixed.place`, `.pack.modules/`. `qcvfitter tile route <json> <prefix>`
+reruns the routing step alone.
+
+## 5. Stamped copies are identical: `qcvfitter tile compare`
+
+```
+qcvfitter tile compare <dec.json> <dec.pack> <dec.place> <dec.route> --a x0,y0,x1,y1 --b x0,y0,x1,y1 [--tile <cache entry>]
+```
+
+On the files `unfit` decodes from the assembled bitstream (bitsim writes
+them): every object placed in box A against the object at the translated
+site in B (ALM slot contents with cell types and parameters, LUT masks,
+extension keys except asm's hints of free muxes; blocks with their roles'
+cells), and, with `--tile`, the tile's own routing: for each node of the
+tile's nets, the parent the bitstream selects at A and at B (an input
+boundary pin's parent is the glue's), and each tile pin present. The
+global clock routing is the glue's and is not compared.
+
+## 6. The synthetic test design (accept: machinery correct and general)
+
+`tests/designs/d2_tiles/d2_tiles.sv`: `pe` x4, chained (a 256 x 16 delay
+line in M10K and a signed 18 x 18 multiply-accumulate in a DSP block, one
+broadcast coefficient), `mix` x3 (LAB-only scrambler); hierarchical
+synthesis `QCV_HIER=1 QCV_HIER_MIN=64 synth/generic.sh`, committed as
+`tests/d2/d2_tiles.json`. ctest `d2_e2e` (`tests/d2/e2e.sh`, 85 s) and the
+unit test `tile`:
+
+| Step | Result |
+|---|---|
+| floorplan | pe: DSP anchor, 4-row tiles x 14..20, 4 members in **one class** (rows 2, 6, 10, 14); mix: 4 x 7 LAB tiles x 22..28, 3 members in one class; every member verified against its representative |
+| tile fits | pe: 40 ALMs, routed inside its region in 14 iterations, 83 boundary pins, slack +8.8 ns at 20 ns with 30% budgets; mix: 21 ALMs, 5 iterations, 48 boundary pins, +12.2 ns; 1.8 s each (subprocesses) |
+| stamping | 7 instances; 6,757 nodes, 5,680 edges, 1,104 pins, 231 sites verified at their targets, 0 errors |
+| glue | 358 glue nets, 908 locked tile trees, 436 boundary nodes; converged in 4 iterations, 0 repaired; independent route check OK |
+| sta, asm, drc | clk50 +9.34 ns (flat build of the same netlist: +11.87); drc 17/17 rules |
+| bitsim | 2,000 cycles against the RTL: 0 differing, 1,985 output changes |
+| copies identical | decoded from the bitstream: every pe member against the representative: 1,561 routing entries and 42 objects identical up to translation; mix: 563 and 21 |
+| cache | second build: "2 classes, 2 from the cache, 0 to fit" (tiles step 6.3 -> 2.6 s); one LUT bit flipped in mix (`tests/d1/variants.py`): "1 from the cache, 1 to fit", the mix class |
+
+Build times (4 threads, shared desktop): tiled 28.1 s (tiles 6.3, place
+1.4, clocks 1.4, route 2.5, sta 2.5, asm 1.8, drc 12.3), from the cache
+24.4 s; flat 22.0 s. Routing nodes: tiled 9,428, flat 5,950 (each tile's
+unread outputs are routed to their boundary pins, and every port net goes
+through a boundary node: a cost of the method on a design this small).
