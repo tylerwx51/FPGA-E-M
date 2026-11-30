@@ -296,6 +296,35 @@ uint64_t Netlist::compute_hash() const {
     for (int32_t n : p.nets)
       h.add(nets[n].name);
   }
+  hash_cells(h);
+  return h.h;
+}
+
+uint64_t Netlist::module_hash() const {
+  Hasher h;
+  h.add("qcv-module-1");
+  std::vector<const TopPort *> ps;
+  for (const TopPort &p : ports)
+    ps.push_back(&p);
+  std::sort(ps.begin(), ps.end(), [](const TopPort *a, const TopPort *b) { return a->name < b->name; });
+  for (const TopPort *p : ps) {
+    h.add(p->name);
+    h.add_byte(uint8_t(p->dir));
+    for (int32_t n : p->nets)
+      h.add(nets[n].name);
+  }
+  hash_cells(h);
+  return h.h;
+}
+
+int32_t Netlist::find_module(std::string_view name) const {
+  for (size_t i = 0; i < modules.size(); i++)
+    if (modules[i].name == name)
+      return int32_t(i);
+  return -1;
+}
+
+void Netlist::hash_cells(Hasher &h) const {
   std::vector<uint32_t> order(cells.size());
   std::iota(order.begin(), order.end(), 0);
   std::sort(order.begin(), order.end(), [&](uint32_t a, uint32_t b) { return cells[a].name < cells[b].name; });
@@ -325,7 +354,6 @@ uint64_t Netlist::compute_hash() const {
       h.add(std::get<2>(e));
     }
   }
-  return h.h;
 }
 
 } // namespace qcv

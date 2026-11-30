@@ -66,6 +66,12 @@ peak RSS including the mapped file.
   On fdtd2d this gives the same per-engine counts as
   `synth/by_module.py`. It is a heuristic. Design D's per-module synthesis
   (D1) gets exact boundaries anyway.
+- **Kept modules (D1, docs/modules.md):** a JSON from the hierarchical flow
+  (`synth/run.sh` with `QCV_HIER=1`) holds module definitions besides the
+  top. Their instances are expanded on load: cells `<instance>.<local
+  name>`, internal nets likewise, port nets are the outer nets, and
+  `Netlist::modules`/`modinsts` give each module's hash and each instance's
+  local-to-global maps. A flat JSON loads as before.
 
 ## 2. Common rules for the stage files
 

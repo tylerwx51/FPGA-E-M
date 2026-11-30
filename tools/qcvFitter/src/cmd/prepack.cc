@@ -4,6 +4,9 @@
 //   --no-route-through     register-only ALMs without route-through LUTs (2 registers per ALM)
 //   --fit-rpt <file>       compare with a Quartus fit report of the same design
 //   --top T                top module
+//   --modules on|off       D1: with a hierarchical netlist (kept modules), pack each module once and
+//                          replicate it (on, default), or pack the expanded netlist flat (off)
+//   --module-dir D         D1: per-module packs and port maps (default <out>.modules)
 // qcvfitter prepack --validate-rbf <file.rbf>
 //   decode a Quartus bitstream and check every ALM and LAB with the legality model
 // Work package K2; rules and file conventions in docs/alm.md.
@@ -12,10 +15,12 @@
 #include "cmd/commands.h"
 #include "constraints/constraints.h"
 #include "netlist/netlist.h"
+#include "prepack/modpack.h"
 #include "prepack/prepack.h"
 #include "util/text.h"
 
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <map>
 #include <string>
@@ -25,7 +30,8 @@ namespace qcv {
 namespace {
 
 const char *usage = "qcvfitter prepack <netlist.json> [--qsf f] -o <out.pack> [--density high|low] "
-                    "[--chain-spare fill|open] [--local on|off] [--no-route-through] [--no-dsp-regs] [--fit-rpt f] [--top T]\n"
+                    "[--chain-spare fill|open] [--local on|off] [--no-route-through] [--no-dsp-regs] [--fit-rpt f] [--top T] "
+                    "[--modules on|off] [--module-dir D]\n"
                     "qcvfitter prepack --validate-rbf <quartus.rbf>";
 
 // Re-reads every ALM of the written pack and checks it with the model.
@@ -39,7 +45,8 @@ size_t check_pack(const Netlist &nl, const PackedNetlist &p, std::string &first)
 } // namespace
 
 int cmd_prepack(int argc, char **argv) {
-  std::string in, out, rbf, qsf, fit, top;
+  std::string in, out, rbf, qsf, fit, top, moddir;
+  bool modules = true;
   PrepackOptions opt;
   for (int i = 0; i < argc; i++) {
     std::string a = argv[i];
@@ -73,6 +80,13 @@ int cmd_prepack(int argc, char **argv) {
       if (v != "fill" && v != "open")
         throw Error("prepack: --chain-spare fill|open");
       opt.chain_fill = v == "fill";
+    } else if (a == "--modules") {
+      std::string v = val();
+      if (v != "on" && v != "off")
+        throw Error("prepack: --modules on|off");
+      modules = v == "on";
+    } else if (a == "--module-dir") {
+      moddir = val();
     } else if (a == "--no-route-through")
       opt.route_through = false;
     else if (a == "--no-dsp-regs") // B3
@@ -108,11 +122,31 @@ int cmd_prepack(int argc, char **argv) {
     opt.qsf = &q;
   }
   PrepackStats st;
-  PackedNetlist p = prepack(nl, opt, st);
+  PackedNetlist p;
+  HierPack hp;
+  bool hier = modules && !nl.modules.empty();
+  if (hier) {
+    // D1 (docs/modules.md 4): each kept module packed once, replicated per instance
+    Timer th;
+    hp = prepack_modules(nl, opt);
+    p = std::move(hp.whole);
+    st = hp.glue;
+    st.secs = th.secs();
+    if (moddir.empty())
+      moddir = out + ".modules";
+    std::filesystem::create_directories(moddir);
+    for (const ModulePack &mp : hp.modules) {
+      std::string base = moddir + "/" + escape_name(nl.modules[mp.module].name);
+      write_file(base + ".pack", write_module_pack(nl, mp));
+      write_file(base + ".ports", write_port_map(nl, mp.module));
+    }
+  } else {
+    p = prepack(nl, opt, st);
+  }
   p.header.meta.push_back({"source", escape_name(in)});
   p.header.meta.push_back({"options", std::string("density=") + (opt.dense ? "high" : "low") +
                                           ",chain-spare=" + (opt.chain_fill ? "fill" : "open") +
-                                          (opt.local ? ",local=on" : "") +
+                                          (opt.local ? ",local=on" : "") + (hier ? ",modules=on" : "") +
                                           ",route-through=" + (opt.route_through ? "on" : "off")});
   auto errs = p.validate();
   if (!errs.empty()) {
@@ -131,7 +165,16 @@ int cmd_prepack(int argc, char **argv) {
   Timer tc;
   std::string first;
   size_t bad = check_pack(nl, p, first);
-  printf("%s", st.text().c_str());
+  if (hier) {
+    printf("glue (cells outside kept instances):\n%s", st.text().c_str());
+    for (const ModulePack &mp : hp.modules)
+      printf("module %s (hash %s, x%zu):\n%s", nl.modules[mp.module].name.c_str(),
+             fmt_hex64(nl.modules[mp.module].hash).c_str(), mp.instances.size(), mp.st.text().c_str());
+    printf("%s", hp.text().c_str());
+    printf("files     %zu module packs and port maps in %s\n", hp.modules.size(), moddir.c_str());
+  } else {
+    printf("%s", st.text().c_str());
+  }
   printf("check     %zu ALMs re-read from the pack: %zu legal%s%s\n", p.alms.size(), p.alms.size() - bad,
          bad ? "; first rejection: " : "", first.c_str());
   printf("time      read %.2f s, prepack %.2f s, check %.2f s, total %.2f s; peak RSS %.0f MiB\n", t_read, t_pack,

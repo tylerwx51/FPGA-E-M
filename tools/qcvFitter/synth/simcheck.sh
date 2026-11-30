@@ -25,6 +25,9 @@
 # through the netlist's M10Ks.
 # MODE=rtl runs the same targets on the RTL in the copy (reference).
 # QCV_BASELINE=1 as in run.sh.
+# QCV_HIER=1: each module is synthesized in run.sh's hierarchical mode (D1,
+# docs/modules.md); its netlist is the JSON that qcvFitter reads (kept modules
+# as module definitions, hier.py ties applied), turned into Verilog by Yosys.
 set -euo pipefail
 # shared desktop: cap each process at 8 GB virtual (QCV_VMEM, kB)
 ulimit -v "${QCV_VMEM:-8000000}"
@@ -67,15 +70,20 @@ if [ "$MODE" = netlist ]; then
         for g in $rest; do [ "$g" = -G ] || params+=" -p ${g%%=*}"; done
         cat > "$S/net/$inst.ys" <<YS
 $(qcv_cells_lib)
-read_slang -DQCV_HEXROM --top $mod $rest $QCV_RTL
+read_slang -DQCV_HEXROM $(qcv_hier_slang) --top $mod $rest $QCV_RTL
 hierarchy -top $mod
+$(mkdir -p "$S/net/$inst.d"; qcv_hier_plan "$mod" "$S/net/$inst.d")
 $keep
 $(qcv_flow "$mod")
 tee -q -o $S/net/$inst.stat stat
-write_verilog -noattr $S/net/$inst.v
+$([ "${QCV_HIER:-0}" = 1 ] && echo "write_json $S/net/$inst.raw.json" || echo "write_verilog -noattr $S/net/$inst.v")
 YS
         ( cd "$P" && /usr/bin/env time -f "yosys ($inst: $mod) wall=%es" \
             yosys -m "$SLANG" -l "$S/net/$inst.log" -q -s "$S/net/$inst.ys" )
+        if [ "${QCV_HIER:-0}" = 1 ]; then
+            python3 "$D/hier.py" ties "$S/net/$inst.raw.json" "$S/net/$inst.json"
+            yosys -q -p "read_json $S/net/$inst.json; write_verilog -noattr $S/net/$inst.v"
+        fi
         # slang names a top with parameter overrides by its module name; check
         grep -q "^module \\\\\?$mod\\b" "$S/net/$inst.v" || { echo "no module $mod in $inst.v"; exit 1; }
         python3 "$D/simprep.py" patch "$S/net/$inst.v" "$mod" $params $shadow

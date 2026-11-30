@@ -19,16 +19,30 @@ d = json.load(open(sys.argv[1]))
 mods = d["modules"]
 top = sys.argv[2] if len(sys.argv) > 2 else next(
     n for n, m in mods.items() if m.get("attributes", {}).get("top") in (1, "1", "00000000000000000000000000000001"))
-cells = mods[top]["cells"]
+
+
+def expand(mod, path, out):
+    """Cells of mod with instances of kept modules (hierarchical mode, hier.py) expanded."""
+    for cn, c in mods[mod]["cells"].items():
+        t = c["type"]
+        if t in mods and "cells" in mods[t] and not mods[t].get("attributes", {}).get("blackbox"):
+            expand(t, path + cn + ".", out)
+        else:
+            out.append((path, path + cn, c))
+
+
+flat = []
+expand(top, "", flat)
+cells = {name: c for _, name, c in flat}
 n = collections.Counter(c["type"] for c in cells.values())
 
 lut = sum(n["MISTRAL_ALUT%d" % i] for i in range(2, 7))
 arith, mlab = n["MISTRAL_ALUT_ARITH"], n["MISTRAL_MLAB"]
 groups = collections.Counter()
-for c in cells.values():
+for path, _, c in flat:
     if c["type"] == "MISTRAL_MLAB":
         cn = c["connections"]
-        groups[(tuple(cn["CLK1"]), tuple(cn["A1EN"]), tuple(cn["A1ADDR"]), tuple(cn["B1ADDR"]))] += 1
+        groups[(path, tuple(cn["CLK1"]), tuple(cn["A1EN"]), tuple(cn["A1ADDR"]), tuple(cn["B1ADDR"]))] += 1
 labs = sum(-(-v // 20) for v in groups.values())
 m10k = n["MISTRAL_M10K"] + n["QCV_M10K"]
 dsp = -(-n["MISTRAL_MUL18X18"] // 2) + n["MISTRAL_MUL27X27"] + -(-n["MISTRAL_MUL9X9"] // 3)

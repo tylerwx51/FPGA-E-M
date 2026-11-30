@@ -152,6 +152,19 @@ int cmd_info(int argc, char **argv) {
   if (rows.size() > 40)
     printf("  ... %zu more\n", rows.size() - 40);
 
+  // D1: kept modules of a hierarchical netlist (docs/modules.md)
+  if (!nl.modules.empty()) {
+    printf("\nkept modules (%zu; instances expanded, names exact)\n", nl.modules.size());
+    for (const ModuleDef &m : nl.modules) {
+      size_t bits = 0;
+      for (const TopPort &tp : m.def->ports)
+        bits += tp.nets.size();
+      printf("  %-28s hash %s  %6zu cells  %5zu port bits  x%zu  (%s%s)\n", m.name.c_str(),
+             fmt_hex64(m.hash).c_str(), m.def->cells.size(), bits, m.instances.size(),
+             nl.modinsts[m.instances[0]].path.c_str(), m.instances.size() > 1 ? ", ..." : "");
+    }
+  }
+
   printf("\nchecks    %zu multiply driven nets, %zu undriven nets, %zu inputs tied to x\n", nl.n_multi_driven,
          nl.n_undriven, nl.n_x_sinks);
   for (size_t i = 0; i < nl.issues.size() && i < max_issues; i++)

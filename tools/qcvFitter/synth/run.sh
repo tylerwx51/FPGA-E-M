@@ -11,6 +11,9 @@
 # fdtd2d.json and summary.txt to out-dir, then prints a per-module table.
 # SYNTH_ARGS adds flags to synth_intel_alm (for example -nodsp). QCV_BASELINE=1 runs
 # plain synth_intel_alm without qcvFitter's extra passes (see flow.sh).
+# QCV_HIER=1: hierarchical mode (D1, docs/modules.md): repeated modules stay
+# units with keep_hierarchy (rule and overrides QCV_HIER_KEEP/FLAT/MIN in
+# hier.py); fdtd2d.json then holds the top and one definition per kept module.
 set -euo pipefail
 # shared desktop: cap each process at 8 GB virtual (QCV_VMEM, kB)
 ulimit -v "${QCV_VMEM:-8000000}"
@@ -36,20 +39,22 @@ rtl=$QCV_RTL
 QCV_RTL=$rtl
 cat > "$O/synth.ys" <<YS
 $(qcv_cells_lib)
-read_slang -DQCV_HEXROM --top $QCV_TOP $bb $STUBS $QCV_RTL
+read_slang -DQCV_HEXROM $(qcv_hier_slang) --top $QCV_TOP $bb $STUBS $QCV_RTL
 # Vendor cells keep their parameters; the stubs, read again as parametric -lib
 # modules, give their ports the right widths (unsetting the parameters, as this
 # script once did, cut u_pll.outclk and u_snap_vjtag.ir_in to 1 bit and let
 # opt_clean delete the snapshot node). Fix from gates/G4 (FLOW=fixed).
 read_verilog -sv -lib $STUBS
 hierarchy -top $QCV_TOP
+$(qcv_hier_plan $QCV_TOP "$O")
 $(qcv_jtag_hub $QCV_TOP "$O")
 setattr -set keep 1 t:altsource_probe t:sld_virtual_jtag t:altera_pll t:soc_system
 $(qcv_flow $QCV_TOP)
 tee -q -o $O/stat.txt stat
-write_json $O/fdtd2d.json
+write_json $O/$(qcv_hier_out fdtd2d.json)
 YS
 /usr/bin/env time -f 'yosys wall=%es maxrss=%MkB' yosys -m "$SLANG" -l "$O/yosys.log" -q -s "$O/synth.ys"
 
+qcv_hier_ties "$O" fdtd2d.json
 python3 "$D/summary.py" "$O/fdtd2d.json" | tee "$O/summary.txt"
-[ -n "${QCV_NO_BYMODULE:-}" ] || python3 "$D/by_module.py" "$O/fdtd2d.json"
+[ -n "${QCV_NO_BYMODULE:-}${QCV_HIER:-}" ] || python3 "$D/by_module.py" "$O/fdtd2d.json"
