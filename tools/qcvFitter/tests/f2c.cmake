@@ -60,6 +60,15 @@ if(YOSYS AND F2C_IVERILOG AND F2C_PYTHON)
                    ${F2C_HPS_DDR_QSYS} - --ref-netlist --allow-timing-fail)
   set_tests_properties(f2c_hps_ddr PROPERTIES PASS_REGULAR_EXPRESSION "e2e hps_ddr seed 1: PASS" TIMEOUT 900
                        SKIP_RETURN_CODE 77 ENVIRONMENT "${F2C_ENV}")
+  # The board finding (docs/board.md 4.2): a 256x40 RAM whose write data has
+  # constant-0 bits on DATAAIN.9/13/16/17; now each gets a constant-0 LUT
+  # (m10k::tie_constant_data). Against the pre-fit netlist (it has a probe).
+  add_test(NAME f2c_m10k_const0
+           COMMAND sh -c "test -f ${F2C_SLANG} || exit 77; exec \"$0\" \"$@\""
+                   ${CMAKE_CURRENT_SOURCE_DIR}/f2a/e2e_blocks.sh $<TARGET_FILE:qcvfitter>
+                   ${F2C_SRC}/board/findings/dc40_const_data_design ${F2C_WORK}/m10k_const0 1 2000 --ref-netlist)
+  set_tests_properties(f2c_m10k_const0 PROPERTIES PASS_REGULAR_EXPRESSION "seed 1: PASS" TIMEOUT 900
+                       SKIP_RETURN_CODE 77 ENVIRONMENT "${F2C_ENV}")
   add_test(NAME f2c_drc_negative
            COMMAND sh -c "test -f ${F2C_WORK}/f2c_hps/out/f2c_hps.rbf || exit 77; exec \"$0\" \"$@\""
                    $<TARGET_FILE:test_f2c> drc-negative ${F2C_WORK} ${F2C_SRC}/shell/soc_system.shell)

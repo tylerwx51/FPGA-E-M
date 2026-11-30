@@ -8,6 +8,7 @@
 // JSON content, so names are stable for an unchanged netlist.
 #include "netlist/netlist.h"
 #include "blocks/hps/hps_netlist.h"
+#include "blocks/m10k/m10k.h"
 #include "util/json.h"
 #include "util/text.h"
 
@@ -530,6 +531,7 @@ struct Loader {
                           " (a module port feed-through); it has no pins");
       uf.clear();
     }
+    m10k::tie_constant_data(nl, notes); // F2c: constant-0 M10K write data gets a driver (m10k_ties.cc)
     hps::rewrite_netlist(nl, notes); // F2c: waitrequest inversion, h2f_reset clock buffer (blocks/hps/hps_netlist.h)
     nl.finalize();
     for (auto &n : notes)
