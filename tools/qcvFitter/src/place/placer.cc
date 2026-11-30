@@ -123,6 +123,7 @@ struct Worker {
   std::vector<double> lcost;
   std::vector<uint32_t> lph;
   std::vector<int32_t> movers;
+  double rep_d = 0;                // repair-penalty change of the move (touched LABs)
   uint64_t accepted = 0;
   uint64_t evaluated = 0; // moves that were legal and costed (the acceptance rate's base, as VPR)
   uint64_t no_prop = 0, outside = 0, illegal = 0; // why the others were not
@@ -146,6 +147,22 @@ private:
   std::vector<int32_t> slot;          // lab*10 + z -> atom
   std::vector<alm::LabState> lst;
   std::vector<int32_t> sidx;          // LAB -> its LabState in lst (whole-LAB swaps swap indices)
+  // Repair mode for LABs whose kept (fixed) contents alone exceed the input
+  // limit (a kept part of a legal LAB can, under the strict input count,
+  // docs/placer.md 6): per LabState, the ceiling on its external inputs (-1:
+  // the normal limit applies), which only falls; the excess over the limit
+  // is a cost (REPAIR_W per input) so the annealer brings drivers back.
+  std::vector<int16_t> rcap;
+  std::vector<int32_t> rover;         // excess inputs per LabState at the last accepted move
+  size_t n_relaxed = 0;
+  int ext_lim = 46;
+  static constexpr double REPAIR_W = 20.0;
+  int over_lim(int s) const { return rcap[s] < 0 ? 0 : std::max(0, lst[s].ext_inputs() - ext_lim); }
+  void tighten(int l) {
+    int s = sidx[l];
+    if (rcap[s] >= 0)
+      rcap[s] = int16_t(std::max(ext_lim, std::min<int>(rcap[s], lst[s].ext_inputs())));
+  }
   std::vector<int16_t> nchain, nfree, nalm, nmem;
   std::vector<uint8_t> movable;       // atom may move
   std::vector<int32_t> movers;        // movable atoms
@@ -222,7 +239,10 @@ private:
       return false;
     if (nmem[l] && !m.labs[l].mlab) // LabStates are built MLAB-capable; the tile rule is checked here
       return false;
-    return carry_ok(l) && lst[sidx[l]].legal();
+    int s = sidx[l];
+    if (rcap[s] >= 0 && lst[s].ext_inputs() > rcap[s])
+      return false;
+    return carry_ok(l) && lst[s].legal();
   }
   // Carry rules of one LAB from its slot contents: a chain entering at ALM 5
   // from the LAB above (bypass) needs a LAB tile; one leaving from ALM 4
@@ -528,23 +548,41 @@ void Placer::place_kept() {
       occupy(int(ai), m.labs[l].x, m.labs[l].y, z, l);
     }
   }
-  for (size_t l = 0; l < m.labs.size(); l++)
-    if (nalm[l] && !lab_ok(int(l)) && getenv("QCV_DEBUG_LAB")) {
-      for (int z = 0; z < 10; z++) {
-        int a = slot[l * 10 + z];
-        if (a < 0) continue;
-        const auto &S = m.reqs.sum[m.at[a].pack];
-        fprintf(stderr, "%s in:", m.atom_name(a).c_str());
-        for (auto n : S.in) fprintf(stderr, " %s", n >= 0 ? m.nl.nets[n].name.c_str() : "?");
-        fprintf(stderr, " | out:");
-        for (auto n : S.out) fprintf(stderr, " %s", n >= 0 ? m.nl.nets[n].name.c_str() : "?");
-        fprintf(stderr, "\n");
+  // A LAB the input makes illegal: input positions that are only a start
+  // (--refine) leave it first, whole chains and groups at a time; if the
+  // fixed rest exceeds only the input limit, the LAB is repaired (rcap).
+  for (size_t l = 0; l < m.labs.size(); l++) {
+    if (!nalm[l] || lab_ok(int(l)))
+      continue;
+    for (int z = 0; z < 10 && !lab_ok(int(l)); z++) {
+      int a = slot[l * 10 + z];
+      if (a < 0 || m.at[a].locked)
+        continue;
+      const Atom &A = m.at[a];
+      std::vector<int32_t> unit = A.chain >= 0 ? m.chains[A.chain] : A.group >= 0 ? m.groups[A.group] : std::vector<int32_t>{a};
+      for (int32_t b : unit) {
+        vacate(b);
+        keep_site[b] = -1;
       }
     }
-  for (size_t l = 0; l < m.labs.size(); l++)
-    if (nalm[l] && !lab_ok(int(l)))
+    if (lab_ok(int(l)))
+      continue;
+    int s = sidx[l];
+    alm::LabLimits big;
+    big.ext_inputs = 1 << 14;
+    alm::LabState st(true, big);
+    for (int z = 0; z < 10; z++)
+      if (slot[l * 10 + z] >= 0)
+        st.add(m.reqs.sum[m.at[slot[l * 10 + z]].pack]);
+    if (!st.legal() || !carry_ok(int(l)))
       fail("place: input placement has an illegal LAB at " + std::to_string(m.labs[l].x) + "," +
-           std::to_string(m.labs[l].y) + ": " + lst[sidx[l]].why());
+           std::to_string(m.labs[l].y) + ": " + lst[s].why());
+    lst[s] = st;
+    rcap[s] = int16_t(st.ext_inputs());
+    rover[s] = over_lim(s);
+    n_relaxed++;
+  }
+  res.relaxed_labs = n_relaxed;
 }
 
 // Greedy LAB clustering (VPR-style attraction): seed with the next free ALM
@@ -767,6 +805,12 @@ bool Placer::initial(bool try_mincut) {
     if (!ok)
       for (int32_t a : alms)
         vacate(a);
+    else if (n_relaxed)
+      for (int sl2 : slots)
+        if (rcap[sidx[sl2 / 10]] >= 0) {
+          rover[sidx[sl2 / 10]] = over_lim(sidx[sl2 / 10]);
+          tighten(sl2 / 10);
+        }
     return ok;
   };
   // Analytic targets per unit (star-model quadratic positions, spread by
@@ -1234,7 +1278,7 @@ void Placer::make_hopts() {
     std::vector<int> zs = {0};
     if (o.chain_mid) {
       zs.push_back(5);
-      if (m.chain_free[c])
+      if (o.chain_any && m.chain_free[c])
         for (int z = 1; z < 10; z++)
           if (z != 5)
             zs.push_back(z);
@@ -2318,12 +2362,27 @@ bool Placer::try_move(Worker &w, int r, double t) {
     return false;
   }
   double d = eval_delta(w);
+  w.rep_d = 0;
+  if (n_relaxed && !w.span_mode)
+    for (int l : w.touched_labs) {
+      int s = sidx[l];
+      if (rcap[s] >= 0)
+        w.rep_d += REPAIR_W * (over_lim(s) - rover[s]);
+    }
+  d += w.rep_d;
   w.evaluated++;
   bool acc = d <= 0 || (t > 0 && w.rng.uni() < std::exp(-d / t));
-  if (acc)
+  if (acc) {
     commit_delta(w);
-  else
+    if (n_relaxed && !w.span_mode)
+      for (int l : w.touched_labs)
+        if (rcap[sidx[l]] >= 0) {
+          rover[sidx[l]] = over_lim(sidx[l]);
+          tighten(l);
+        }
+  } else {
     revert(w);
+  }
   w.accepted += acc;
   return acc;
 }
@@ -2582,6 +2641,9 @@ Result Placer::run() {
     sidx[l] = int32_t(l);
   }
   nmem.assign(m.labs.size(), 0);
+  rcap.assign(m.labs.size(), -1);
+  rover.assign(m.labs.size(), 0);
+  ext_lim = alm::LabLimits().ext_inputs;
   nchain.assign(m.labs.size(), 0);
   nfree.assign(m.labs.size(), 0);
   nalm.assign(m.labs.size(), 0);
@@ -2832,6 +2894,9 @@ void Placer::finish() {
   res.chains = m.chains.size();
   res.unconstrained_alms = m.reqs.bad.size();
   res.trusted_alms = m.reqs.trusted.size();
+  for (size_t l = 0; l < m.labs.size(); l++)
+    if (rcap[sidx[l]] >= 0 && lst[sidx[l]].ext_inputs() > ext_lim)
+      res.relaxed_over++;
   {
     // If every ALM shares one region: its LAB capacity and the fill.
     int rg = -2;
@@ -2856,7 +2921,7 @@ void Placer::finish() {
   }
   char buf[160];
   snprintf(buf, sizeof buf, "seed=%llu mode=%s chain-head=%s chain-spare=%s chain-bypass=%s", (unsigned long long)o.seed,
-           o.e1 ? "e1" : "e2", o.chain_mid ? "0,5" : "0", o.chain_fill ? "fill" : "empty", o.chain_bypass ? "on" : "off");
+           o.e1 ? "e1" : "e2", o.chain_any ? "any" : o.chain_mid ? "0,5" : "0", o.chain_fill ? "fill" : "empty", o.chain_bypass ? "on" : "off");
   pf.header.meta.push_back({"options", buf});
   std::unordered_map<std::string, const Placement *> pidx;
   if (in.init)
@@ -2899,6 +2964,11 @@ std::string Result::text() const {
   snprintf(b, sizeof b, "placed    %zu ALMs (%zu chains, %zu lab groups), %zu blocks, %zu fixed; %d nets\n", alms, chains,
            groups, blocks, fixed, nets);
   s += b;
+  if (relaxed_labs) {
+    snprintf(b, sizeof b, "repair    %zu LABs over the input limit from the kept input alone; %zu still over it\n",
+             relaxed_labs, relaxed_over);
+    s += b;
+  }
   if (trusted_alms) {
     snprintf(b, sizeof b, "note      %zu decoded ALMs in modes the pack cannot describe: LAB rules with every net they read as an input\n",
              trusted_alms);

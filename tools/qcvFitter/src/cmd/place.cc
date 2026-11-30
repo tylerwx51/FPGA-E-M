@@ -8,6 +8,7 @@
 #include "formats/sta.h"
 #include "netlist/netlist.h"
 #include "place/placer.h"
+#include "alm/alm.h"
 #include "util/text.h"
 
 #include <cstdio>
@@ -21,11 +22,12 @@ const char *usage =
     "qcvfitter place <netlist.json> <in.pack> -o <out.place> [options]\n"
     "  --seed N                 random seed (default 1)\n"
     "  --mode e1|e2             e1: cluster LABs first, move whole LABs; e2: ALM moves (default)\n"
-    "  --chain-head 0|0,5       E4: chain heads at ALM 0 only (default) or also ALM 5\n"
-    "  --chain-spare empty|fill E4: other ALMs may not (default) / may share a chain's LABs\n"
-    "  --chain-bypass on|off    chains may use the LAB/MLAB carry bypass (default off)\n"
+    "  --chain-head 0|0,5|any   chain heads at ALM 0 only, also ALM 5 (default), also initialiser heads anywhere\n"
+    "  --chain-spare empty|fill other ALMs may not / may (default) share a chain's LABs\n"
+    "  --chain-bypass on|off    chains may use the LAB/MLAB carry bypass (default on)\n"
     "  --e1-fill N              E1 clustering target ALMs per LAB (default 10)\n"
     "  --qsf f                  pin locations and I/O standards\n"
+    "  --lab-inputs N --strict-inputs   LAB input limit and count as qcvfitter build (docs/flow.md 3.2)\n"
     "  --pins quartus.pin       take pin locations from a Quartus .pin file (fixed)\n"
     "  --io-banks 3B,4A,...     banks allowed for pads without a location\n"
     "  --fixed in.place         fixed objects (L), partial placement, regions\n"
@@ -64,6 +66,13 @@ bool parse_xy(const std::string &s, int &x, int &y) {
 int cmd_place(int argc, char **argv) {
   std::string json, packf, out, qsff, staf, fixedf, pinsf, checkf, measuref, outorig, origin;
   place::Options opt;
+  // Command defaults (docs/placer.md 1): chain spares filled, heads at ALM 0
+  // or 5, carry bypass, timing weight 4; the library's Options keep the K3
+  // experiment baseline (E2).
+  opt.chain_fill = true;
+  opt.chain_mid = true;
+  opt.chain_bypass = true;
+  opt.timing_weight = 4.0;
   place::Inputs in;
   bool no_check = false, partial = false;
   std::string list; // backing store for split() views
@@ -86,9 +95,10 @@ int cmd_place(int argc, char **argv) {
       opt.e1 = v == "e1";
     } else if (a == "--chain-head") {
       std::string v = val();
-      if (v != "0" && v != "0,5")
-        throw Error("place: --chain-head 0|0,5");
-      opt.chain_mid = v == "0,5";
+      if (v != "0" && v != "0,5" && v != "any")
+        throw Error("place: --chain-head 0|0,5|any");
+      opt.chain_mid = v != "0";
+      opt.chain_any = v == "any";
     } else if (a == "--chain-bypass") {
       std::string v = val();
       if (v != "on" && v != "off")
@@ -103,6 +113,10 @@ int cmd_place(int argc, char **argv) {
       opt.e1_fill = int(num());
     else if (a == "--qsf")
       qsff = val();
+    else if (a == "--lab-inputs")
+      alm::set_default_ext_inputs(int(num())); // as qcvfitter build (docs/flow.md 3.2)
+    else if (a == "--strict-inputs")
+      alm::set_local_drives_only(true);        // only FFx1 outputs feed their own LAB without a TD
     else if (a == "--pins")
       pinsf = val();
     else if (a == "--io-banks") {
@@ -226,6 +240,7 @@ int cmd_place(int argc, char **argv) {
   }
   place::CheckOptions co;
   co.chain_mid = opt.chain_mid;
+  co.chain_any = opt.chain_any;
   co.chain_bypass = opt.chain_bypass;
   co.unfit_pack = opt.unfit_pack;
   co.chain_fill_rule = !opt.chain_fill;

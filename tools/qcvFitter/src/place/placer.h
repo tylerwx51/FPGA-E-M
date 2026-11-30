@@ -34,6 +34,7 @@ struct Options {
   // only at ALM 0. chain_fill: ALMs outside chains may share a LAB with chain
   // ALMs, else a LAB holding chain ALMs holds nothing else.
   bool chain_mid = false;
+  bool chain_any = false;       // with chain_mid: carry-initialiser heads at any ALM (--chain-head any)
   bool chain_fill = false;
   // Carry bypass (docs/placer.md 2): a chain may skip ALMs 0-4 of the LAB
   // tiles below its first LAB (carry enters at ALM 5), or ALMs 5-9 of MLAB
@@ -95,6 +96,7 @@ struct Result {
   size_t alms = 0, blocks = 0, labs_used = 0, chains = 0, groups = 0, fixed = 0;
   size_t unconstrained_alms = 0;        // unfit_pack: ALMs the model rejects, placed without LAB constraints
   size_t trusted_alms = 0;              // unfit_pack: rejected ALMs placed with alm::trusted_summary
+  size_t relaxed_labs = 0, relaxed_over = 0; // kept LABs over the input limit; still over it at the end
   std::vector<int> alms_per_lab;        // histogram, index = ALMs in the LAB (0..10)
   size_t region_labs = 0;               // LAB tiles of the ALMs' region, when they all share one
   std::string region_name;
@@ -136,7 +138,8 @@ WlStats measure(Device &dev, const Netlist &nl, const PackedNetlist &pack, const
 // Independent legality check of a .place (does not use the annealer's state):
 // see check.cc. Returns the problems found (empty = legal).
 struct CheckOptions {
-  bool chain_mid = false;          // allow chain heads at ALM 5 (and carry-initialiser heads anywhere)
+  bool chain_mid = false;          // allow chain heads at ALM 5
+  bool chain_any = false;          // and carry-initialiser heads at any ALM
   bool chain_bypass = false;       // allow the LAB (enter at 5) and MLAB (leave from 4) carry bypass
   // A pack from unfit: chains derived from the netlist (it has no chain lines);
   // ALMs the model rejects get alm::trusted_summary (counted, not errors).

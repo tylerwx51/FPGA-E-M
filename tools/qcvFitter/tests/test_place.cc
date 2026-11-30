@@ -97,6 +97,11 @@ static int partial_design(const char *json, const char *packf, const char *place
 }
 
 int main(int argc, char **argv) {
+  // QCV_LAB_INPUTS=N: the strict LAB input rule of qcvfitter build (docs/flow.md 3.2).
+  if (const char *li = getenv("QCV_LAB_INPUTS")) {
+    alm::set_default_ext_inputs(atoi(li));
+    alm::set_local_drives_only(true);
+  }
   if (argc >= 4)
     return partial_design(argv[1], argv[2], argv[3], argc >= 5 ? argv[4] : "");
   Netlist nl = read_yosys_json(std::string(QCV_TEST_DIR) + "/data/small.json");

@@ -180,7 +180,7 @@ CheckReport check(Device &dev, const Netlist &nl, const PackedNetlist &pack, con
   // carry leaves a LAB from ALM 9, or from ALM 4 of an MLAB tile (bypass),
   // and enters at ALM 0, or at ALM 5 of a LAB tile (bypass); at most one chain
   // leaves each LAB. Heads at ALM 0, at 5 with chain_mid, anywhere for a
-  // carry-initialiser head with chain_mid.
+  // carry-initialiser head with chain_any.
   std::map<std::pair<int, int>, int> exits;
   for (const auto &c : chains) {
     const Placement *h = pa[c[0]];
@@ -189,7 +189,7 @@ CheckReport check(Device &dev, const Netlist &nl, const PackedNetlist &pack, con
     rep.chains++;
     std::string cname = pack.alms[c[0]].name;
     int z0 = h->site.z;
-    if (!(z0 == 0 || (opt.chain_mid && (z0 == 5 || chain_head_free(nl, pack, c[0])))))
+    if (!(z0 == 0 || (opt.chain_mid && z0 == 5) || (opt.chain_any && chain_head_free(nl, pack, c[0]))))
       err("chain " + cname + " starts at ALM " + std::to_string(z0));
     for (size_t k = 1; k < c.size(); k++) {
       const Placement *p = pa[c[k - 1]], *q = pa[c[k]];
