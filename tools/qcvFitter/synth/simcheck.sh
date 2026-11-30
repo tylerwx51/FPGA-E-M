@@ -1,61 +1,108 @@
 #!/usr/bin/env bash
-# System simulation of fdtd2d with fdtd_core replaced by its Yosys netlist.
+# System simulation of an fdtd2d tree (any commit) with its design modules
+# replaced by their Yosys netlists.
 #
-#   nix develop -c tools/qcvFitter/synth/simcheck.sh [project-dir] [out-dir]
+#   nix develop -c tools/qcvFitter/synth/simcheck.sh [project-dir] [out-dir] [target...]
 #
-# Synthesizes fdtd_core (all 32 engines, srcgen, FIFOs, ROMs) with the same
-# flow as run.sh (flow.sh), writes it out as Verilog over the MISTRAL_* cells,
-# and builds the project's own Verilator testbench (sim/sim_top.sv, sim/tb.cpp)
-# with that netlist and Yosys's cell models (share/yosys/intel_alm/common) in
-# place of rtl/fdtd_core.sv, fdtd_engine.sv and fdtd_srcgen.sv. Then runs it
-# and scripts/compare.py, which checks the fields and display frames bit for
-# bit against the NumPy model. Everything happens in out-dir/sim (a copy of
-# gen/ and scripts/), so the project tree is not written.
-#
-# STEPS (default 64), SCENE (0), BRIGHT (0); MODE=rtl builds the same sandbox
-# with the RTL core instead (reference run); QCV_BASELINE=1 as in run.sh.
+# The commit's own Verilator testbench (sim/sim_top.sv, sim/tb.cpp) and its
+# own Makefile recipes run unchanged; only the RTL under sim_top is swapped:
+#   1. the project is copied to out-dir/sim-$MODE/proj (the tree is not written;
+#      a missing gen/build_id.hex gets the placeholder 00000001);
+#   2. every module sim_top instantiates (fdtd_core, snap, video, host_regs,
+#      jtag_frame_rx, the display buffer; not the testbench's ddr_model) is
+#      synthesized on its own with that instance's parameters and the same flow
+#      as run.sh (flow.sh), down to MISTRAL_* / QCV_M10K cells;
+#   3. build/obj/Vsim_top is built from sim_top.sv, tb.cpp, those netlists and
+#      the cell models (Yosys's, with mem_sim_vl.v for the M10K write-enable fix,
+#      and m10k_qcv_sim.v);
+#   4. `make -o build/obj/Vsim_top <target>` runs the commit's recipe, which
+#      compares the fields and frames bit for bit with the NumPy model
+#      (scripts/compare.py).
+# Targets default to `test`, plus `test-live` where the Makefile has it.
+# The tier-1 testbenches dump the field RAMs by hierarchical name
+# (u_core.u_ez.mem); for those the netlist gets a simulation-only shadow array
+# written from the RAM's port wires (simprep.py patch -s), while all reads go
+# through the netlist's M10Ks.
+# MODE=rtl runs the same targets on the RTL in the copy (reference).
+# QCV_BASELINE=1 as in run.sh.
 set -euo pipefail
+# shared desktop: cap each process at 8 GB virtual (QCV_VMEM, kB)
+ulimit -v "${QCV_VMEM:-8000000}"
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 PROJ=$(realpath "${1:-$ROOT/hw/fdtd2d}")
 O=$(realpath -m "${2:-$PROJ/build/qcv-synth}")
+shift $(( $# > 2 ? 2 : $# ))
 SLANG=${SLANG:-/home/tyler/.t3/projects/fpga-cpu-oss/oss/src/yosys-slang/build/slang.so}
-STEPS=${STEPS:-64} SCENE=${SCENE:-0} BRIGHT=${BRIGHT:-0} MODE=${MODE:-netlist}
+MODE=${MODE:-netlist}
+D=$ROOT/tools/qcvFitter/synth
 S=$O/sim-$MODE
 CELLS=$(dirname "$(command -v yosys)")/../share/yosys/intel_alm/common
 
 cd "$PROJ"
-[ -f gen/fdtd_pkg.sv ] || make gen
-rm -rf "$S"; mkdir -p "$S/build"
-cp -r gen scripts "$S/"
-# build_id.hex needs the Qsys output; a placeholder only changes a status word
-[ -f "$S/gen/build_id.hex" ] || printf '00000001\n00000001\n' > "$S/gen/build_id.hex"
+[ -f gen/fdtd_pkg.sv ] || make gen > /dev/null
+targets=${*:-test $(grep -q '^test-live:' Makefile && echo test-live || true)}
+rm -rf "$S"; mkdir -p "$S/proj" "$S/net"
+tar -C "$PROJ" --exclude=./build -cf - . | tar -C "$S/proj" -xf -
+P=$S/proj
+mkdir -p "$P/build"
+grep -q build_id "$P/Makefile" && [ ! -f "$P/gen/build_id.hex" ] && { printf '00000001\n00000001\n' > "$P/gen/build_id.hex"; echo "placeholder gen/build_id.hex"; }
 
-common="rtl/host_if.sv rtl/snap.sv rtl/ram_tdp.sv rtl/rom.sv rtl/fifo.sv rtl/video.sv"
 if [ "$MODE" = netlist ]; then
-    sed 's/`ifdef VERILATOR/`ifdef QCV_HEXROM/' rtl/rom.sv > "$S/rom_syn.sv"
-    . "$ROOT/tools/qcvFitter/synth/flow.sh"
+    . "$D/prep.sh"
+    qcv_prep "$P" "$S/syn"
+    . "$D/flow.sh"
     export QCV_NOIOPAD=1 SYNTH_ARGS="${SYNTH_ARGS:-} -noiopad -noclkbuf"
-    cat > "$S/core.ys" <<YS
-read_verilog -lib +/intel_alm/common/alm_sim.v +/intel_alm/common/misc_sim.v
-read_slang -DQCV_HEXROM --top fdtd_core gen/fdtd_pkg.sv rtl/ram_tdp.sv $S/rom_syn.sv rtl/fifo.sv rtl/fdtd_engine.sv rtl/fdtd_srcgen.sv rtl/fdtd_core.sv
-$(qcv_flow fdtd_core)
-tee -q -o $S/core_stat.txt stat
-write_verilog -noattr $S/core_syn.v
+    python3 "$D/simprep.py" insts "$P/sim/sim_top.sv" > "$S/insts.txt"
+    cat "$S/insts.txt"
+    nets=""
+    while read -r mod inst rest; do
+        [ "$mod" = mem ] && continue
+        [ "$mod" = ddr_model ] && continue          # testbench model, stays RTL
+        keep="" shadow="" params=""
+        for sub in $(awk -v i="$inst" '$1 == "mem" && $2 == i {print $3}' "$S/insts.txt"); do
+            keep+="setattr -set keep 1 w:$sub.clk w:$sub.addr_a w:$sub.we_a w:$sub.wd_a w:$sub.addr_b w:$sub.we_b w:$sub.wd_b
+"
+            shadow+=" -s $sub"
+        done
+        for g in $rest; do [ "$g" = -G ] || params+=" -p ${g%%=*}"; done
+        cat > "$S/net/$inst.ys" <<YS
+$(qcv_cells_lib)
+read_slang -DQCV_HEXROM --top $mod $rest $QCV_RTL
+hierarchy -top $mod
+$keep
+$(qcv_flow "$mod")
+tee -q -o $S/net/$inst.stat stat
+write_verilog -noattr $S/net/$inst.v
 YS
-    /usr/bin/env time -f 'yosys (fdtd_core) wall=%es' yosys -m "$SLANG" -l "$S/core.log" -q -s "$S/core.ys"
-    core="$S/core_syn.v $CELLS/alm_sim.v $CELLS/dff_sim.v $ROOT/tools/qcvFitter/synth/mem_sim_vl.v $CELLS/dsp_sim.v $CELLS/misc_sim.v"
+        ( cd "$P" && /usr/bin/env time -f "yosys ($inst: $mod) wall=%es" \
+            yosys -m "$SLANG" -l "$S/net/$inst.log" -q -s "$S/net/$inst.ys" )
+        # slang names a top with parameter overrides by its module name; check
+        grep -q "^module \\\\\?$mod\\b" "$S/net/$inst.v" || { echo "no module $mod in $inst.v"; exit 1; }
+        python3 "$D/simprep.py" patch "$S/net/$inst.v" "$mod" $params $shadow
+        nets+=" $S/net/$inst.v"
+    done < "$S/insts.txt"
+    python3 "$D/simprep.py" packages "$S/net/pkgs.sv" $QCV_RTL
+    src="$S/net/pkgs.sv $nets $CELLS/alm_sim.v $CELLS/dff_sim.v $D/mem_sim_vl.v $D/m10k_qcv_sim.v $CELLS/dsp_sim.v $CELLS/misc_sim.v"
+    tbsrc=""
+    for f in sim/ddr_model.sv sim/sim_top.sv; do [ -f "$P/$f" ] && tbsrc+=" $P/$f"; done
     nowarn="-Wno-fatal -Wno-lint -Wno-style -Wno-MULTIDRIVEN -Wno-UNOPTFLAT -Wno-SPECIFYIGN"
+    ( cd "$P" && /usr/bin/env time -f 'verilator build wall=%es' \
+        verilator --cc --exe --build -O1 -j ${QCV_JOBS:-4} --top-module sim_top $nowarn \
+        -Mdir build/obj -o Vsim_top $src $tbsrc sim/tb.cpp > "$S/verilator.log" 2>&1 ) \
+        || { tail -30 "$S/verilator.log"; exit 1; }
+    mk="make -o build/obj/Vsim_top"
 else
-    core="rtl/fdtd_engine.sv rtl/fdtd_srcgen.sv rtl/fdtd_core.sv"
-    nowarn="-Wno-MULTIDRIVEN -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM"
+    mk="make"
 fi
 
-/usr/bin/env time -f 'verilator build wall=%es' \
-verilator --cc --exe --build -O1 -j 0 --top-module sim_top $nowarn \
-    -Mdir "$S/obj" -o Vsim_top \
-    "$S/gen/fdtd_pkg.sv" $common $core sim/ddr_model.sv sim/sim_top.sv sim/tb.cpp > "$S/verilator.log" 2>&1 \
-    || { tail -30 "$S/verilator.log"; exit 1; }
-cd "$S"
-/usr/bin/env time -f 'sim wall=%es' ./obj/Vsim_top "$STEPS" "$BRIGHT" "$SCENE" | tail -5
-cd scripts
-python3 compare.py "$STEPS" "$BRIGHT" "$SCENE"
+cd "$P"
+rc=0
+for t in $targets; do
+    echo "=== $MODE: make $t"
+    if /usr/bin/env time -f "make $t wall=%es" $mk "$t" > "$S/$t.log" 2>&1; then
+        echo "make $t: PASS"; tail -4 "$S/$t.log"
+    else
+        echo "make $t: FAIL (see $S/$t.log)"; tail -15 "$S/$t.log"; rc=1
+    fi
+done
+exit $rc

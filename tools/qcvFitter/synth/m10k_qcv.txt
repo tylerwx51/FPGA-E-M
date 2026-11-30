@@ -1,0 +1,52 @@
+# memory_libmap library: the M10K configurations synth_intel_alm's
+# bram_m10k.txt cannot express. flow.sh runs it only on memories that rule
+# leaves badly mapped (two read ports) or unmapped (two clocks); everything
+# else still goes through memory_bram and becomes MISTRAL_M10K.
+# m10k_qcv_map.v turns both blocks into QCV_M10K (cell model: m10k_qcv_sim.v).
+#
+# Port widths 1 2 5 10 20 40 are the M10K's 8192x1 .. 256x40 modes
+# (Mistral A_DATA_WIDTH / B_DATA_WIDTH); each step drops one address bit.
+# No init (none of the memories this handles has one), no byte enables.
+# style "m10k": the RTL's (* ramstyle = "M10K" *) asks for exactly this block.
+
+# Simple dual port: port W writes, port R reads (address registered on R's
+# clock, data out unregistered, read enable holds it). Same clock: a read of
+# the address being written returns the old data (as bram_m10k.txt's
+# transp 0). Two clocks: no relation between the ports.
+ram block $__QCV_M10K_SDP_ {
+	abits 13;
+	widths 1 2 5 10 20 40 per_port;
+	option "SAME_CLOCK" 1 cost 64;
+	option "SAME_CLOCK" 0 cost 65;
+	init none;
+	style "m10k";
+	port sw "W" {
+		option "SAME_CLOCK" 1 clock posedge "C";
+		option "SAME_CLOCK" 0 clock posedge;
+		option "SAME_CLOCK" 1 wrtrans all old;
+	}
+	port sr "R" {
+		option "SAME_CLOCK" 1 clock posedge "C";
+		option "SAME_CLOCK" 0 clock posedge;
+		rden;
+	}
+}
+
+# True dual port: two read/write ports, at most 20 bits wide each. A port that
+# writes returns the new data on the same port (flow-through, Mistral
+# x_DATA_FLOW_THRU); the other port reads the old data on the same clock.
+ram block $__QCV_M10K_TDP_ {
+	abits 13;
+	widths 1 2 5 10 20 per_port;
+	option "SAME_CLOCK" 1 cost 66;
+	option "SAME_CLOCK" 0 cost 67;
+	init none;
+	style "m10k";
+	port srsw "A" "B" {
+		option "SAME_CLOCK" 1 clock posedge "C";
+		option "SAME_CLOCK" 0 clock posedge;
+		option "SAME_CLOCK" 1 wrtrans all old;
+		rden;
+		rdwr new;
+	}
+}
