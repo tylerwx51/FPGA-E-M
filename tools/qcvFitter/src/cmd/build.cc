@@ -29,7 +29,7 @@ namespace {
 const char *kUsage =
     "usage: qcvfitter build <netlist.json> --qsf f --sdc f -o <outdir> [--name N] [--seed N] [--threads N]\n"
     "                       [--pins quartus.pin] [--io-banks B,..] [--place-opt \"ARGS\"] [--route-opt \"ARGS\"]\n"
-    "                       [--lab-inputs N] [--prepack-local on|off] [--allow-timing-fail]\n";
+    "                       [--lab-inputs N] [--prepack-local on|off] [--dup] [--dup-opt \"ARGS\"] [--allow-timing-fail]\n";
 
 std::vector<std::string> split_args(const std::string &s) {
   std::vector<std::string> v;
@@ -71,6 +71,8 @@ int run_cmd(int (*fn)(int, char **), const std::string &name, std::vector<std::s
 int cmd_build(int argc, char **argv) {
   std::string json, qsf, sdc, out, name = "design", pins, banks, place_opt, route_opt;
   int seed = 1, threads = 4, lab_inputs = 36;
+  std::string dup_opt;      // Q1: duplication after the first placement ("" = off)
+  bool dup = false;
   bool allow_timing_fail = false;
   bool prepack_local = true; // K3b: local packing (docs/placer.md 9), on in the flow
   for (int i = 0; i < argc; i++) {
@@ -102,6 +104,10 @@ int cmd_build(int argc, char **argv) {
       route_opt = val();
     else if (a == "--lab-inputs")
       lab_inputs = atoi(val().c_str());
+    else if (a == "--dup")
+      dup = true;
+    else if (a == "--dup-opt")
+      dup_opt = val(), dup = true;
     else if (a == "--allow-timing-fail")
       allow_timing_fail = true;
     else if (a == "--prepack-local") {
@@ -167,6 +173,38 @@ int cmd_build(int argc, char **argv) {
       a.push_back(x);
     if (int rc = run_cmd(cmd_place, "place", a, log)) {
       failed = "place";
+      return finish(rc);
+    }
+  }
+  // 2b. physical synthesis (Q1, docs/timing.md): duplicate the drivers of
+  // critical high-fanout nets near their sink clusters, then pack and place
+  // the new netlist; every later stage uses it (<outdir>/<name>.dup.json).
+  if (dup) {
+    std::string dj = P + ".dup.json";
+    std::vector<std::string> a = {json, P + ".pack", P + ".place", "--sdc", sdc, "-o", dj, "--threads", th,
+                                  "--report", P + ".dup.txt"};
+    for (auto &x : split_args(dup_opt))
+      a.push_back(x);
+    if (int rc = run_cmd(cmd_dup, "dup", a, log)) {
+      failed = "dup";
+      return finish(rc);
+    }
+    json = dj;
+    if (int rc = run_cmd(cmd_prepack, "prepack2",
+                         {json, "--qsf", qsf, "-o", P + ".pack", "--local", prepack_local ? "on" : "off"}, log)) {
+      failed = "prepack2";
+      return finish(rc);
+    }
+    std::vector<std::string> b = {json, P + ".pack", "-o", P + ".place", "--qsf", qsf, "--seed", std::to_string(seed),
+                                  "--threads", th, "--skip-type", "CMUXHG,CMUXVG,FPLL"};
+    if (!pins.empty())
+      b.insert(b.end(), {"--pins", pins});
+    if (!banks.empty())
+      b.insert(b.end(), {"--io-banks", banks});
+    for (auto &x : split_args(place_opt))
+      b.push_back(x);
+    if (int rc = run_cmd(cmd_place, "place2", b, log)) {
+      failed = "place2";
       return finish(rc);
     }
   }

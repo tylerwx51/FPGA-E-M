@@ -13,6 +13,7 @@ int cmd_prepack(int argc, char **argv);
 int cmd_place(int argc, char **argv);
 int cmd_route(int argc, char **argv);
 int cmd_sta(int argc, char **argv);
+int cmd_dup(int argc, char **argv);     // Q1: duplicate drivers of critical high-fanout nets
 int cmd_asm(int argc, char **argv);
 int cmd_drc(int argc, char **argv);
 int cmd_bitsim(int argc, char **argv);

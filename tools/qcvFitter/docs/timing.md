@@ -102,3 +102,95 @@ hx_d)` as a **LUT ripple adder**, not a carry chain (section 3.2).
    (Quartus splits the broadcast registers).
 4. Not a cause: clock skew, M10K/DSP placeholder arcs (no failing path ends
    at a block after the router fix), cell delays.
+
+## 2. Timing-driven router (`route --timing --sdc f`)
+
+- **Timing analysis in the loop** (`src/flow/route_timing.{h,cc}`,
+  `route::TimingHook`): before iteration 1 the K5 analysis of the placement
+  (every connection at its estimate); after iteration 1 a full analysis of
+  the routed trees (sinks not yet routed count as zero); then
+  `Sta::update_nets` on the nets the router changed. Every iteration up to
+  `--timing-dense` (8), then every `--timing-every` (build: 4) and whenever
+  the routing is legal. Checked against a full analysis of the same routing
+  (`QCV_HOOK_CHECK=1`): the incremental WNS is within 14 ps of the full one
+  over 8 iterations of 8703173.
+- **Criticality per connection** (route sink): the worst slack over the
+  netlist sink pins behind the route pin (`Sta::pin_slacks`, the matching of
+  `sink_delay`, by ALM for exchangeable inputs), `c = (1 - (s - w)/(R - w))^2`
+  with w = min(0, WNS), R the largest setup relationship; capped at 0.99,
+  and at `--crit-max-tail` (build: 0.9) after the dense phase.
+- **Cost**: `(1 - c) * congestion + c * delay / 200 ps`, node delays K5's
+  typical delay per type times the routing scale (`sta::TypeTableDelay`,
+  fixed, so the result does not depend on what was simulated before).
+- **Lookahead**: a second map lookahead over those delays (cached as
+  `lookahead-<model>-delay.bin`), interleaved with the congestion one in one
+  table so a query is one cache line: `h = 1.2 ((1 - c) h_cong + c h_delay / 200)`.
+- **Trees**: within a net, critical connections first; a search starts from
+  every tree node at cost `c * delay from the root`, so a critical sink
+  branches off early instead of hanging off the end of a long branch;
+  trees over 1000 nodes seed the nodes near the sink plus, for c >= 0.5, the
+  tree nodes inside the connection's box.
+- **Rip-up for timing**: after a timing update in the dense phase,
+  connections with c >= 0.8 whose routed delay exceeds 1.1 x the delay
+  lookahead + 100 ps are rerouted. Not later: at high present-congestion
+  cost a ripped critical connection comes back on a detour (three such
+  rounds after convergence took 8703173 from -8.3 to -15.2 ns).
+- **Hot tiles** (`--hot-after -1`): the rip-up of everything near overused
+  nodes starts when the overuse falls by less than 20 % in an iteration,
+  instead of at iteration 4 (it then rerouted all 200k connections for
+  several iterations while the overuse was still falling 45 % per iteration).
+
+## 3. Synthesis: multi-operand sums (`synth/flow.sh`)
+
+`alumacc` turns `n_curl = (hy8 - hy_l) - (hx8 - hx_d)` (64 lanes, 22 bits)
+into one `$macc` cell per lane. `synth_intel_alm` maps `$alu` to carry
+chains only in its coarse step; a `$macc` was lowered later by the generic
+`techmap`, i.e. to a `$lcu` ripple in LUTs: one LUT level per bit (the 97 ps
+F-input hops of section 1.5). Three mappings were tried (fdtd2d 8703173,
+the same placement flow; placement-only sta with every connection at its
+estimate; "proxy": placement HPWL and overused nodes after router iterations 1 and 2):
+
+| mapping | ALUT halves | carry bits | HPWL | overuse it 1 / 2 | placement-only WNS |
+|---|---:|---:|---:|---:|---:|
+| as before (LUT ripple) | 56,313 | 28,131 | 607k | 81.6k / 48.1k | −4.356 ns |
+| `maccmap`: carry-save layer + one carry chain | 56,108 | 29,539 | 939k (build) | 112k / 89k | |
+| `maccmap -unmap`: three carry chains | 55,226 | 32,419 | 759k | 95.3k / 66.5k | −1.126 ns |
+| **`maccmap` + Sklansky prefix adder in LUTs** (kept) | 56,509 | 28,131 | 617k | 84.2k / 51.1k | −2.678 ns |
+
+The carry-chain versions are faster on paper but the placer packs them badly
+(the 64 extra rigid chains per variant pull the lanes apart; HPWL +27 to
++55 %) and the design then does not route (overuse stalled at 14k nodes).
+The prefix adder keeps the old structure's placeability with log depth.
+`QCV_NO_MACCMAP=1` restores the old mapping.
+
+## 4. JTAG clock domain and hold
+
+- `sta` did not see `altera_reserved_tck`: the `cyclonev_jtag` cell of
+  synthesis calls its TCK output `tckutap`, the lookup knew only `TCKUTAP`
+  (unfit) and `tck`. Now the 155 hub registers on the TCK global and the
+  TDO register on the inverted TCK global (`altera_reserved_tck~fall`) are
+  analysed, setup and hold.
+- The hard JTAG block was a generic placeholder launching at the rising
+  edge: its TMS/TDI outputs are the pins, which the JTAG controller changes on
+  TCK's falling edge, and the TAP takes TDO on the falling edge (IEEE
+  1149.1). It is now timed by the falling edge (`clocks.cc`); delays are
+  still the placeholder ones (tCO 1.0 ns, tSU 0.2, tH 0.05). Before the
+  change, the F2a fit showed TCK hold −1.628 ns (9 endpoints, all TMS/TDI
+  into the hub, whose clock arrives 5.4 ns after the TAP's through the
+  routed TCK and the global buffer) and setup −4.583 ns (TDO); after it,
+  setup +12.651 and hold +0.557 ns on TCK, +12.083 / +13.997 on the falling
+  domain. Hold on every clock of that fit: clk50 +0.588, TCK +0.557, pixel
+  +0.383 ns, 0 failing.
+- **drc D11 now checks hold** (`meta hold` lines of the `.sta`) as well as
+  setup, waived only by `--allow-timing-fail`.
+- **The board result** (hub does not enumerate on the F2a bitstream, even at
+  1 MHz): our model of that fit has no hold or setup failure left in the JTAG
+  domain, and at 1 MHz every TCK-domain transfer except same-edge races has
+  hundreds of ns of margin. The only same-edge transfers are inside the TCK
+  global (skew < 0.1 ns, worst hold +0.557 ns) and TDO into the TAP (launched
+  on the falling edge 5–10 ns late at the hub, captured on the falling edge
+  at the TAP: hold-safe). So timing as modelled does not explain it. Other
+  candidates, not verified: the TCK insertion path is general routing from
+  CTRL(0,2) to a clock mux plus a second global buffer for the inverted TCK
+  (Quartus uses the LAB clock inversion, docs/flow.md 8.6), and min-delay
+  accuracy of the model at 100 C slow corner only (no fast-corner hold).
