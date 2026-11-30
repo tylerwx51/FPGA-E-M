@@ -1,0 +1,1 @@
+2026-11-30T12:37:53-06:00	quartus:fdtd2d.sof	70f734a00c2b3c72baea4dc8212dfcedd3f3f5f5a38295d8311c3d382d0b4a69	LOADED	quartus_jli ok in 3.3s; quartus reference (sof sha256 827359754de88448); drc not applicable; chain ok; uart 'FPGA reconfiguring: f2sdram ports held in reset|FPGA in user mode: bridge enabled|'
