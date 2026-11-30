@@ -4,6 +4,7 @@
 #include "asm/labcodec.h"
 #include "asm/periph.h"
 #include "blocks/pll/pll_hooks.h"
+#include "blocks/hps/hps_hooks.h"
 #include "blocks/dsp/dsp.h"
 #include "blocks/m10k/m10k.h"
 #include "formats/common.h"
@@ -382,14 +383,15 @@ AsmResult assemble(CV &cv, const Netlist &nl, const PackedNetlist &pk, const Pla
   }
   if (bits && bits->netlist != "-" && bits->netlist != fmt_hex64(nl.hash))
     C.err("bits: netlist hash differs");
-  if (!opt.shell.empty())
-    C.err("--shell: copying the HPS/DDR shell image is not implemented yet (work package H1)");
+  hps::AsmState hs; // H1/H2: soc_system and the shell image (src/blocks/hps)
+  hps::asm_begin(hs, nl, pk, opt, R.errors, R.warnings);
   if (!R.errors.empty())
     return R;
 
   // ---- defaults -------------------------------------------------------------
   cv.clear();
   apply_quartus_constants(cv);
+  hps::asm_defaults(cv, hs);
   if (bits && bits->has_oram)
     for (int s = 0; s < 32; s++)
       set_oram_strip(cv, s, bits->oram[s]);
@@ -677,6 +679,10 @@ AsmResult assemble(CV &cv, const Netlist &nl, const PackedNetlist &pk, const Pla
         set_raw_bit(cv, rb);
       continue;
     }
+    if (B.get("hps")) { // H2: the soc_system cell (src/blocks/hps)
+      hps::asm_block(cv, hs, nl, B, s, C.pin_net, C.root_net, R.errors);
+      continue;
+    }
     if (s.bt == CV::FPLL) { // B4: altera_pll cell (src/blocks/pll)
       pll::asm_block(cv, nl, pk, B, s, C.site_of, C.pin_net, R.errors);
       continue;
@@ -825,6 +831,7 @@ AsmResult assemble(CV &cv, const Netlist &nl, const PackedNetlist &pk, const Pla
     }
     C.err("block " + B.name + ": type " + B.type + " is not supported by asm (only GPIO, clock muxes and opaque)");
   }
+  hps::asm_end(cv, hs, R.errors); // H1: the shell image, over shell bits the design left alone
   return R;
 }
 

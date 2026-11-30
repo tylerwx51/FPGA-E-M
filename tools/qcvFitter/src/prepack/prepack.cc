@@ -18,6 +18,7 @@
 
 #include "alm/packreq.h"
 #include "blocks/m10k/m10k.h"
+#include "blocks/hps/hps_hooks.h"
 #include "device/device.h"
 #include "util/text.h"
 
@@ -805,7 +806,7 @@ PackedNetlist prepack(const Netlist &nl, const PrepackOptions &opt, PrepackStats
       if (ty.find("altera_pll") != std::string::npos)
         b.type = "FPLL", b.roles = {{"pll", C.name}};
       else if (ty.find("soc_system") != std::string::npos)
-        b.type = "HPS_CLOCKS_RESETS", b.roles = {{"hps", C.name}};
+        b = hps::prepack_block(C.name); // H2: type HPS_FPGA2SDRAM, fixed site hps::fixed_site()
       else if (ty.find("sld_virtual_jtag") != std::string::npos)
         b.type = "JTAG", b.roles = {{"vjtag", C.name}};
       else if (m10k::is_m10k_type(ty)) // B1: QCV_M10K

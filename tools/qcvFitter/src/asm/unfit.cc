@@ -6,6 +6,7 @@
 #include "asm/lnetlist.h"
 #include "asm/periph.h"
 #include "blocks/pll/pll_hooks.h"
+#include "blocks/hps/hps_hooks.h"
 #include "blocks/dsp/dsp.h"
 #include "blocks/m10k/m10k.h"
 #include "netlist/netlist.h"
@@ -928,6 +929,7 @@ UnfitResult unfit(const CV &cv, const UnfitOptions &opt) {
   }
 
   pll::unfit_hook(cv, NL, PK, PL, BF, st); // B4: FPLL -> altera_pll cell
+  hps::unfit_hook(cv, NL, PK, PL, BF, st, opt.pin_file, opt.bits_ref, R.shell); // H1/H2: soc_system cell + shell
 
   // ---- routes ---------------------------------------------------------------------
   NL.finalize_port_names();
@@ -989,6 +991,7 @@ UnfitResult unfit(const CV &cv, const UnfitOptions &opt) {
     Device scratch;
     AsmOptions ao;
     ao.verify = false;
+    ao.shell_text = R.shell; // H1
     AsmResult ar = assemble(scratch.cv(), back, PK, PL, RT, &BF, ao);
     for (auto &e : ar.errors)
       st.problems.push_back("asm of the unfit files: " + e);

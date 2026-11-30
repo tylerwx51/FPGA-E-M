@@ -201,7 +201,7 @@ Roles name the cells:
 | `GPIO` | `pad` (`MISTRAL_IB/OB/IO`), optionally `ff.in`, `ff.out`, `ff.oe` (I/O registers, `FAST_OUTPUT_REGISTER`) |
 | `CMUXHG`/`CMUXVG`/`CMUXCR`/`CMUXHR`/`CMUXVR`/`CBUF` | `buf` (`MISTRAL_CLKBUF`); on a clock mux, site z = the output used (K6) |
 | `FPLL` | `pll` (`altera_pll`) |
-| `HPS_*` | `hps` (`soc_system`; how its ports split over the HPS blocks is H2's) |
+| `HPS_FPGA2SDRAM` | `hps` (`soc_system`), site `HPS_FPGA2SDRAM.52.53.0` only; unfit adds `not0`/`not1` (the waitrequest inverters); docs/hps.md |
 | `JTAG` | `vjtag`, `probe` (B5) |
 
 Block roles are free-form identifiers. Values are cell names, or anything

@@ -10,8 +10,9 @@ and the ALM/LAB legality model ([docs/alm.md](docs/alm.md)). K6: `asm`
 (stage files -> `.rbf`) and `unfit` (`.rbf` -> stage files) work and
 reproduce Quartus bitstreams bit for bit ([docs/asm.md](docs/asm.md)). K4: `qcvfitter
 route` routes ([docs/router.md](docs/router.md)). B4: the FPLL as an
-`altera_pll` cell, solver and codec ([docs/pll.md](docs/pll.md)). The other
-stage commands are stubs.
+`altera_pll` cell, solver and codec ([docs/pll.md](docs/pll.md)). H1/H2: the
+HPS/DDR shell image (`shell/soc_system.shell`) and the `soc_system` port map
+([docs/hps.md](docs/hps.md)). The other stage commands are stubs.
 
 ## Build and test
 
@@ -47,6 +48,7 @@ Tests (`tests/`):
 | `asm`, `asm_handmade` | K6: LAB encoder against decoder on synthetic logic, side file, DQS16 slots, design rules; a hand-written counter routed, assembled and decoded |
 | `pll`, `b4_*` (`tests/b4.cmake`) | B4: PLL solver against Quartus's reports, FPLL bits from parameters against both reference bitstreams, round trip with the PLL as a cell, stand-in simulation |
 | `k6_*` (`tests/k6.cmake`) | K6 round trips of the Quartus reference bitstreams, simulation of the decoded netlists against the RTL, a LUT edit through asm, the hand-written design simulated (skipped without `/tmp/fitlab` and `base.rbf`) |
+| `hps`, `h1_*` (`tests/h1.cmake`) | H1/H2: port map, shell format, both reference designs against the map, soc_system-only assembly; round trips with the shell as a file, the stitch both ways, the recorded shell, the no-HPS blank state, refusals, the simulation hook's elaboration |
 | `route`, `route_calib*` (K4) | router and independent checker: Quartus's routing of the calibration designs reduced to endpoints (`data/route/`), rerouted from scratch, with LUT input permutation, locked clocks, 90% locked, a region, boundary pins; the checker is shown to catch corrupted results |
 
 ## Commands
@@ -60,6 +62,7 @@ qcvfitter prepack --validate-rbf <quartus.rbf>           check every ALM/LAB of 
 qcvfitter unfit <in.rbf> -o <prefix> [--pin f]     bitstream -> .json .pack .place .route .bits (K6)
 qcvfitter asm <json> <pack> <place> <route> [--bits f] [--qsf f] -o <out.rbf>   stage files -> .rbf (K6)
 qcvfitter asm --compare <a.rbf> <b.rbf>              differing configuration bits by class
+qcvfitter shell extract|check|blank|show|map ...     HPS/DDR shell image, soc_system port map (H1/H2, docs/hps.md)
 qcvfitter route ...                                     negotiated-congestion router (K4, docs/router.md)
 qcvfitter place | sta | drc | bitsim                    stubs
 ```

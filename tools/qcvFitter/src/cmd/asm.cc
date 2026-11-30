@@ -1,4 +1,4 @@
-// qcvfitter asm <netlist.json> <in.pack> <in.place> <in.route> [--bits f] [--qsf f] [--shell f]
+// qcvfitter asm <netlist.json> <in.pack> <in.place> <in.route> [--bits f] [--qsf f] [--shell f] [--qsys f]
 //               [--no-hints] [--no-verify] -o <out.rbf>
 //   Assembles a placed and routed design into an uncompressed .rbf. The
 //   .bits side file (opaque blocks, option RAM) defaults to the one the
@@ -44,6 +44,8 @@ int cmd_asm(int argc, char **argv) {
       qsf = argv[++i];
     else if (a == "--shell" && i + 1 < argc)
       shell = argv[++i];
+    else if (a == "--qsys" && i + 1 < argc) // H1: checked against the shell's provenance
+      opt.qsys = argv[++i];
     else if (a == "--bits" && i + 1 < argc)
       bits_path = argv[++i];
     else if (a == "--no-hints")
@@ -59,7 +61,7 @@ int cmd_asm(int argc, char **argv) {
   }
   if (pos.size() != 4 || out.empty()) {
     fprintf(stderr, "usage: qcvfitter asm <netlist.json> <in.pack> <in.place> <in.route> [--bits f] [--qsf f]\n"
-                    "                     [--shell f] [--no-hints] [--no-verify] -o <out.rbf>\n");
+                    "                     [--shell f] [--qsys f] [--no-hints] [--no-verify] -o <out.rbf>\n");
     return 1;
   }
   Timer t;
@@ -85,6 +87,10 @@ int cmd_asm(int argc, char **argv) {
     opt.qsf = &q;
   }
   opt.shell = shell;
+  if (shell.empty()) // H1: the shell unfit wrote beside the .pack (meta shell), as for the .bits
+    for (auto &m : pk.header.meta)
+      if (m.first == "shell")
+        opt.shell = pos[1].substr(0, pos[1].rfind('/') + 1) + unescape_name(m.second);
   double t_read = t.secs();
   Device dev;
   AsmResult r = assemble(dev.cv(), nl, pk, pl, rt, have_bits ? &bf : nullptr, opt);
