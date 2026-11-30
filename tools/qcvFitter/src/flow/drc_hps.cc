@@ -186,14 +186,17 @@ void drc_hps(Device &dev, const DrcInput &in, std::vector<DrcRule> &R) {
   };
   // The .route's view: which net a pin line / root of an HPS port belongs to.
   std::unordered_map<pnode_t, std::string> route_pin, route_root;
+  std::unordered_map<std::string, std::set<rnode_t>> route_roots; // net -> its root nodes
   if (in.route)
     for (const auto &n : in.route->nets) {
       for (const auto &p : n.pins)
         route_pin[p.pnode()] = n.name;
       for (size_t i = 0; i < n.nodes.size(); i++)
-        if (n.parent[i] < 0)
+        if (n.parent[i] < 0) {
+          route_roots[n.name].insert(n.nodes[i].rnode());
           if (pnode_t p = dsp::rnode_to_pnode(cv, n.nodes[i].rnode()))
             route_root[p] = n.name;
+        }
     }
   if (!nl)
     d16.not_run = "no netlist (--netlist)";
@@ -234,7 +237,13 @@ void drc_hps(Device &dev, const DrcInput &in, std::vector<DrcRule> &R) {
           d16.errors.push_back(w + ": the port clock comes from " + (drv ? CV::pn2s(drv) : rnode_name(T.driver)) +
                                ", not a clock mux output");
       }
+      if (!T.driver_port && !is_global_cmux_out(dsp::rnode_to_pnode(cv, T.driver)))
+        d16.errors.push_back(w + ": its tree starts at " + rnode_name(T.driver) + ", which no block output drives");
       if (in.route) {
+        auto rr = route_roots.find(nl->nets[size_t(n)].name);
+        if (rr == route_roots.end() || !rr->second.count(T.driver))
+          d16.errors.push_back(w + ": its tree in the bitstream starts at " + rnode_name(T.driver) +
+                               ", not at a root of " + nl->nets[size_t(n)].name + " in the .route");
         auto rp = route_pin.find(c.pn);
         if (rp == route_pin.end() || rp->second != nl->nets[size_t(n)].name)
           d16.errors.push_back(w + ": the .route has " +
