@@ -240,17 +240,13 @@ unfit keeps the HPS opaque on any other value.
 - **Outputs:** readdata, readdatavalid and the two cmd_ready signals leave
   from fixed `GIN.51.y.z` nodes (roots).
 - **waitrequest is the complement of the routed signal.** unfit's netlists
-  carry a `MISTRAL_NOT`. A netlist from Yosys reads waitrequest directly in
-  LUTs, and asm refuses it. **Open for H3:** prepack (or the soc_system
-  library model) must fold the inversion into the sinks, e.g. a `MISTRAL_NOT`
-  that prepack absorbs into the LUT masks, with the route net named after the
-  NOT's output.
+  carry a `MISTRAL_NOT`. **Closed in F2c** (section 8): the netlist reader
+  rewrites a Yosys netlist into the same form.
 - **h2f_reset_reset_n** is not a routing node. It reaches the fabric only
   through a clock buffer on `CMUXHG(89,35)` or `CMUXHR(89,35)` input
-  `PLLIN.0` (then the global/regional network). The netlist needs a
-  `MISTRAL_CLKBUF` there (prepack must insert one: a Yosys netlist has none),
-  and the route needs a pin line `CMUXHG.89.35:PLLIN.0` on the h2f_reset net.
-  Any other sink of that net is an error in asm.
+  `PLLIN.0` (then the global/regional network). **Closed in F2c** (section
+  8): the reader inserts the `MISTRAL_CLKBUF`, the clock step places it, and
+  physmap writes the dedicated pin line `CMUXHG.89.35:PLLIN.0`.
 
 ## 6. Only the board can confirm
 
@@ -275,3 +271,85 @@ unfit keeps the HPS opaque on any other value.
 - `unfit` records no source path or `.qsys` in the shell it writes (`-`).
   `shell extract` records both.
 - The ddr_test full round trip waits for K6's asynchronous-clear encoding.
+
+## 8. The HPS through the open flow (work package F2c, 30 Nov)
+
+Code: `src/blocks/hps/hps_netlist.{h,cc}` (the rewrite, DDR pads, shell
+directory), `src/flow/physmap.cc` (the block and the h2f_reset buffer),
+`src/flow/drc_hps.cc` (D15-D17), `src/cmd/build.cc` (shell selection).
+Tests: `tests/f2c.cmake`, `tests/test_f2c.cc`, `tests/f2c/`,
+`tests/designs/f2c_hps/`. Results and the d204602 run: docs/flow.md 9.
+
+### 8.1 The netlist rewrite (`hps::rewrite_netlist`, called by the JSON reader)
+
+The reader applies it before `Netlist::finalize`, so prepack, place, route,
+sta, asm, drc and bitsim all see one netlist with one hash.
+
+- **waitrequest.** `W` = `f2h_sdramN_waitrequest`, read by the design.
+  Rewritten to `u_soc -> W -> NOT <cell>$<port>$not -> R -> NOT
+  <cell>$<port>$inv -> W'`, every former reader of `W` now reading `W'`
+  (= NOT NOT W, function unchanged). `R` (`<cell>$<port>$cmd_ready`) is the
+  routed net, rooted at the port's `GIN` node (CMD_READY). The first NOT is
+  the **port inverter**: the form unfit writes, so asm's existing check
+  (the root net is driven by a NOT of waitrequest) and the round trip hold
+  unchanged. Prepack puts it into the soc_system block (roles `not0`/`not1`,
+  as unfit) and never makes it a LUT; it is marked absorbed without being
+  resolved through, so readers resolve to `R`. The second NOT is an ordinary
+  inverter that prepack folds into the readers' LUT masks (or packs as a LUT
+  when a reader cannot absorb it, e.g. a register's D). The decision to do
+  it before prepack, as a netlist rewrite: every stage then agrees on what
+  the fabric reads, and the bitstream is exactly what unfit decodes. A
+  netlist already in this form (the only reader of `W` is a NOT named
+  `<cell>$<port>$not`) is left alone (idempotent; `test_f2c`).
+- **h2f_reset.** Its readers move behind a `MISTRAL_CLKBUF
+  <cell>$h2f_reset$clkbuf`. The clock step (`place_clock_buffers`) puts it
+  on an output of the right-edge mux whose `PLLIN` the HPS's `S2F_CLK_R.0`
+  reaches (`CMUXHG(89,35)` first, then `CMUXHR`); physmap writes the
+  dedicated pin line `CMUXHG.89.35:PLLIN.0` on the h2f_reset net; asm sets
+  `RIGHT_CLOCK_SEL[0] = 2`. From the global network the routing reaches
+  ordinary inputs too (an ALM pin, a pad's DATAOUT), as in Quartus's
+  ddr_test fit. hw/hps_ddr uses it so (ctest `f2c_hps_ddr`).
+- soc_system outputs are not "global" nets any more (`alm::NetCtx`): they
+  leave on `GIN` routing nodes, not the clock network.
+
+### 8.2 Prepack, placement, physmap
+
+- **DDR3 pads** (`MISTRAL_IB/OB/IO` cells whose data side is a `memory_*`
+  bit) become roles `ddr` of the soc_system block: no GPIO block, nothing
+  placed or routed; the shell configures those pins. asm's check that each
+  memory bit reaches a top-level port now also looks through the pad cell.
+- The soc_system block has one site; the placer gives it (it is the only
+  `HPS_FPGA2SDRAM` site), asm and physmap refuse any other.
+- **physmap**: each non-constant input bit a pin on its port's fixed node
+  (`qcvfitter shell map`), constants left to asm's inverters, `clk_clk` only
+  from a global clock (its ten `DCMUX.51.58..64` sinks are routed from the
+  global network), outputs rooted at their `GIN` nodes, waitrequest at the
+  port inverter's output.
+- **build** writes the shell's pins (DDR3 and the two reference voltages)
+  into its `.pin`, as Quartus lists them, so unfit (bitsim, drc) maps them to
+  soc_system's memory ports.
+
+### 8.3 The shell in `build`
+
+Before any stage runs, `build` reads the netlist; with soc_system it takes
+the design's `.qsys` (`--qsys`, else the one the `.qsf`'s `QIP_FILE
+<dir>/synthesis/<name>.qip` names: `<dir>.qsys` beside the `.qsf`) and the
+recorded shell (`--shell`, else the `*.shell` in `tools/qcvFitter/shell/`,
+or `$QCV_SRC/shell`, whose provenance names that `.qsys`'s sha256). No
+`.qsys`, or no shell for its hash: `build` stops (`FAIL at shell`). asm gets
+`--shell --qsys` and checks the pairing again; drc gets `--shell`.
+
+**The `.qsys` is generated** (`make qsys`: `qsys-script` on
+`hw/hps_ddr/make_soc.tcl`), so a clean checkout has none. This package may
+not run Qsys generation; the tests point `--qsys` at the main checkout's
+generated `hw/fdtd2d/soc_system.qsys` and `hw/hps_ddr/soc_system.qsys`
+(both sha256 `ca2b0ead…`, the recorded shell's). Open: bind the shell to
+the hash of `make_soc.tcl` as well, so a clean checkout builds.
+
+### 8.4 drc for the HPS
+
+D15-D17 (docs/flow.md 4) read the bitstream itself: the shell-owned bits
+against the recorded image, unfit's shell of the bitstream (its key), the
+routing trees, the inverters and the HPS clock select, against the netlist
+and the `.route`. A design without soc_system must show the blank state.
+Negative tests: docs/flow.md 9.4.
