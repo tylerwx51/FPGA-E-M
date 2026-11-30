@@ -296,7 +296,12 @@ void Sta::sink_delay(DelayModel &model, int32_t net, uint32_t sink_pin, int32_t 
     counts.internal_conns++;
     return;
   }
-  // Not routed: placement estimate.
+  // Not routed: placement estimate. A global clock tree has no meaningful
+  // distance estimate (its insertion is common to all registers): zero.
+  if (net_clock_.size() > size_t(net) && net_clock_[size_t(net)] >= 0) {
+    counts.est_conns++;
+    return;
+  }
   if (ss >= 0 && ds >= 0) {
     const Site &a = sites_[size_t(ds)], &b = sites_[size_t(ss)];
     dmax = int32_t(model.estimate(a.x, a.y, b.x, b.y) * rs);
@@ -418,25 +423,8 @@ void Sta::build_graph(DelayModel &model) {
         int32_t p = find_pin(in_names[i]);
         if (p < 0 || !live(uint32_t(p)) || !lut_depends(mask, nin, i))
           continue;
-        int ph = pin_phys_[size_t(p)];
         int dmax, dmin;
-        if (ph >= 0) {
-          dmax = ct_.lut_max[size_t(ph)];
-          dmin = ct_.lut_min[size_t(ph)];
-        } else {
-          // internal (7-input mux, share) or unrouted: logical input i of an
-          // n-input LUT sits on physical input 6 - n + i (nextpnr's packing).
-          const Net &in = nl_.nets[size_t(nl_.pins[size_t(p)].net)];
-          bool internal = in.dkind == DriverKind::CELL && cell_site_[ci] >= 0 &&
-                          cell_site_[nl_.pins[size_t(in.driver)].cell] == cell_site_[ci];
-          if (internal) {
-            dmax = dmin = ct_.lut_internal;
-          } else {
-            int k = 6 - nin + i;
-            dmax = ct_.lut_max[size_t(k)];
-            dmin = ct_.lut_min[size_t(k)];
-          }
-        }
+        lut_arc(uint32_t(p), dmax, dmin);
         arc(uint32_t(p), uint32_t(q), dmax, dmin);
       }
       break;
@@ -515,6 +503,33 @@ void Sta::build_graph(DelayModel &model) {
   }
   counts.nodes = n_nodes_;
   counts.edges = edges_.size();
+}
+
+// LUT input -> output delay of an ALUTn input pin: by the physical ALM input
+// the routing used; an ALM-internal input (7-input mux, share) gets
+// lut_internal; an unrouted one sits on physical input 6 - n + i (logical
+// input i of an n-input LUT, nextpnr's packing). Unscaled (cell_scale applies).
+void Sta::lut_arc(uint32_t p, int &dmax, int &dmin) const {
+  const Pin &pin = nl_.pins[p];
+  const Cell &c = nl_.cells[pin.cell];
+  int nin = int(c.kind) - int(CellKind::ALUT2) + 2;
+  int ph = pin_phys_[p];
+  if (ph >= 0) {
+    dmax = ct_.lut_max[size_t(ph)];
+    dmin = ct_.lut_min[size_t(ph)];
+    return;
+  }
+  const Net &in = nl_.nets[size_t(pin.net)];
+  bool internal = in.dkind == DriverKind::CELL && cell_site_[pin.cell] >= 0 &&
+                  cell_site_[nl_.pins[size_t(in.driver)].cell] == cell_site_[pin.cell];
+  if (internal) {
+    dmax = dmin = ct_.lut_internal;
+    return;
+  }
+  int i = nl_.port_names[pin.port][0] - 'A';
+  int k = std::max(0, std::min(5, 6 - nin + i));
+  dmax = ct_.lut_max[size_t(k)];
+  dmin = ct_.lut_min[size_t(k)];
 }
 
 void Sta::topo_sort() {

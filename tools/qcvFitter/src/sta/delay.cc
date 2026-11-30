@@ -406,13 +406,15 @@ void DelayModel::links(const std::vector<LinkReq> &in, std::vector<LinkDelay> &o
   stats.hits += hits - std::min(hits, todo.size());
 }
 
-int DelayModel::node_typical(rnode_t rn) {
+int DelayModel::node_typical(rnode_t rn) { return int(std::lround(typical_raw(rn) * cells.route_scale)); }
+
+int DelayModel::typical_raw(rnode_t rn) {
   uint32_t k = typical_key(rn);
   {
     std::lock_guard<std::mutex> g(mu_);
     auto it = typical_.find(k);
     if (it != typical_.end() && it->second.n)
-      return int(std::lround(it->second.sum / it->second.n * cells.route_scale));
+      return int(std::lround(it->second.sum / it->second.n));
     // Same type, any length.
     double s = 0;
     uint32_t n = 0;
@@ -422,7 +424,7 @@ int DelayModel::node_typical(rnode_t rn) {
         n += e.second.n;
       }
     if (n)
-      return int(std::lround(s / n * cells.route_scale));
+      return int(std::lround(s / n));
   }
   // Built-in means from fdtd2d's routing (slow 100 C, docs/sta.md).
   int d;
@@ -439,7 +441,7 @@ int DelayModel::node_typical(rnode_t rn) {
   case CV::V12: d = 287; break;
   default: d = fallback(CV::rn2t(rn)); break;
   }
-  return int(std::lround(d * cells.route_scale));
+  return d;
 }
 
 void DelayModel::build_estimate() {
@@ -452,7 +454,7 @@ void DelayModel::build_estimate() {
     rnode_t probe = CV::rnode(t, 40, 40, 0);
     if (!cv_.rnode_lookup(probe))
       probe = CV::rnode(t, 20, 20, 0);
-    return node_typical(probe);
+    return typical_raw(probe);  // unscaled: callers apply route_scale
   };
   int h3 = typ(CV::H3), h6 = typ(CV::H6), h14 = typ(CV::H14);
   int v2 = typ(CV::V2), v4 = typ(CV::V4), v12 = typ(CV::V12);

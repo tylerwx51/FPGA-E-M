@@ -110,7 +110,8 @@ public:
   // simulated so far, else a built-in table from fdtd2d's routing). For the
   // router's cost function; the exact value is link() once the mux is set.
   int node_typical(rnode_t rn);
-  // Estimated routing delay between two tiles (ps), for the placer: the
+  // Estimated routing delay between two tiles (ps, unscaled: multiply by
+  // cells.route_scale), for the placer: the
   // fastest mix of wire types covering (|dx|, |dy|), plus the output and
   // input stages. Built on first use.
   int estimate(int x0, int y0, int x1, int y1);
@@ -138,6 +139,7 @@ private:
   LinkDelay simulate(rnode_t src, rnode_t dst, InWave w, bool *matched) const;
   uint64_t signature(rnode_t src, rnode_t dst, InWave w) const;
   void build_estimate();
+  int typical_raw(rnode_t rn);
 
   const CV &cv_;
   CV::timing_slot_t temp_;

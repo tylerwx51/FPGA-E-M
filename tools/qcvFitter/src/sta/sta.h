@@ -156,6 +156,7 @@ private:
   void build_graph(DelayModel &model);
   void sink_delay(DelayModel &model, int32_t net, uint32_t sink_pin, int32_t &dmax, int32_t &dmin, int &phys);
   void topo_sort();
+  void lut_arc(uint32_t pin, int &dmax, int &dmin) const;
   // clocks.cc
   void build_clocks();
   void tag_clock_nets();

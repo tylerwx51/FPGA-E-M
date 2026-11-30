@@ -458,21 +458,23 @@ void Sta::update_nets(DelayModel &model, const RouteFile &route, const std::vect
       fwd.push_back(e.to);
       bwd.push_back(e.from);
     }
-    // A LUT input that moved to another physical input changes its cell arc.
-    if (phys != pin_phys_[e.to] && phys >= 0) {
+    // A LUT input that moved to another physical input (or lost its route)
+    // changes its cell arc.
+    if (phys != pin_phys_[e.to]) {
       pin_phys_[e.to] = int8_t(phys);
-      for (uint32_t i = out_beg_[e.to]; i < out_beg_[e.to + 1]; i++) {
-        TEdge &ce = edges_[out_idx_[i]];
-        if (ce.kind == EdgeKind::CELL) {
-          const Cell &c = nl_.cells[nl_.pins[e.to].cell];
-          if (c.kind >= CellKind::ALUT2 && c.kind <= CellKind::ALUT6) {
-            ce.dmax = int32_t(ct_.lut_max[size_t(phys)] * ct_.cell_scale);
-            ce.dmin = int32_t(ct_.lut_min[size_t(phys)] * ct_.cell_scale);
-            fwd.push_back(ce.to);
-            bwd.push_back(e.to);
-          }
+      const Cell &c = nl_.cells[nl_.pins[e.to].cell];
+      if (c.kind >= CellKind::ALUT2 && c.kind <= CellKind::ALUT6)
+        for (uint32_t i = out_beg_[e.to]; i < out_beg_[e.to + 1]; i++) {
+          TEdge &ce = edges_[out_idx_[i]];
+          if (ce.kind != EdgeKind::CELL)
+            continue;
+          int dmax2, dmin2;
+          lut_arc(e.to, dmax2, dmin2);
+          ce.dmax = int32_t(dmax2 * ct_.cell_scale);
+          ce.dmin = int32_t(dmin2 * ct_.cell_scale);
+          fwd.push_back(ce.to);
+          bwd.push_back(e.to);
         }
-      }
     }
   }
   forward(&fwd);
