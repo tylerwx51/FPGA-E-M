@@ -1,0 +1,128 @@
+box x 11..25 y 36..41 shift (+0,+2): invalid: first difference (11,36)->(11,38) sources of H3.011.036.0012 differ: -V2(+2,+0).5 +V2(+2,+0).2 +V4(+2,+0).0; clock structure same, clock exact same; timing 3015/28260 nodes differ
+   ignoring track labels (z): (11,36)->(11,38) differs even ignoring track labels
+   1258 clock spine nodes are owned by tiles in the box (not compared)
+   timing V12:line-length: 120
+   timing V12:line-rc: 39
+   timing V12:target-distance: 21
+   timing V2:line-length: 1320
+   timing V2:line-rc: 565
+   timing V2:target-count: 42
+   timing V2:target-node: 8
+   timing V4:line-length: 600
+   timing V4:line-rc: 291
+   timing V4:target-count: 9
+box x 20..20 y 26..31 shift (+0,+7): invalid: first difference (20,26)->(20,33) sources of V2.020.026.0013 differ: -V4(+0,+1).9 +V4(+0,+1).8; clock structure same, clock exact same; timing 228/1752 nodes differ
+   ignoring track labels (z): (20,26)->(20,33) differs even ignoring track labels
+   timing V12:line-length: 2
+   timing V12:line-rc: 9
+   timing V12:target-distance: 1
+   timing V2:line-length: 77
+   timing V2:line-rc: 53
+   timing V2:target-count: 2
+   timing V4:line-length: 55
+   timing V4:line-rc: 5
+   timing WM:target-node: 24
+box x 11..25 y 2..7 shift (+0,+31): invalid: first difference (11,2)->(11,33) sources of H3.011.002.0012 differ: -V2(+2,+0).2 -V4(+2,+0).0 +V2(+2,+0).1 +V2(+2,+0).4; clock structure same, clock exact same; timing 7707/28260 nodes differ
+   ignoring track labels (z): (11,2)->(11,33) differs even ignoring track labels
+   1224 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 1661
+   timing H14:target-node: 86
+   timing H3:target-node: 1005
+   timing H6:target-node: 1545
+   timing V12:line-length: 150
+   timing V12:line-rc: 23
+   timing V12:target-distance: 7
+   timing V2:line-length: 660
+   timing V2:line-rc: 1274
+   timing V2:target-count: 24
+   timing V2:target-node: 12
+   timing V4:line-length: 825
+   timing V4:line-rc: 72
+   timing V4:target-count: 3
+   timing WM:target-node: 360
+box x 11..25 y 69..74 shift (+0,+4): invalid: first difference (11,73)->(11,77) sources of V4.011.073.0005 differ: -V12(+0,-4).0; clock structure same, clock exact same; timing 3601/28260 nodes differ
+   ignoring track labels (z): (11,73)->(11,77) differs even ignoring track labels
+   1236 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:target-node: 696
+   timing H14:target-node: 16
+   timing H3:target-node: 216
+   timing H6:target-node: 400
+   timing V12:line-length: 180
+   timing V2:line-length: 825
+   timing V2:target-node: 176
+   timing V4:line-length: 758
+   timing V4:line-rc: 142
+   timing WM:target-node: 192
+box x 11..25 y 0..5 shift (+0,+4): invalid: first difference (11,0)->(11,4) block EMPTY[] vs LAB[LAB]; clock structure differs, clock exact differs; timing 10905/26206 nodes differ
+   ignoring track labels (z): (11,0)->(11,4) differs even ignoring track labels
+   clock: (11,0)->(11,4) clock mux XCLKB1.011.000.0000 differs
+   1159 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:driver: 52
+   timing GIN:line-length: 104
+   timing GIN:line-rc: 234
+   timing GIN:target-node: 2221
+   timing GOUT:driver: 780
+   timing H14:target-node: 116
+   timing H3:line-rc: 55
+   timing H3:target-count: 21
+   timing H3:target-node: 1265
+   timing H6:line-rc: 126
+   timing H6:target-count: 103
+   timing H6:target-node: 1886
+   timing TCLK:driver: 2
+   timing TCLK:line-presence: 62
+   timing TD:line-length: 744
+   timing TD:target-count: 66
+   timing V12:line-length: 55
+   timing V12:line-rc: 97
+   timing V12:target-distance: 27
+   timing V12:target-node: 1
+   timing V2:line-length: 770
+   timing V2:line-rc: 395
+   timing V2:target-node: 323
+   timing V4:driver: 1
+   timing V4:line-length: 763
+   timing V4:line-rc: 66
+   timing WM:target-node: 300
+   timing XCLKB1:driver: 90
+   timing XCLKB2A:driver: 90
+   timing XCLKB2B:driver: 90
+box x 10..25 y 7..12 shift (+0,+8): invalid: first difference (10,7)->(10,15) sources of H3.010.007.0010 differ: -GIN(+0,+0).37 -GIN(+0,+0).39 +GIN(+0,+0).17 +GIN(+0,+0).19; clock structure same, clock exact same; timing 4909/30144 nodes differ
+   ignoring track labels (z): equal (difference may be labelling only)
+   1230 clock spine nodes are owned by tiles in the box (not compared)
+   timing GIN:line-rc: 120
+   timing GIN:target-node: 1164
+   timing H14:target-node: 36
+   timing H3:line-length: 12
+   timing H3:line-rc: 20
+   timing H3:target-node: 382
+   timing H6:line-length: 48
+   timing H6:line-rc: 5
+   timing H6:target-node: 715
+   timing TD:line-rc: 10
+   timing V12:line-length: 152
+   timing V12:line-rc: 39
+   timing V2:line-length: 704
+   timing V2:target-node: 440
+   timing V4:line-length: 560
+   timing V4:target-node: 122
+   timing WM:target-node: 380
+box x 26..43 y 33..38 shift (+0,+8): invalid: first difference (29,33)->(29,41) sources of H6.029.033.0026 differ: -H14(+6,+0).1; clock structure same, clock exact same; timing 2710/34176 nodes differ
+   ignoring track labels (z): (29,33)->(29,41) differs even ignoring track labels
+   1182 clock spine nodes are owned by tiles in the box (not compared)
+   timing H14:line-length: 60
+   timing H14:line-rc: 27
+   timing H14:target-node: 5
+   timing V12:line-length: 184
+   timing V12:line-rc: 30
+   timing V2:line-length: 1584
+   timing V2:line-rc: 10
+   timing V4:line-length: 810
+box x 11..51 y 39..44 shift (+0,+4): invalid: first difference (51,39)->(51,43) port of GIN.051.039.0000 differs; clock structure same, clock exact same; timing 5080/79368 nodes differ
+   ignoring track labels (z): (51,39)->(51,43) differs even ignoring track labels
+   2376 clock spine nodes are owned by tiles in the box (not compared)
+   timing V12:line-length: 409
+   timing V12:line-rc: 68
+   timing V12:target-distance: 3
+   timing V2:line-length: 2200
+   timing V4:line-length: 2400
