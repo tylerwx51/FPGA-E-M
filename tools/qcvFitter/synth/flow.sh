@@ -87,3 +87,29 @@ qcv_cells_lib() {
     echo "read_verilog -lib +/intel_alm/common/alm_sim.v +/intel_alm/common/misc_sim.v"
     echo "read_verilog -lib $QCV_SYNTH_DIR/../src/blocks/m10k/qcv_m10k_sim.v"
 }
+
+# ---- D1 hierarchical mode (QCV_HIER=1; docs/modules.md). Each prints nothing
+# when the mode is off, so the flat flow is unchanged.
+# read_slang option: one module per instance, so hier.py can group them by content
+qcv_hier_slang() { [ "${QCV_HIER:-0}" = 1 ] && echo "--keep-hierarchy" || true; }
+# after `hierarchy -top`: pick the kept modules (hier.py plan), one module per
+# variant, keep_hierarchy on them; flatten then stops at their boundaries
+qcv_hier_plan() {
+    [ "${QCV_HIER:-0}" = 1 ] || return 0
+    local top=$1 out=$2
+    cat <<YS
+# --- D1: hierarchical mode (synth/hier.py)
+proc
+write_json $out/hier_elab.json
+!python3 $QCV_SYNTH_DIR/hier.py plan $out/hier_elab.json $top $out/hier_plan
+script $out/hier_plan.ys
+# --- end D1
+YS
+}
+# file name for write_json: the raw netlist before qcv_hier_ties in hierarchical mode
+qcv_hier_out() { [ "${QCV_HIER:-0}" = 1 ] && echo "${1%.json}.raw.json" || echo "$1"; }
+# after Yosys: driver cells for constant/open inputs of kept instances (hier.py ties)
+qcv_hier_ties() {
+    [ "${QCV_HIER:-0}" = 1 ] || return 0
+    python3 "$QCV_SYNTH_DIR/hier.py" ties "$1/${2%.json}.raw.json" "$1/$2"
+}

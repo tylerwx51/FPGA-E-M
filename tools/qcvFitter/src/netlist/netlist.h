@@ -13,6 +13,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -60,6 +61,7 @@ struct Cell {
   uint16_t type;   // index into Netlist::type_names
   CellKind kind;
   int32_t inst;    // index into Netlist::instances (0 = top)
+  int32_t minst = -1; // D1: innermost kept-module instance (Netlist::modinsts) holding the cell, -1 = glue
   uint32_t pin_begin = 0, pin_end = 0;     // range in Netlist::pins
   uint32_t param_begin = 0, param_end = 0; // range in Netlist::params
 };
@@ -78,6 +80,29 @@ struct Net {
   int32_t driver = -1;        // pin index (CELL) or top port index (PORT)
   uint32_t sink_begin = 0, sink_end = 0; // range in Netlist::sinks (pin indices)
   bool inout = false;         // touches an inout pin or port (pads)
+  int32_t minst = -1;         // D1: kept-module instance the net is internal to; -1 = glue or a port net
+};
+
+struct Netlist;
+struct Hasher; // util/text.h
+
+// D1 (docs/modules.md): a module the hierarchical Yosys flow kept as a unit.
+// Its instances are expanded into the flat netlist; this records which cells
+// and nets came from which instance, under which module-local name.
+struct ModuleDef {
+  std::string name;           // Yosys module name (fdtd_engine, mac$h4fc508a3, ...)
+  uint64_t hash = 0;          // module_hash(*def): content, not the module's name
+  std::shared_ptr<const Netlist> def; // the definition read as a netlist of its own (local names; ports = module ports)
+  std::vector<int32_t> instances;     // indices into Netlist::modinsts
+};
+
+struct ModInstance {
+  std::string path;           // instance path, "u_core.g_eng[3].u_eng"; cells are named path + "." + local name
+  int32_t module;             // index into Netlist::modules
+  int32_t parent = -1;        // enclosing kept instance, -1 = in the top module
+  std::vector<uint32_t> cells; // local cell index (in def) -> global cell
+  std::vector<int32_t> nets;   // local net index (in def) -> global net; port nets map to the outer net
+  // Global name of a local cell / net (inverse lookups via the vectors above).
 };
 
 // A node of the instance hierarchy: path "u_core.g_eng[3].u_eng"; 0 is the top.
@@ -98,6 +123,17 @@ struct Netlist {
   std::vector<TopPort> ports;
   std::vector<Instance> instances;
   std::vector<std::string> type_names, port_names, param_names;
+  // D1: kept modules and their instances (empty for a flat netlist). Every
+  // kept module that is instantiated anywhere is listed, nested ones too.
+  std::vector<ModuleDef> modules;
+  std::vector<ModInstance> modinsts;
+  int32_t find_module(std::string_view name) const;
+  // Outermost kept instance holding instance i (i itself if it sits in the top).
+  int32_t root_modinst(int32_t i) const {
+    while (i >= 0 && modinsts[i].parent >= 0)
+      i = modinsts[i].parent;
+    return i;
+  }
   uint64_t hash = 0;
   std::vector<std::string> issues; // invariant violations found on load
   size_t n_multi_driven = 0, n_undriven = 0, n_x_sinks = 0;
@@ -123,6 +159,10 @@ struct Netlist {
   // drivers, lookups, checks invariants, computes the hash.
   void finalize();
   uint64_t compute_hash() const;
+  // D1: hash of a module definition read as a netlist: ports (sorted by name)
+  // and cells as in compute_hash, without the module's own name.
+  uint64_t module_hash() const;
+  void hash_cells(Hasher &h) const; // cells sorted by name: type, parameters, pins
 
   // Interning helpers for readers.
   uint16_t intern_type(std::string_view s);
