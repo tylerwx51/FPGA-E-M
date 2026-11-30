@@ -19,7 +19,11 @@ qcv_flow() {
         return
     fi
     local mul="techmap -map +/mul2dsp.v"
+    local plug
+    # a failed build leaves a command Yosys does not know, so the run stops there
+    plug=$(qcv_plugin) || plug="qcv_plugin_build_failed"
     cat <<EOF
+$plug
 synth_intel_alm -family cyclonev -top $top ${SYNTH_ARGS:-} -run begin:coarse
 proc -latches error
 check
@@ -56,6 +60,9 @@ $mul -D DSP_A_MAXWIDTH=18 -D DSP_B_MAXWIDTH=18 -D DSP_A_MINWIDTH=4 -D DSP_B_MINW
 chtype -set \$mul t:\$__soft_mul
 $mul -D DSP_A_MAXWIDTH=9 -D DSP_B_MAXWIDTH=9 -D DSP_A_MINWIDTH=4 -D DSP_B_MINWIDTH=4 -D DSP_NAME=__MUL9X9
 chtype -set \$mul t:\$__soft_mul
+# qcv (A1): sums stay binary adders on carry chains, not carry-save LUT trees (synth/addalu.v)
+${QCV_NO_BINADD:+# }alumacc -macc-only
+${QCV_NO_BINADD:+# }techmap -map $d/addalu.v
 alumacc
 ${QCV_NOIOPAD:+# }iopadmap -bits -outpad MISTRAL_OB I:PAD -inpad MISTRAL_IB O:PAD -toutpad MISTRAL_IO OE:O:PAD -tinoutpad MISTRAL_IO OE:O:I:PAD A:top
 techmap -map +/intel_alm/common/arith_alm_map.v -map +/intel_alm/common/dsp_map.v
@@ -74,8 +81,50 @@ synth_intel_alm -family cyclonev -top $top ${SYNTH_ARGS:-} -run map_bram:map_lut
 # one clock and read on another -> simple dual port M10K with two clocks (QCV_M10K MODE SDP, RDCLK 1)
 ${QCV_NO_DC:+# }memory_libmap -lib $d/m10k_qcv.txt t:\$mem_v2 r:SIZE>32 %i
 ${QCV_NO_DC:+# }techmap -map $d/m10k_qcv_map.v
-synth_intel_alm -family cyclonev -top $top ${SYNTH_ARGS:-} -run map_lutram:
+synth_intel_alm -family cyclonev -top $top ${SYNTH_ARGS:-} -run map_lutram:map_ffs
+# map_ffs, written out (synth_intel_alm's own for 0.71) so that the A1 register
+# passes (synth/qcv_area.cc, docs/area.md) see fine-grained FFs with their init
+# values, before dfflegalize stores sync-set registers inverted and dff_map drops
+# the init attributes
+check -latchonly -assert
+techmap
+${QCV_NO_DSPSCLR:+# }qcv_dsp_sclr
+${QCV_NO_TRUEPOL:+# }qcv_ff_truepol
+${QCV_NO_OUTREG:+# }qcv_m10k_outreg
+dfflegalize -cell \$_DFFE_PN0P_ 0 -cell \$_SDFFCE_PP0P_ 0
+techmap -map +/intel_alm/common/dff_map.v
+opt -full -undriven -mux_undef
+clean -purge
+$(case " ${SYNTH_ARGS:-} " in *" -noclkbuf "*) ;; *) echo "clkbufmap -buf MISTRAL_CLKBUF Q:A";; esac)
+# map_luts, written out (synth_intel_alm's own for 0.71) for the LUT costs:
+# QCV_ABC_LUTS gives abc9 -luts (cost per LUT size 1..6); empty: the stock -maxlut 6
+techmap -map +/intel_alm/common/abc9_map.v
+abc9 $( [ -n "${QCV_ABC_LUTS:-}" ] && echo "-luts $QCV_ABC_LUTS" || echo "-maxlut 6") -W 600
+techmap -map +/intel_alm/common/abc9_unmap.v
+techmap -map +/intel_alm/common/alm_map.v
+opt -fast
+autoname
+clean
+# qcv (A1): LUTs that only feed adder operands go into the adders' own LUTs
+${QCV_NO_ARITHFOLD:+# }qcv_arith_fold
+${QCV_NO_ARITHFOLD:+# }clean
+synth_intel_alm -family cyclonev -top $top ${SYNTH_ARGS:-} -run check:
 EOF
+}
+
+# The A1 Yosys plugin (synth/qcv_area.cc), built on first use into
+# build/yosys-plugin/ next to the fitter's build directory (QCV_PLUGIN overrides
+# the path). Prints the `plugin -i` line for the script.
+qcv_plugin() {
+    local src=$QCV_SYNTH_DIR/qcv_area.cc
+    local so=${QCV_PLUGIN:-$QCV_SYNTH_DIR/../build/yosys-plugin/qcv_area.so}
+    if [ ! -f "$so" ] || [ "$src" -nt "$so" ]; then
+        mkdir -p "$(dirname "$so")"
+        local tmp="$so.$$.tmp.so"
+        yosys-config --build "$tmp" "$src" >&2 || { rm -f "$tmp"; echo "qcv_plugin: build of $src failed" >&2; return 1; }
+        mv -f "$tmp" "$so"
+    fi
+    echo "plugin -i $so"
 }
 
 # Yosys commands that declare qcvFitter's own cells (QCV_M10K) as library modules;
