@@ -131,8 +131,13 @@ struct EncodeResult {
 
 // carry_into_lab: the net that arrives on ALM 0's carry input from the LAB
 // above (NONE if the chain does not continue into this LAB).
+// `mode_hints`: TMODE/BMODE (and x_FEEDBACK_SEL) settings to try first;
+// the encoder uses them when they realise the logic, and its own order
+// otherwise.
 EncodeResult encode_lab(block_type_t bt, pos_t pos, const AlmLogic alm[ALMS_PER_LAB], const LabPins &P,
-                        int32_t carry_into_lab, int32_t share_into_lab);
+                        int32_t carry_into_lab, int32_t share_into_lab, const std::vector<Hint> *mode_hints = nullptr);
+// True for the hints encode_lab takes as `mode_hints`.
+bool is_mode_hint(const Hint &h);
 
 // Applies hints to an encoded LAB (`dc_fill[a]`: values for LUT_MASK
 // don't-care bits, applied under EncodeResult::dc).

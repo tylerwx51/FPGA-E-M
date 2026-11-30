@@ -320,8 +320,10 @@ DecodeResult decode_lab(const Lab &L, const LabPins &P, DecodeNets &nets, int32_
             sin = K0;
           else if (a == 0)
             sin = share_in == NONE ? K0 : share_in;
-          else
+          else if (L.a[a - 1].arith)
             sin = nets.source(a - 1, 1, 4);
+          else
+            sin = K0; // after a LUT-mode ALM, as for the carry
           H.ain[4] = sin;
           H.lut1 = 0x00ff;
           H.share_out = nets.source(a, h, 4);
@@ -421,8 +423,12 @@ const uint8_t mode_order[] = {HM_PE, HM_E, HM_FB, HM_PFB};
 
 } // namespace
 
+bool is_mode_hint(const Hint &h) {
+  return h.mux == CV::TMODE || h.mux == CV::BMODE || h.mux == CV::T_FEEDBACK_SEL || h.mux == CV::B_FEEDBACK_SEL;
+}
+
 EncodeResult encode_lab(block_type_t bt, pos_t pos, const AlmLogic alm[ALMS_PER_LAB], const LabPins &P,
-                        int32_t carry_into_lab, int32_t share_into_lab) {
+                        int32_t carry_into_lab, int32_t share_into_lab, const std::vector<Hint> *mode_hints) {
   EncodeResult E;
   Lab &L = E.lab;
   L = Lab(bt, pos);
@@ -468,7 +474,7 @@ EncodeResult encode_lab(block_type_t bt, pos_t pos, const AlmLogic alm[ALMS_PER_
           return true;
       return false;
     };
-    int fbsel[2] = {0, 0};
+    int fbsel[2] = {0, 0}, fbprio[2] = {0, 0};
     bool fb_needed[2] = {false, false}, fb_wanted[2] = {false, false};
     for (int h = 0; h < 2; h++)
       for (int f = 0; f < 2; f++) {
@@ -485,7 +491,22 @@ EncodeResult encode_lab(block_type_t bt, pos_t pos, const AlmLogic alm[ALMS_PER_
             for (int32_t n : H.ain)
               read |= n == F.q;
         }
-        if (read) {
+        // The feedback register of half h: one its own function reads and
+        // cannot get from a pin of the ALM first, then one read only by the
+        // other half (through this half's sub-LUT in the 6-LUT modes).
+        auto reads_q = [&](const HalfLogic &H) {
+          bool r = false;
+          if (H.kind == HK_LUT)
+            for (int32_t n : H.lut.in)
+              r |= n == F.q;
+          if (H.kind == HK_ARITH)
+            for (int32_t n : H.ain)
+              r |= n == F.q;
+          return r;
+        };
+        int prio = !read ? 0 : !reads_q(AL.h[h]) ? 1 : on_pin(F.q) ? 2 : 3;
+        if (prio > fbprio[h]) {
+          fbprio[h] = prio;
           fbsel[h] = f;
           fb_needed[h] = true;
         }
@@ -504,7 +525,6 @@ EncodeResult encode_lab(block_type_t bt, pos_t pos, const AlmLogic alm[ALMS_PER_
           if (Hh.kind == HK_ARITH)
             fb_wanted[h] |= Hh.ain[3] == F.q;
         }
-        (void)on_pin;
       }
     // Enumeration variables.
     Vars V;
@@ -545,6 +565,7 @@ EncodeResult encode_lab(block_type_t bt, pos_t pos, const AlmLogic alm[ALMS_PER_
     // places in e/e. The remaining combinations follow, for feedback and the
     // 7-input extended LUT.
     std::vector<std::pair<uint8_t, uint8_t>> cands;
+    bool hinted_mode = false, used_hint = false;
     {
       bool two = AL.h[0].kind != HK_NONE && AL.h[1].kind != HK_NONE;
       // One half used: a buffer of one input or the constant 1 go to e/e,
@@ -575,16 +596,57 @@ EncodeResult encode_lab(block_type_t bt, pos_t pos, const AlmLogic alm[ALMS_PER_
       for (uint8_t m0 : mode_order)
         for (uint8_t m1 : mode_order)
           add(m0, m1);
+      if (mode_hints) {
+        int hm[2] = {-1, -1};
+        static const CV::bmux_type_t tv[4] = {CV::E_0, CV::F_0, CV::D_E, CV::D_F};
+        static const CV::bmux_type_t bv[4] = {CV::E_1, CV::F_1, CV::C_E, CV::C_F};
+        for (const Hint &h : *mode_hints) {
+          if (h.midx != a)
+            continue;
+          for (int m = 0; m < 4; m++) {
+            if (h.mux == CV::TMODE && h.value == uint32_t(tv[m]))
+              hm[0] = m;
+            if (h.mux == CV::BMODE && h.value == uint32_t(bv[m]))
+              hm[1] = m;
+          }
+          if (h.mux == CV::T_FEEDBACK_SEL && AL.h[0].ff[h.value & 1].used) {
+            fbsel[0] = int(h.value & 1);
+            fb_needed[0] = true;
+          }
+          if (h.mux == CV::B_FEEDBACK_SEL && AL.h[1].ff[h.value & 1].used) {
+            fbsel[1] = int(h.value & 1);
+            fb_needed[1] = true;
+          }
+        }
+        if (hm[0] >= 0 || hm[1] >= 0) {
+          uint8_t m0 = hm[0] >= 0 ? uint8_t(hm[0]) : cands[0].first, m1 = hm[1] >= 0 ? uint8_t(hm[1]) : cands[0].second;
+          cands.insert(cands.begin(), {m0, m1});
+          hinted_mode = true;
+        }
+      }
+    }
+    if (hinted_mode) {
+      // The hint may name another feedback register: rebuild the variables.
+      for (int h = 0; h < 2; h++) {
+        int32_t q = AL.h[h].ff[fbsel[h]].used ? AL.h[h].ff[fbsel[h]].q : NONE;
+        fbvar[h] = q != NONE ? V.add(q) : -1;
+      }
+      nfree = 0;
+      for (int h = 0; h < 2; h++)
+        freevar[h] = fbvar[h] < 0 ? int(V.nets.size()) + nfree++ : -1;
+      nv = int(V.nets.size()) + nfree;
     }
     for (auto &cm : cands) {
       uint8_t m0 = cm.first, m1 = cm.second;
       if (solved)
         break;
       {
-        // Feedback modes only where a register is read through FB.
-        if ((m0 == HM_FB || m0 == HM_PFB) && !fb_needed[0])
+        // Feedback modes only where a register is read through FB (or a
+        // hint asks for them).
+        bool hinted = hinted_mode && &cm == &cands[0];
+        if (!hinted && (m0 == HM_FB || m0 == HM_PFB) && !fb_needed[0])
           continue;
-        if ((m1 == HM_FB || m1 == HM_PFB) && !fb_needed[1])
+        if (!hinted && (m1 == HM_FB || m1 == HM_PFB) && !fb_needed[1])
           continue;
         al.h[0].mode = m0;
         al.h[1].mode = m1;
@@ -637,6 +699,13 @@ EncodeResult encode_lab(block_type_t bt, pos_t pos, const AlmLogic alm[ALMS_PER_
           }
         }
         solved = ok;
+        if (ok && hinted) {
+          used_hint = true;
+          freeset(CV::TMODE, a);
+          freeset(CV::BMODE, a);
+          freeset(CV::T_FEEDBACK_SEL, a);
+          freeset(CV::B_FEEDBACK_SEL, a);
+        }
       }
     }
     if (!solved) {
@@ -650,6 +719,7 @@ EncodeResult encode_lab(block_type_t bt, pos_t pos, const AlmLogic alm[ALMS_PER_
       if (!reads)
         fb_needed[h] = false; // the setting is free (see below)
     }
+    (void)used_hint;
     if (reqs.empty()) {
       // No LUT: registers only (fed from the E/F pins) -> e/e; unused -> default.
       bool ffs = AL.h[0].ff[0].used || AL.h[0].ff[1].used || AL.h[1].ff[0].used || AL.h[1].ff[1].used;

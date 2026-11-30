@@ -516,7 +516,12 @@ AsmResult assemble(CV &cv, const Netlist &nl, const PackedNetlist &pk, const Pla
       cin = ai->second[9].h[1].co;
       sin = ai->second[9].h[1].share_out;
     }
-    EncodeResult E = encode_lab(bt, pos, AL.data(), lpins[pos], cin, sin);
+    std::vector<Hint> mode_hints;
+    if (opt.use_hints)
+      for (auto &h : hints[pos])
+        if (is_mode_hint(h))
+          mode_hints.push_back(h);
+    EncodeResult E = encode_lab(bt, pos, AL.data(), lpins[pos], cin, sin, &mode_hints);
     std::string where = std::string(CV::block_type_names[bt]) + "." + std::to_string(CV::pos2x(pos)) + "." +
                         std::to_string(CV::pos2y(pos));
     for (auto &er : E.errors)
@@ -645,6 +650,8 @@ AsmResult assemble(CV &cv, const Netlist &nl, const PackedNetlist &pk, const Pla
           C.err("block " + B.name + ": no inverter on " + rnode_name(iv.first));
       if (bi->second.mlab_ram >= 0)
         set_mlab_ram_bit(cv, pos, bi->second.mlab_ram);
+      for (auto &rb : bi->second.raw)
+        set_raw_bit(cv, rb);
       continue;
     }
     if (s.bt == CV::GPIO) {

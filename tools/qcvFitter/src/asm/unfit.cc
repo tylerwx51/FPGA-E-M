@@ -1,4 +1,5 @@
 #include "asm/unfit.h"
+#include "asm/asm.h"
 #include "asm/bitclass.h"
 #include "asm/devextra.h"
 #include "asm/labcodec.h"
@@ -477,8 +478,13 @@ UnfitResult unfit(const CV &cv, const UnfitOptions &opt) {
     bool above_ok = labs.count(above) && !opaque_lab.count(above);
     int32_t cin = NONE, sin = NONE;
     if (above_ok && L.tto_dis) {
-      cin = lab_src(above, 9, 1, 3);
-      sin = lab_src(above, 9, 1, 4);
+      if (labs.at(above).a[9].arith) {
+        cin = lab_src(above, 9, 1, 3);
+        sin = lab_src(above, 9, 1, 4);
+      } else if (L.a[0].arith)
+        // As within a LAB: a LUT-mode ALM is taken to pass carry 0.
+        st.notes.push_back(std::string(CV::block_type_names[L.bt]) + "(" + xy(L.x(), L.y()) +
+                           "): carry in from a LUT-mode ALM in the LAB above taken as 0");
     }
     carry_in_of[pos] = {cin, sin};
     bool u[ALMS_PER_LAB][2][3] = {};
@@ -548,6 +554,33 @@ UnfitResult unfit(const CV &cv, const UnfitOptions &opt) {
       E = encode_lab(L.bt, pos, D.alm, pins[pos], carry_in_of[pos].first, carry_in_of[pos].second);
       std::vector<std::string> unexpl;
       hints = diff_hints(E, L, unexpl);
+      // Where Quartus chose another LUT arrangement than the encoder's first
+      // feasible one, record its choice as a mode hint and encode again.
+      std::vector<Hint> modes;
+      for (int a = 0; a < ALMS_PER_LAB; a++) {
+        const Alm &x = L.a[a], &y = E.lab.a[a];
+        if (x.h[0].mode == y.h[0].mode && x.h[1].mode == y.h[1].mode && x.h[0].fb == y.h[0].fb && x.h[1].fb == y.h[1].fb)
+          continue;
+        if (x.h[0].mode == HM_RAM || x.h[1].mode == HM_RAM)
+          continue;
+        static const CV::bmux_type_t tv[4] = {CV::E_0, CV::F_0, CV::D_E, CV::D_F};
+        static const CV::bmux_type_t bv[4] = {CV::E_1, CV::F_1, CV::C_E, CV::C_F};
+        modes.push_back({CV::TMODE, a, uint32_t(tv[x.h[0].mode])});
+        modes.push_back({CV::BMODE, a, uint32_t(bv[x.h[1].mode])});
+        modes.push_back({CV::T_FEEDBACK_SEL, a, x.h[0].fb});
+        modes.push_back({CV::B_FEEDBACK_SEL, a, x.h[1].fb});
+      }
+      if (!modes.empty()) {
+        E = encode_lab(L.bt, pos, D.alm, pins[pos], carry_in_of[pos].first, carry_in_of[pos].second, &modes);
+        unexpl.clear();
+        hints = diff_hints(E, L, unexpl);
+        std::set<std::pair<int, int>> fr;
+        for (auto &f : E.free_settings)
+          fr.insert({int(f.first), f.second});
+        for (auto &m : modes)
+          if (fr.count({int(m.mux), m.midx}))
+            hints.push_back(m);
+      }
       for (auto &e : E.errors)
         st.problems.push_back(std::string(CV::block_type_names[L.bt]) + "(" + xy(L.x(), L.y()) + ") encode: " + e);
       for (auto &u : unexpl)
@@ -970,6 +1003,28 @@ UnfitResult unfit(const CV &cv, const UnfitOptions &opt) {
   if (!opt.bits_ref.empty())
     PK.header.meta.push_back({"bits", escape_name(opt.bits_ref)});
   BF.netlist = hash;
+  // Raw bits: assemble these files and keep, for opaque blocks only, the
+  // bits of their muxes that still differ from the source (Mistral reads a
+  // multi-bit bool as "any bit set" and writes all its bits).
+  if (opt.verify) {
+    Device scratch;
+    AsmOptions ao;
+    ao.verify = false;
+    AsmResult ar = assemble(scratch.cv(), back, PK, PL, RT, &BF, ao);
+    for (auto &e : ar.errors)
+      st.problems.push_back("asm of the unfit files: " + e);
+    std::vector<std::pair<int, pos_t>> keys;
+    std::map<std::pair<int, pos_t>, std::string> name_of;
+    for (auto &e : opaque)
+      if (BF.blocks.count(e.second.name)) {
+        keys.push_back(e.first);
+        name_of[e.first] = e.second.name;
+      }
+    for (auto &d : block_bit_diffs(cv, scratch.cv(), keys)) {
+      BF.blocks[name_of[d.first]].raw.push_back(d.second);
+      st.raw_bits++;
+    }
+  }
   R.bits = write_bits(BF);
   for (auto &p : PK.validate())
     st.problems.push_back("pack: " + p);
@@ -981,9 +1036,9 @@ std::string format_unfit_stats(const UnfitStats &s) {
   snprintf(b, sizeof b,
            "unfit: %zu LABs, %zu ALMs (%zu LUTs, %zu adder bits, %zu registers), %zu pads, %zu clock buffers, "
            "%zu opaque blocks, %zu nets\n"
-           "       hints %zu, ALMs with a don't-care fill %zu, problems %zu, notes %zu\n",
+           "       hints %zu, ALMs with a don't-care fill %zu, raw bits %zu, problems %zu, notes %zu\n",
            s.labs, s.alms, s.luts, s.ariths, s.ffs, s.pads, s.clkbufs, s.opaque, s.nets, s.hints, s.dc_luts,
-           s.problems.size(), s.notes.size());
+           s.raw_bits, s.problems.size(), s.notes.size());
   std::string o = b;
   for (auto &e : s.hint_kinds)
     o += "  hint " + e.first + " " + std::to_string(e.second) + "\n";
@@ -1023,6 +1078,9 @@ std::string write_bits(const BitsFile &b) {
       o += "inv " + rnode_name(i.first) + " " + (i.second ? "1" : "0") + "\n";
     if (e.second.mlab_ram >= 0)
       o += "mlab_ram " + std::to_string(e.second.mlab_ram) + "\n";
+    for (auto &r : e.second.raw)
+      o += std::string(r.pram ? "pbit " : "cbit ") + std::to_string(r.a) + " " + std::to_string(r.b) + " " +
+           (r.value ? "1" : "0") + "\n";
   }
   return o;
 }
@@ -1090,6 +1148,8 @@ BitsFile parse_bits(std::string_view text, const std::string &file) {
       cur->invs.push_back({rn, t[2] == "1"});
     } else if (t[0] == "mlab_ram" && t.size() == 2 && cur)
       cur->mlab_ram = t[1] == "1";
+    else if ((t[0] == "pbit" || t[0] == "cbit") && t.size() == 4 && cur)
+      cur->raw.push_back(RawBit{t[0] == "pbit", uint32_t(to_int(lr, t[1])), uint32_t(to_int(lr, t[2])), t[3] == "1"});
     else
       lr.error("unknown line");
   }

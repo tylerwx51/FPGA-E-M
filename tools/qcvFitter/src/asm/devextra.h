@@ -43,4 +43,17 @@ std::vector<rnode_t> rnode_sources_of(const CV &cv, rnode_t to);
 std::vector<rnode_t> invalid_rmux_values(const CV &cv);
 std::string dump_constants(const CV &cv); // C++ source for the tables
 
+// Raw configuration bits, for the few settings Mistral's mux API cannot
+// reproduce (a multi-bit bool read as "any bit set").
+struct RawBit {
+  bool pram;        // peripheral RAM (strip, index) or CRAM (x, y)
+  uint32_t a, b;
+  bool value;
+};
+void set_raw_bit(CV &cv, const RawBit &r);
+// Bits owned by block muxes of the given blocks that differ between `want`
+// and `got`, with want's value.
+std::vector<std::pair<std::pair<int, pos_t>, RawBit>>
+block_bit_diffs(const CV &want, const CV &got, const std::vector<std::pair<int, pos_t>> &blocks);
+
 } // namespace qcv

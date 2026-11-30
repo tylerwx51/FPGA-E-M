@@ -4,6 +4,7 @@
 #include "asm/devextra.h"
 
 #include <cstdio>
+#include <set>
 
 namespace qcv {
 
@@ -90,6 +91,51 @@ std::vector<rnode_t> invalid_rmux_values(const CV &cv) {
       bad.push_back(r->node);
   }
   return bad;
+}
+
+void set_raw_bit(CV &cv, const RawBit &r) {
+  if (r.pram) {
+    if (r.a < 32 && r.b < cv.pram[r.a].size())
+      cv.pram[r.a][r.b] = r.value;
+    return;
+  }
+  uint32_t p = r.b * cv.di.cram_sx + r.a;
+  if (r.value)
+    cv.cram[p >> 3] |= uint8_t(1 << (p & 7));
+  else
+    cv.cram[p >> 3] &= uint8_t(~(1 << (p & 7)));
+}
+
+std::vector<std::pair<std::pair<int, pos_t>, RawBit>>
+block_bit_diffs(const CV &want, const CV &got, const std::vector<std::pair<int, pos_t>> &blocks) {
+  const BitOwnership &O = bit_ownership(want);
+  std::set<std::pair<int, pos_t>> bs(blocks.begin(), blocks.end());
+  std::vector<std::pair<std::pair<int, pos_t>, RawBit>> r;
+  auto owned = [&](int32_t o, std::pair<int, pos_t> &key) {
+    if (o < 0)
+      return false;
+    const BitOwner &w = O.owner(o);
+    if (w.kind != BitOwner::BMUX)
+      return false;
+    key = {int(w.bt), w.pos};
+    return bs.count(key) > 0;
+  };
+  const auto &di = want.di;
+  for (uint32_t y = 32; y != di.cram_sy; y++)
+    for (uint32_t x = 0; x != di.cram_sx; x++) {
+      uint32_t p = y * di.cram_sx + x;
+      bool a = (want.cram[p >> 3] >> (p & 7)) & 1, b = (got.cram[p >> 3] >> (p & 7)) & 1;
+      std::pair<int, pos_t> key;
+      if (a != b && owned(O.cram_owner(p), key))
+        r.push_back({key, RawBit{false, x, y, a}});
+    }
+  for (int s = 0; s < 32; s++)
+    for (uint32_t i = 0; i < want.pram[s].size(); i++) {
+      std::pair<int, pos_t> key;
+      if (want.pram[s][i] != got.pram[s][i] && owned(O.pram_owner(s, i), key))
+        r.push_back({key, RawBit{true, uint32_t(s), i, bool(want.pram[s][i])}});
+    }
+  return r;
 }
 
 std::string dump_constants(const CV &cv) {
