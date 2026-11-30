@@ -24,6 +24,7 @@ const Command commands[] = {
     {"drc", qcv::cmd_drc, "bitstream design rule check               [K6, stub]"},
     {"bitsim", qcv::cmd_bitsim, "simulate the bitstream against the RTL     [K6, stub]"},
     {"unfit", qcv::cmd_unfit, "bitstream -> netlist + .pack/.place/.route (reference data) [K6, stub]"},
+    {"shell", qcv::cmd_shell, "HPS/DDR shell image: extract, check, show, map [H1]"},
     {"rbf2route", qcv::cmd_rbf2route, "routing of an existing bitstream -> .route (reference data)"},
 };
 

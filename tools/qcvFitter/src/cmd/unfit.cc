@@ -91,6 +91,8 @@ int cmd_unfit(int argc, char **argv) {
   write_file(prefix + ".place", write_place(r.place));
   write_file(prefix + ".route", write_route(r.route));
   write_file(prefix + ".bits", r.bits);
+  if (!r.shell.empty()) // H1: the HPS/DDR shell image (docs/hps.md)
+    write_file(prefix + ".shell", r.shell);
   printf("%s", format_unfit_stats(r.stats).c_str());
   printf("load %.2f s, unfit %.2f s, write %.2f s\n", t_load, t_unfit, t.secs() - t_load - t_unfit);
   return r.stats.problems.empty() ? 0 : 3;

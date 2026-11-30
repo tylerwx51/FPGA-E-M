@@ -20,7 +20,9 @@ namespace qcv {
 
 struct AsmOptions {
   const Qsf *qsf = nullptr;         // pad I/O standards and locations to check against
-  std::string shell;                // HPS/DDR shell image (H1); not implemented yet
+  std::string shell;                // HPS/DDR shell image file (H1, docs/hps.md)
+  std::string shell_text;           // H1: the shell image's contents instead of a file (unfit's self-check)
+  std::string qsys;                 // H1: the design's .qsys, checked against the shell's provenance
   bool verify = true;               // decode every encoded LAB again and compare with the logic
   bool use_hints = true;            // apply x.h.* / x.dc.* hints (off: canonical choices only)
 };

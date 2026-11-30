@@ -361,9 +361,10 @@ Raw bits are absolute positions, so a block that has them cannot move.
    compressed output differs from Quartus's; framing, CRCs and the EDCRC
    words are Mistral's).
 
-`--shell` (copying the HPS/DDR shell image, G3 section 6) is refused for now:
-it is work package H1's, and the opaque blocks of an unfit already carry
-the shell of a decoded design.
+`--shell` copies the HPS/DDR shell image (H1, docs/hps.md). unfit of a
+bitstream with the HPS configured writes `<prefix>.shell` and a `soc_system`
+cell instead of opaque HPS/DDR blocks; the `.pack`'s `meta shell` names that
+file, and a design with `soc_system` and no shell is refused.
 
 ## 7. Limits and open points
 
