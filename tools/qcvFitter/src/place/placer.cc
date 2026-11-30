@@ -524,6 +524,19 @@ void Placer::place_kept() {
     }
   }
   for (size_t l = 0; l < m.labs.size(); l++)
+    if (nalm[l] && !lab_ok(int(l)) && getenv("QCV_DEBUG_LAB")) {
+      for (int z = 0; z < 10; z++) {
+        int a = slot[l * 10 + z];
+        if (a < 0) continue;
+        const auto &S = m.reqs.sum[m.at[a].pack];
+        fprintf(stderr, "%s in:", m.atom_name(a).c_str());
+        for (auto n : S.in) fprintf(stderr, " %s", n >= 0 ? m.nl.nets[n].name.c_str() : "?");
+        fprintf(stderr, " | out:");
+        for (auto n : S.out) fprintf(stderr, " %s", n >= 0 ? m.nl.nets[n].name.c_str() : "?");
+        fprintf(stderr, "\n");
+      }
+    }
+  for (size_t l = 0; l < m.labs.size(); l++)
     if (nalm[l] && !lab_ok(int(l)))
       fail("place: input placement has an illegal LAB at " + std::to_string(m.labs[l].x) + "," +
            std::to_string(m.labs[l].y) + ": " + lst[sidx[l]].why());
@@ -1631,6 +1644,30 @@ void Placer::update_penalty() {
 
 // w.mv has been applied (positions updated); w.old holds the previous ones.
 double Placer::eval_delta(Worker &w) {
+  if (w.par) {
+    // Phase caches of nets not yet touched in this phase are filled from the
+    // positions before the move: the moved atoms go back to their old places
+    // for the fill (the move is already applied).
+    bool need = false;
+    for (const Mv &v : w.mv)
+      for (uint32_t k = m.an_begin[v.a]; k < m.an_begin[v.a + 1] && !need; k++)
+        need = w.lph[m.an[k]] != w.phase;
+    if (need) {
+      for (const Mv &v : w.old)
+        px[v.a] = v.x, py[v.a] = v.y;
+      for (const Mv &v : w.mv)
+        for (uint32_t k = m.an_begin[v.a]; k < m.an_begin[v.a + 1]; k++) {
+          int n = m.an[k];
+          if (w.lph[n] != w.phase) {
+            bb_full(n, w.lbb[n], &w);
+            w.lcost[n] = net_cost(n, w.lbb[n]);
+            w.lph[n] = w.phase;
+          }
+        }
+      for (const Mv &v : w.mv)
+        px[v.a] = v.x, py[v.a] = v.y;
+    }
+  }
   ++w.nstamp;
   w.touched.clear();
   for (size_t i = 0; i < w.mv.size(); i++) {

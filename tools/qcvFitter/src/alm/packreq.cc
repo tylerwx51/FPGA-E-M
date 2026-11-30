@@ -32,7 +32,7 @@ std::vector<Net> support_nets(const std::vector<int32_t> &in, uint64_t mask, con
   uint32_t s = lut_support(mask, n);
   for (int i = 0; i < n; i++) {
     int32_t net = in[idx ? idx[i] : i];
-    if (s >> i & 1 && net >= 0)
+    if (s >> i & 1 && net >= NET_FIRST_REAL) // constants take no pin
       v.push_back(net);
   }
   std::sort(v.begin(), v.end());
@@ -48,6 +48,7 @@ NetCtx::NetCtx(const Netlist &n) : nl(n) {
   global.assign(nn, 0);
   to_port.assign(nn, 0);
   absorbed.assign(n.cells.size(), 0);
+  share_net.assign(nn, 0);
   driver_cell.assign(nn, -1);
   for (size_t i = 0; i < nn; i++) {
     const qcv::Net &N = n.nets[i];
@@ -162,6 +163,8 @@ AlmReq make_req(const NetCtx &ctx, const ProtoAlm &a) {
       R.kind = HalfKind::ARITH;
       R.in0 = support_nets(H.in, H.mask & 0xffff, i0, 4);
       R.in1 = support_nets(H.in, H.mask >> 16 & 0xffff, i1, 4);
+      R.in1.erase(std::remove_if(R.in1.begin(), R.in1.end(), [&](Net n) { return ctx.share_net[n] != 0; }),
+                  R.in1.end());
     } else if (k == CellKind::MLAB) {
       R.kind = HalfKind::MLAB;
       q.mlab = true;
@@ -356,7 +359,14 @@ void absorb_from_pack(NetCtx &ctx, const PackedNetlist &p) {
   for (const PackedAlm &a : p.alms)
     for (const auto &n : a.absorbed) {
       int32_t c = ctx.nl.find_cell(n);
-      if (c < 0 || ctx.nl.cells[c].kind != CellKind::NOT)
+      if (c >= 0 && ctx.nl.cells[c].kind != CellKind::NOT) {
+        // Only unfit absorbs other cells: the share-out LUT of a shared adder half.
+        for (uint32_t k = ctx.nl.cells[c].pin_begin; k < ctx.nl.cells[c].pin_end; k++)
+          if (ctx.nl.pins[k].dir == PinDir::OUT && ctx.nl.pins[k].net >= NET_FIRST_REAL)
+            ctx.share_net[ctx.nl.pins[k].net] = 1;
+        continue;
+      }
+      if (c < 0)
         continue;
       int32_t q = ctx.nl.pin_net(uint32_t(c), "Q");
       if (q >= 0 && outside.count(ctx.nl.nets[q].name))

@@ -34,6 +34,8 @@ struct NetCtx {
   std::vector<uint8_t> to_port;      // per net: feeds a top-level output
   std::vector<uint8_t> absorbed;     // per cell: an absorbed NOT
   std::vector<int32_t> driver_cell;  // per net: driving cell or -1
+  std::vector<uint8_t> share_net;    // per net: driven by an absorbed share-out LUT (unfit's shared
+                                     // arithmetic): an ALM-internal chain like the carry, never a pin
 
   explicit NetCtx(const Netlist &n);
   void absorb_not(uint32_t cell);
