@@ -290,6 +290,10 @@ pin LAB.88.36.4:F0             # block input this net reaches
   some of its pins. A pin is routed when the routing node behind it,
   `pnode_to_rnode`, is in the tree.
 - `L` on a net means locked: the router must not rip it up.
+- `region=<name>` on a net line (`net <name> [L] [region=<name>]`) confines
+  every routing node of the net to that region (by the node's x, y); nets
+  without it fall under `default-region`. For the router, `bpin <net> <node>
+  in` is an extra source of the net and `bpin ... out` a node it must reach.
 - Net names are netlist net names. `qcvfitter rbf2route` exports a Quartus
   bitstream's routing with names `$phys:<root node>` and `netlist -`, as
   reference data. `qcvfitter unfit` exports it with netlist names
@@ -387,7 +391,8 @@ directly, and qcvFitter compiles them from `tools/qfit/src`. The layer adds:
    the clock-mux output; its input is the input net's pin line on that
    block (`CLKPIN.n`, `CLKIN.n` or `PLLIN.n`), from which asm sets
    `INPUT_SEL[k]`. Global and regional clock trees are ordinary `.route`
-   nets rooted at the mux output node.
+   nets rooted at the mux output node; K4 routes them through the clock
+   network (docs/router.md).
 6. **HPS (`soc_system`).** The top-level DDR ports have no `.qsf` location
    because they are HPS-dedicated pins. How the black box maps to HPS blocks
    and pins is H2's.

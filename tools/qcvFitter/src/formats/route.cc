@@ -13,15 +13,18 @@ RouteFile parse_route(std::string_view text, const std::string &file) {
   while (lr.next()) {
     const auto &t = lr.tok();
     if (t[0] == "net") {
-      if (t.size() != 2 && t.size() != 3)
-        lr.error("net <name> [L]");
+      if (t.size() < 2 || t.size() > 4)
+        lr.error("net <name> [L] [region=<name>]");
       r.nets.emplace_back();
       cur = &r.nets.back();
       cur->name = unescape_name(t[1]);
-      if (t.size() == 3) {
-        if (t[2] != "L")
-          lr.error("unknown net flag '" + std::string(t[2]) + "'");
-        cur->locked = true;
+      for (size_t k = 2; k < t.size(); k++) {
+        if (t[k] == "L" && !cur->locked)
+          cur->locked = true;
+        else if (t[k].substr(0, 7) == "region=" && t[k].size() > 7 && cur->region.empty())
+          cur->region = unescape_name(t[k].substr(7));
+        else
+          lr.error("unknown net flag '" + std::string(t[k]) + "'");
       }
       idx.clear();
       continue;
@@ -82,6 +85,10 @@ std::string write_route(const RouteFile &r) {
     append_escaped(o, n.name);
     if (n.locked)
       o += " L";
+    if (!n.region.empty()) {
+      o += " region=";
+      append_escaped(o, n.region);
+    }
     o += '\n';
     for (size_t i = 0; i < n.nodes.size(); i++) {
       o += node_name(n.nodes[i]);
