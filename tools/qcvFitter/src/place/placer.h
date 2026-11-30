@@ -47,7 +47,12 @@ struct Options {
   double lab_swap_prob = 0.1;   // E2: share of moves that swap whole LAB contents
   int qp_rounds = 30;           // analytic start: quadratic solve + spread rounds
   double qp_growth = 1.3;       // anchor weight growth per round
+  bool qp_hier = false;         // analytic start: keep module instances together (labels; see placer.md)
   bool refine = false;          // input positions without L are a starting point, not kept
+  // A .pack read back from a Quartus bitstream by unfit: chains derived from
+  // the netlist, ALMs the model rejects kept without LAB constraints, opaque
+  // LAB/MLAB blocks fixed with their tiles closed to ALMs (docs/placer.md).
+  bool unfit_pack = false;
   bool quench_only = false;     // skip annealing, run the greedy final pass only
   int threads = 1;              // reserved; the annealer is single-threaded (docs/placer.md)
   bool verbose = true;
@@ -78,6 +83,7 @@ struct Result {
   PlaceFile place;                      // every kept object placed
   // Report numbers.
   size_t alms = 0, blocks = 0, labs_used = 0, chains = 0, groups = 0, fixed = 0;
+  size_t unconstrained_alms = 0;        // unfit_pack: ALMs the model rejects, placed without LAB constraints
   std::vector<int> alms_per_lab;        // histogram, index = ALMs in the LAB (0..10)
   size_t region_labs = 0;               // LAB tiles of the ALMs' region, when they all share one
   std::string region_name;
@@ -89,7 +95,8 @@ struct Result {
   double cong_mean = 0, cong_peak_rel = 0;
   double cost = 0;
   double secs_total = 0, secs_init = 0, secs_anneal = 0;
-  uint64_t moves = 0, accepted = 0;
+  uint64_t moves = 0, evaluated = 0, accepted = 0;
+  uint64_t no_prop = 0, outside = 0, illegal = 0;
   double moves_per_sec = 0;
   int nets = 0;
   std::vector<TempRow> rows;
@@ -127,6 +134,9 @@ struct CheckReport {
 };
 CheckReport check(Device &dev, const Netlist &nl, const PackedNetlist &pack, const PlaceFile &pl,
                   const CheckOptions &opt);
+
+// --only matching: the cell's name or its instance path + "." starts with a prefix.
+bool only_match(const Netlist &nl, const std::vector<std::string> &only, const std::string &cell);
 
 // Reads a Quartus .pin file: port bit -> pin name, for user-assigned and
 // fitter-assigned pins.

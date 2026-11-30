@@ -44,6 +44,9 @@ struct Model {
   const PackedNetlist &pk;
   alm::PackReqs reqs;
   int W = 0, H = 0;
+  bool strict = true;                         // reject packs with ALMs the legality model rejects
+  bool derive_chains = false;                 // no chain lines in the pack: derive chains from CO -> CI
+  int derived_chains = 0;
 
   std::vector<Atom> at;
   std::vector<int32_t> alm_atom, blk_atom;    // pack index -> atom, -1 if filtered out

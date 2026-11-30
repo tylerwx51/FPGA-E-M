@@ -56,16 +56,11 @@ CheckReport check(Device &dev, const Netlist &nl, const PackedNetlist &pack, con
     blk_i[pack.blocks[i].name] = int(i);
 
   // Kept objects (--only), chains and groups as a whole.
-  auto kept_name = [&](const std::string &n) {
+  auto kept_name = [&](const std::string &n, bool use_only) {
     for (const auto &p : opt.exclude)
       if (n.rfind(p, 0) == 0)
         return false;
-    if (opt.only.empty())
-      return true;
-    for (const auto &p : opt.only)
-      if (n.rfind(p, 0) == 0)
-        return true;
-    return false;
+    return !use_only || only_match(nl, opt.only, n);
   };
   std::vector<char> keep_a(pack.alms.size()), keep_b(pack.blocks.size());
   for (size_t i = 0; i < pack.alms.size(); i++) {
@@ -75,7 +70,11 @@ CheckReport check(Device &dev, const Netlist &nl, const PackedNetlist &pack, con
         fc = c;
         break;
       }
-    keep_a[i] = kept_name(fc);
+    bool any = opt.only.empty();
+    for (const auto &c : pack.alms[i].cell)
+      if (!c.empty() && only_match(nl, opt.only, c))
+        any = true;
+    keep_a[i] = any && kept_name(fc, false);
   }
   auto whole = [&](const std::vector<std::string> &mem) {
     bool any = false;
@@ -95,7 +94,7 @@ CheckReport check(Device &dev, const Netlist &nl, const PackedNetlist &pack, con
         fc = r.second;
         break;
       }
-    keep_b[i] = kept_name(fc) && std::find(opt.skip_types.begin(), opt.skip_types.end(), pack.blocks[i].type) ==
+    keep_b[i] = kept_name(fc, true) && std::find(opt.skip_types.begin(), opt.skip_types.end(), pack.blocks[i].type) ==
                                      opt.skip_types.end();
   }
 

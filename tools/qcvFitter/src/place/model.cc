@@ -22,11 +22,14 @@ float fanout_q(int pins) {
   return 2.7933f + 0.02616f * float(pins - 50);
 }
 
-static bool keep_name(const std::vector<std::string> &only, const std::string &n) {
+// --only: a cell matches a prefix by its name or by its instance path + ".".
+bool only_match(const Netlist &nl, const std::vector<std::string> &only, const std::string &cell) {
   if (only.empty())
     return true;
+  int32_t ci = nl.find_cell(cell);
+  std::string path = ci >= 0 ? nl.instances[nl.cells[ci].inst].path + "." : std::string();
   for (const auto &p : only)
-    if (n.compare(0, p.size(), p) == 0)
+    if (cell.compare(0, p.size(), p) == 0 || (!path.empty() && path.compare(0, p.size(), p) == 0))
       return true;
   return false;
 }
@@ -40,7 +43,7 @@ void Model::build_atoms(const std::vector<std::string> &only, const std::vector<
     return false;
   };
   reqs = alm::load_pack_reqs(nl, pk);
-  if (!reqs.bad.empty())
+  if (strict && !reqs.bad.empty())
     throw Error("place: the pack has ALMs the legality model rejects, first: " + reqs.bad[0]);
   std::unordered_map<std::string, int32_t> alm_idx;
   alm_idx.reserve(pk.alms.size() * 2);
@@ -55,7 +58,12 @@ void Model::build_atoms(const std::vector<std::string> &only, const std::vector<
   // Which ALMs are kept: by the first cell's name; chains and groups as a whole.
   std::vector<uint8_t> keep(pk.alms.size(), 0);
   for (size_t i = 0; i < pk.alms.size(); i++)
-    keep[i] = keep_name(only, first_cell(pk.alms[i])) && !excluded(first_cell(pk.alms[i]));
+    keep[i] = !excluded(first_cell(pk.alms[i])) && (only.empty() || [&] {
+                for (const auto &c : pk.alms[i].cell)
+                  if (!c.empty() && only_match(nl, only, c))
+                    return true;
+                return false;
+              }());
   auto members = [&](const std::vector<std::string> &names) {
     std::vector<int32_t> v;
     for (const auto &n : names) {
@@ -71,6 +79,47 @@ void Model::build_atoms(const std::vector<std::string> &only, const std::vector<
     pchains.push_back(members(c.alms));
   for (const auto &g : pk.labs)
     pgroups.push_back(members(g.alms));
+  derived_chains = 0;
+  if (derive_chains && pchains.empty()) {
+    // A .pack without chain lines (unfit writes none: the chain is implicit
+    // in Quartus's placement): chains from the netlist, adder CO -> next ALM's CI.
+    std::vector<int32_t> alm_of_cell(nl.cells.size(), -1);
+    for (size_t i = 0; i < pk.alms.size(); i++)
+      for (int sl : {SLOT_T_ARITH, SLOT_B_ARITH})
+        if (!pk.alms[i].cell[sl].empty()) {
+          int32_t ci = nl.find_cell(pk.alms[i].cell[sl]);
+          if (ci >= 0)
+            alm_of_cell[ci] = int32_t(i);
+        }
+    std::vector<int32_t> next(pk.alms.size(), -1);
+    std::vector<uint8_t> has_prev(pk.alms.size(), 0), arith(pk.alms.size(), 0);
+    for (size_t c = 0; c < nl.cells.size(); c++) {
+      int32_t i = alm_of_cell[c];
+      if (i < 0)
+        continue;
+      arith[i] = 1;
+      int32_t co = nl.pin_net(uint32_t(c), "CO");
+      if (co < NET_FIRST_REAL)
+        continue;
+      const qcv::Net &N = nl.nets[co];
+      for (uint32_t k = N.sink_begin; k < N.sink_end; k++) {
+        const Pin &sp = nl.pins[nl.sinks[k]];
+        int32_t j = alm_of_cell[sp.cell];
+        if (j >= 0 && j != i && nl.port_names[sp.port] == "CI" && next[i] < 0 && !has_prev[j]) {
+          next[i] = j;
+          has_prev[j] = 1;
+        }
+      }
+    }
+    for (size_t i = 0; i < pk.alms.size(); i++)
+      if (arith[i] && !has_prev[i] && next[i] >= 0) {
+        std::vector<int32_t> v;
+        for (int32_t j = int32_t(i); j >= 0 && v.size() < 100000; j = next[j])
+          v.push_back(j);
+        pchains.push_back(v);
+        derived_chains++;
+      }
+  }
   for (auto *set : {&pchains, &pgroups})
     for (auto &v : *set) {
       bool any = false;
@@ -141,7 +190,7 @@ void Model::build_atoms(const std::vector<std::string> &only, const std::vector<
         fc = r.second;
         break;
       }
-    if (!keep_name(only, fc.empty() ? b.name : fc) || excluded(fc.empty() ? b.name : fc) ||
+    if (!only_match(nl, only, fc.empty() ? b.name : fc) || excluded(fc.empty() ? b.name : fc) ||
         std::find(skip_types.begin(), skip_types.end(), b.type) != skip_types.end())
       continue;
     block_type_t bt;
@@ -306,6 +355,7 @@ void Model::build_device() {
 
 WlStats measure(Device &dev, const Netlist &nl, const PackedNetlist &pack, const PlaceFile &pl) {
   Model m(dev, nl, pack);
+  m.strict = false; // only connectivity is needed (e.g. a Quartus fit read back by unfit)
   m.build_atoms({});
   m.build_nets();
   std::vector<int> x(m.at.size(), -1), y(m.at.size(), -1);

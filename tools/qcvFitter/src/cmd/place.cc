@@ -30,13 +30,14 @@ const char *usage =
     "  --fixed in.place         fixed objects (L), partial placement, regions\n"
     "  --origin X,Y             origin for a relative --fixed file\n"
     "  --refine                 objects placed in --fixed without L are starting points, not kept\n"
+    "  --unfit-pack             the pack comes from unfit: derive chains, tolerate model-rejected ALMs\n"
     "  --region X0,Y0,X1,Y1     confine ALMs, M10K and DSP blocks (repeat for a union)\n"
     "  --only PREFIX            place only objects whose first cell starts with PREFIX (repeatable)\n"
     "  --exclude PREFIX         leave objects whose first cell starts with PREFIX unplaced (repeatable)\n"
     "  --skip-type T,...        leave blocks of these types unplaced (types without modelled sites)\n"
     "  --sta f                  net criticalities (else the built-in estimate)\n"
     "  --cong f                 router feedback: 'tile X Y V' / 'node NAME [V]' lines\n"
-    "  --inner F --t0 F --t0-acc F --rlim F --timing-weight F --crit-exp F --cong-weight F --cong-target F --lab-swap F --qp-rounds N --qp-growth F\n"
+    "  --inner F --t0 F --t0-acc F --rlim F --timing-weight F --crit-exp F --cong-weight F --cong-target F --lab-swap F --qp-rounds N --qp-growth F --qp-hier\n"
     "  --quench-only            greedy pass only (with --fixed --refine)\n"
     "  --out-origin X,Y         write the result relative to this origin\n"
     "  --report f               report and per-temperature table\n"
@@ -105,6 +106,8 @@ int cmd_place(int argc, char **argv) {
       origin = val();
     else if (a == "--refine")
       opt.refine = true;
+    else if (a == "--unfit-pack")
+      opt.unfit_pack = true;
     else if (a == "--region") {
       auto v = split(val(), ',');
       int64_t c[4];
@@ -132,6 +135,8 @@ int cmd_place(int argc, char **argv) {
       opt.qp_rounds = int(num());
     else if (a == "--qp-growth")
       opt.qp_growth = num();
+    else if (a == "--qp-hier")
+      opt.qp_hier = true;
     else if (a == "--t0-acc")
       opt.t0_acc = num();
     else if (a == "--rlim")

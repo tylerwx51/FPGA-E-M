@@ -122,6 +122,8 @@ struct Worker {
   std::vector<uint32_t> lph;
   std::vector<int32_t> movers;
   uint64_t accepted = 0;
+  uint64_t evaluated = 0; // moves that were legal and costed (the acceptance rate's base, as VPR)
+  uint64_t no_prop = 0, outside = 0, illegal = 0; // why the others were not
 };
 
 class Placer {
@@ -181,6 +183,13 @@ private:
   void analytic(const std::vector<std::vector<int32_t>> &ua, const std::vector<int> &usz, std::vector<double> &ux,
                 std::vector<double> &uy, std::vector<int> &tgx, std::vector<int> &tgy);
   void tiles_near(int x, int y, int region, std::vector<int32_t> &out) const;
+  std::string inst_key(int32_t a) const { // depth-2 instance of the atom's first cell
+    int c = m.at[a].first_cell;
+    return c >= 0 ? m.nl.instance_prefix(m.nl.cells[c].inst, 2) : std::string();
+  }
+  std::vector<int32_t> label;          // qp_hier: module label per atom (see make_labels)
+  std::vector<std::string> label_name;
+  void make_labels();
   std::vector<int32_t> btgt;          // block: analytic target x*1024+y, -1 none
   // Greedy LAB clustering of free ALMs; with seeds (the ALMs of chains' last
   // LABs), first fills those LABs (fill_out[i]).
@@ -224,6 +233,9 @@ private:
   bool propose_alm(Worker &w, int a, int r);
   bool propose_span(Worker &w, int a, int r, bool need_mlab);
   bool propose_chain_slots(Worker &w, int a, int r);
+  bool propose_chain_swap(Worker &w, int a, int r);
+  std::vector<std::vector<int32_t>> chains_by_len; // chain indices per length
+  size_t n_movable = 0;                             // movable atoms (the schedule's N)
   bool propose_block(Worker &w, int a, int r);
   int chain_slot(int hx, int hy, int z0, int i) const {
     int k = z0 + i;
@@ -350,7 +362,7 @@ void Placer::setup_pads() {
       continue;
     // Port bit name: the net on the pad cell's PAD pin.
     std::string port;
-    int32_t pn = m.nl.pin_net(uint32_t(a.first_cell), "PAD");
+    int32_t pn = a.first_cell >= 0 ? m.nl.pin_net(uint32_t(a.first_cell), "PAD") : -1; // opaque pads have no cell
     if (pn >= NET_FIRST_REAL)
       port = m.nl.nets[pn].name;
     std::string std_;
@@ -474,6 +486,12 @@ std::vector<std::vector<int32_t>> Placer::cluster(const std::vector<int32_t> &al
     elig[a] = 1;
   std::vector<int32_t> cand;
   size_t fillp = 0;
+  // With qp_hier, a LAB only combines ALMs of one depth-2 instance (so that
+  // the analytic start can keep instances together).
+  std::vector<int32_t> key(m.at.size(), 0);
+  if (o.qp_hier && !label.empty())
+    key = label;
+  int32_t cur_key = 0;
   // Grows one LAB: st/mem hold what is already in it; adds ALMs of `alms`.
   auto grow = [&](alm::LabState &st, std::vector<int32_t> &mem, std::vector<int32_t> &added, int limit) {
     auto attract = [&](int32_t a) {
@@ -485,7 +503,7 @@ std::vector<std::vector<int32_t>> Placer::cluster(const std::vector<int32_t> &al
         float w = 1.f / float(fan - 1);
         for (uint32_t j = m.np_begin[n]; j < m.np_begin[n + 1]; j++) {
           int32_t b = m.np[j];
-          if (!elig[b] || done[b])
+          if (!elig[b] || done[b] || key[b] != cur_key)
             continue;
           if (gain[b] == 0.f)
             cand.push_back(b);
@@ -522,7 +540,7 @@ std::vector<std::vector<int32_t>> Placer::cluster(const std::vector<int32_t> &al
       bool got = false;
       for (size_t p = fillp; p < alms.size() && tries < 400; p++) {
         int32_t b = alms[p];
-        if (done[b])
+        if (done[b] || key[b] != cur_key)
           continue;
         tries++;
         if (st.try_add(m.reqs.sum[m.at[b].pack])) {
@@ -545,6 +563,7 @@ std::vector<std::vector<int32_t>> Placer::cluster(const std::vector<int32_t> &al
   for (size_t i = 0; i < seeds.size(); i++) {
     alm::LabState st(true);
     std::vector<int32_t> mem = seeds[i];
+    cur_key = key[seeds[i][0]];
     for (int32_t a : mem)
       st.add(m.reqs.sum[m.at[a].pack]);
     grow(st, mem, fill_out[i], 10);
@@ -555,6 +574,7 @@ std::vector<std::vector<int32_t>> Placer::cluster(const std::vector<int32_t> &al
       continue;
     alm::LabState st(true);
     std::vector<int32_t> mem, added;
+    cur_key = key[seed];
     st.add(m.reqs.sum[m.at[seed].pack]);
     mem.push_back(seed);
     done[seed] = 1;
@@ -611,6 +631,11 @@ void Placer::initial() {
       free_by_region[a.region].push_back(int32_t(ai));
   }
   size_t nchain_units = units.size();
+  if (o.qp_hier) {
+    make_labels();
+    for (auto &kv : free_by_region)
+      std::stable_sort(kv.second.begin(), kv.second.end(), [&](int32_t a, int32_t b) { return label[a] < label[b]; });
+  }
   for (auto &kv : free_by_region) {
     // Chains' last LABs in this region are filled first (chain_fill).
     std::vector<std::vector<int32_t>> seeds, fills;
@@ -775,8 +800,11 @@ void Placer::initial() {
       loose = u.fill;
       u.fill.clear();
     }
-    for (size_t k = 0; k < near.size() && !placed; k++) {
-      int l = near[k];
+    // Chains try head ALM 0 and, with chain_mid, ALM 5 on each tile.
+    size_t nh = u.kind == 1 && o.chain_mid ? 2 : 1;
+    for (size_t k = 0; k < near.size() * nh && !placed; k++) {
+      int l = near[k / nh];
+      int z0 = int(k % nh) * 5;
       const LabTile &t = m.labs[l];
       sl.clear();
       if (u.kind == 0) {
@@ -786,9 +814,9 @@ void Placer::initial() {
           sl.push_back(l * 10 + int(i));
       } else if (u.kind == 1) {
         for (size_t i = 0; i < u.alms.size(); i++)
-          sl.push_back(chain_slot(t.x, t.y, 0, int(i)));
+          sl.push_back(chain_slot(t.x, t.y, z0, int(i)));
         for (size_t i = 0; i < u.fill.size(); i++)
-          sl.push_back(chain_slot(t.x, t.y, 0, int(u.alms.size() + i)));
+          sl.push_back(chain_slot(t.x, t.y, z0, int(u.alms.size() + i)));
       } else {
         if (10 - nalm[l] < int(u.alms.size()))
           continue;
@@ -811,14 +839,16 @@ void Placer::initial() {
         loose = u.fill;
         u.fill.clear();
       }
-      for (size_t k = 0; k < near.size() && !placed; k++) {
-        int l = near[k];
+      size_t nh2 = u.kind == 1 && o.chain_mid ? 2 : 1;
+      for (size_t k = 0; k < near.size() * nh2 && !placed; k++) {
+        int l = near[k / nh2];
+        int z0 = int(k % nh2) * 5;
         const LabTile &t = m.labs[l];
         if (u.kind == 0 && m.group_mlab[m.at[u.alms[0]].group] && !t.mlab)
           continue;
         sl.clear();
         for (size_t i = 0; i < u.alms.size(); i++)
-          sl.push_back(u.kind == 1 ? chain_slot(t.x, t.y, 0, int(i)) : l * 10 + int(i));
+          sl.push_back(u.kind == 1 ? chain_slot(t.x, t.y, z0, int(i)) : l * 10 + int(i));
         placed = put_evicting(u.alms, sl);
       }
     }
@@ -868,6 +898,80 @@ void Placer::initial() {
     }
   }
   place_blocks();
+}
+
+// Module labels for the analytic start: the depth-2 instance of each atom's
+// first cell; atoms whose instance is the parent of other instances (the
+// top, or "u_core" holding "u_core.g_eng[k]") are unlabelled, because the
+// name heuristic files generated cells there (formats.md 1). They take the
+// majority label of their net neighbours (nets of <= 32 pins), repeatedly.
+void Placer::make_labels() {
+  size_t na = m.at.size();
+  std::map<std::string, int32_t> ids;
+  std::vector<std::string> keys(na);
+  for (size_t a = 0; a < na; a++)
+    keys[a] = inst_key(int32_t(a));
+  for (size_t a = 0; a < na; a++)
+    ids.emplace(keys[a], 0);
+  int32_t n = 0;
+  label_name.clear();
+  for (auto &kv : ids) {
+    kv.second = n++;
+    label_name.push_back(kv.first);
+  }
+  std::vector<uint8_t> parent(label_name.size(), 0);
+  for (size_t i = 0; i < label_name.size(); i++)
+    for (size_t j = 0; j < label_name.size(); j++)
+      if (i != j && (label_name[i].empty() ||
+                     label_name[j].compare(0, label_name[i].size() + 1, label_name[i] + ".") == 0))
+        parent[i] = 1;
+  label.assign(na, -1);
+  std::vector<size_t> open;
+  for (size_t a = 0; a < na; a++) {
+    int32_t id = ids[keys[a]];
+    if (parent[id])
+      open.push_back(a);
+    else
+      label[a] = id;
+  }
+  std::vector<double> score(label_name.size(), 0.0);
+  std::vector<int32_t> seen;
+  for (int sweep = 0; sweep < 20; sweep++) {
+    size_t changed = 0;
+    for (size_t a : open) {
+      seen.clear();
+      for (uint32_t k = m.an_begin[a]; k < m.an_begin[a + 1]; k++) {
+        int nn = m.an[k];
+        uint32_t f = m.np_begin[nn + 1] - m.np_begin[nn];
+        if (f > 32)
+          continue;
+        for (uint32_t j = m.np_begin[nn]; j < m.np_begin[nn + 1]; j++) {
+          int32_t l = label[m.np[j]];
+          if (l < 0 || m.np[j] == int32_t(a))
+            continue;
+          if (score[l] == 0.0)
+            seen.push_back(l);
+          score[l] += 1.0 / double(f - 1);
+        }
+      }
+      int32_t best = label[a];
+      double bs = 0;
+      for (int32_t l : seen)
+        if (score[l] > bs || (score[l] == bs && l < best))
+          bs = score[l], best = l;
+      for (int32_t l : seen)
+        score[l] = 0.0;
+      if (best != label[a] && best >= 0) {
+        label[a] = best;
+        changed++;
+      }
+    }
+    if (!changed)
+      break;
+  }
+  for (size_t a : open)
+    if (label[a] < 0)
+      label[a] = ids[keys[a]];
 }
 
 // LAB tiles of a region ordered by ring distance from (x, y).
@@ -975,6 +1079,7 @@ void Placer::analytic(const std::vector<std::vector<int32_t>> &ua, const std::ve
       X[centre[n]] = sx / k, Y[centre[n]] = sy / k;
     }
   std::vector<double> ax(nu), ay(nu);
+  std::vector<int> grank; // instance rank per unit (qp_hier), empty if unused
   auto solve = [&](std::vector<double> &x, const std::vector<double> &diag, const std::vector<double> &rhs) {
     size_t N = x.size();
     std::vector<double> r(N), z(N), p(N), q(N);
@@ -1033,6 +1138,68 @@ void Placer::analytic(const std::vector<std::vector<int32_t>> &ua, const std::ve
     solve(Y, diag, by);
     for (size_t u = 0; u < nu; u++)
       ux[u] = X[u], uy[u] = Y[u];
+    if (round == 0 && o.qp_hier) {
+      grank.assign(nu, 0);
+      // Symmetry break: identical module instances solve to the same spot,
+      // and spreading by coordinate would interleave them. The first spread
+      // sorts by (rank of the unit's depth-2 instance, solved position), so
+      // each instance gets a contiguous area; later rounds refine it.
+      std::map<std::string, int> gid;
+      std::vector<int> ug(nu);
+      for (size_t u = 0; u < nu; u++) {
+        int a = ua[u][0];
+        std::string key = label.empty() ? inst_key(a) : label_name[label[a]];
+        ug[u] = gid.emplace(key, int(gid.size())).first->second;
+      }
+      if (gid.size() > 1) {
+        std::vector<double> gx(gid.size(), 0), gy(gid.size(), 0);
+        std::vector<int> gn(gid.size(), 0);
+        for (size_t u = 0; u < nu; u++)
+          gx[ug[u]] += ux[u], gy[ug[u]] += uy[u], gn[ug[u]]++;
+        std::vector<int> ord(gid.size());
+        std::iota(ord.begin(), ord.end(), 0);
+        std::vector<std::string> names(gid.size());
+        for (auto &kv : gid)
+          names[kv.second] = kv.first;
+        // Natural order of names ("g_eng[2]" before "g_eng[10]") breaks ties.
+        auto natless = [](const std::string &a, const std::string &b) {
+          size_t i = 0, j = 0;
+          while (i < a.size() && j < b.size()) {
+            if (isdigit((unsigned char)a[i]) && isdigit((unsigned char)b[j])) {
+              size_t i2 = i, j2 = j;
+              while (i2 < a.size() && isdigit((unsigned char)a[i2]))
+                i2++;
+              while (j2 < b.size() && isdigit((unsigned char)b[j2]))
+                j2++;
+              long va = std::stol(a.substr(i, i2 - i)), vb = std::stol(b.substr(j, j2 - j));
+              if (va != vb)
+                return va < vb;
+              i = i2, j = j2;
+            } else {
+              if (a[i] != b[j])
+                return a[i] < b[j];
+              i++, j++;
+            }
+          }
+          return a.size() - i < b.size() - j;
+        };
+        std::stable_sort(ord.begin(), ord.end(), [&](int a, int b) {
+          double ka = (gx[a] + gy[a]) / gn[a], kb = (gx[b] + gy[b]) / gn[b];
+          if (std::fabs(ka - kb) > 1e-6)
+            return ka < kb;
+          return natless(names[a], names[b]);
+        });
+        std::vector<int> rank(gid.size());
+        for (size_t k = 0; k < ord.size(); k++)
+          rank[ord[k]] = int(k);
+        for (size_t u = 0; u < nu; u++)
+          grank[u] = rank[ug[u]];
+      }
+    }
+    // Spread keys: the instance rank first (if any), then the solved position.
+    if (!grank.empty())
+      for (size_t u = 0; u < nu; u++)
+        ux[u] = X[u] + 1e6 * grank[u], uy[u] = Y[u] + 1e6 * grank[u];
     // Spread: recursive bisection per region over free LAB capacity.
     std::map<int, std::vector<int32_t>> by_region;
     for (size_t u = 0; u < nu; u++)
@@ -1116,6 +1283,29 @@ void Placer::analytic(const std::vector<std::vector<int32_t>> &ua, const std::ve
         size_t k = 0;
         while (k < v.size() && acc + usz[v[k]] / 2.0 <= want)
           acc += usz[v[k++]];
+        if (!grank.empty() && grank[v.front()] != grank[v.back()]) {
+          // Several instances: cut at the instance boundary nearest the
+          // capacity split, then size the cut to the two parts.
+          size_t best_k = 0;
+          double best_d = 1e18, a2 = 0;
+          for (size_t j = 1; j < v.size(); j++) {
+            a2 += usz[v[j - 1]];
+            if (grank[v[j]] != grank[v[j - 1]] && std::fabs(a2 - want) < best_d)
+              best_d = std::fabs(a2 - want), best_k = j;
+          }
+          if (best_k > 0) {
+            k = best_k;
+            double sl = 0;
+            for (size_t j = 0; j < k; j++)
+              sl += usz[v[j]];
+            double target = C * sl / S, bd = 1e18;
+            for (int c = lo; c < hi; c++) {
+              double cl2 = vert ? cap(x0, y0, c, y1) : cap(x0, y0, x1, c);
+              if (std::fabs(cl2 - target) < bd)
+                bd = std::fabs(cl2 - target), cut = c;
+            }
+          }
+        }
         std::vector<int32_t> a(v.begin(), v.begin() + k), b(v.begin() + k, v.end());
         if (vert) {
           split(a, x0, y0, cut, y1);
@@ -1298,13 +1488,15 @@ void Placer::update_penalty() {
   std::vector<double> util(size_t(W) * H, 0.0);
   double usum = 0;
   int ucnt = 0;
-  for (const LabTile &lt : m.labs) {
+  for (size_t l = 0; l < m.labs.size(); l++) {
+    const LabTile &lt = m.labs[l];
+    if (m.lab_at(lt.x, lt.y) != int(l)) // closed tile (unfit_pack)
+      continue;
     size_t t = size_t(lt.x) * H + lt.y;
     double uh = dh[size_t(lt.x) * H1 + lt.y] / std::max(cap.h[t], cap_floor_h);
     double uv = dv[size_t(lt.x) * H1 + lt.y] / std::max(cap.v[t], cap_floor_v);
     util[t] = std::max(uh, uv);
     cong_peak = std::max(cong_peak, util[t]);
-    int l = m.lab_at(lt.x, lt.y);
     if (nalm[l]) { // mean over occupied LABs (a region leaves the rest empty)
       usum += util[t];
       ucnt++;
@@ -1573,17 +1765,24 @@ bool Placer::propose_alm(Worker &w, int a, int r) {
   if (!region_ok(a, tx, ty))
     return false;
   int l = m.lab_at(tx, ty);
-  int z = int(w.rng.below(10));
-  int b = slot[size_t(l) * 10 + z];
-  w.mv.clear();
-  w.mv.push_back({a, int16_t(tx), int16_t(ty), int16_t(z), l});
-  if (b >= 0) {
-    const Atom &B = m.at[b];
-    if (!movable[b] || B.chain >= 0 || B.group >= 0 || !region_ok(b, px[a], py[a]))
-      return false;
-    w.mv.push_back({b, px[a], py[a], pz[a], loc[a]});
+  // From a random slot, the first that is empty or holds a swappable ALM
+  // (chain and group members and fixed ALMs stay).
+  int z0 = int(w.rng.below(10));
+  for (int k = 0; k < 10; k++) {
+    int z = (z0 + k) % 10;
+    int b = slot[size_t(l) * 10 + z];
+    if (b >= 0) {
+      const Atom &B = m.at[b];
+      if (!movable[b] || B.chain >= 0 || B.group >= 0 || !region_ok(b, px[a], py[a]))
+        continue;
+    }
+    w.mv.clear();
+    w.mv.push_back({a, int16_t(tx), int16_t(ty), int16_t(z), l});
+    if (b >= 0)
+      w.mv.push_back({b, px[a], py[a], pz[a], loc[a]});
+    return true;
   }
-  return true;
+  return false;
 }
 
 // Swaps the contents of a run of LAB tiles in one column (rows ylo..yhi,
@@ -1706,6 +1905,37 @@ bool Placer::propose_chain_slots(Worker &w, int a, int r) {
   return true;
 }
 
+// Two chains of the same length trade slots (ALM i of one takes the slot of
+// ALM i of the other); the other ALMs of their LABs stay.
+bool Placer::propose_chain_swap(Worker &w, int a, int r) {
+  int c = m.at[a].chain;
+  const auto &ca = m.chains[c];
+  const auto &cand = chains_by_len[ca.size()];
+  if (cand.size() < 2)
+    return false;
+  int ha = ca[0];
+  for (int tries = 0; tries < 6; tries++) {
+    int d = cand[w.rng.below(uint32_t(cand.size()))];
+    if (d == c)
+      continue;
+    const auto &cb = m.chains[d];
+    int hb = cb[0];
+    if (std::abs(px[hb] - px[ha]) > r || std::abs(py[hb] - py[ha]) > r || !movable[hb] ||
+        pz[hb] != pz[ha]) // same head slot keeps both heads legal in any mode
+      continue;
+    w.mv.clear();
+    bool ok = true;
+    for (size_t i = 0; i < ca.size() && ok; i++) {
+      int x = ca[i], y = cb[i];
+      ok = region_ok(x, px[y], py[y]) && region_ok(y, px[x], py[x]);
+      w.mv.push_back({x, px[y], py[y], pz[y], loc[y]});
+      w.mv.push_back({y, px[x], py[x], pz[x], loc[x]});
+    }
+    return ok;
+  }
+  return false;
+}
+
 bool Placer::propose_block(Worker &w, int a, int r) {
   SiteType &st = m.stypes[m.at[a].stype];
   int cx = px[a], cy = py[a];
@@ -1755,7 +1985,10 @@ bool Placer::propose(Worker &w, int r) {
   if (o.e1)
     return propose_span(w, a, r, false);
   if (A.chain >= 0) {
-    if ((o.chain_fill || o.chain_mid) && w.rng.below(2))
+    uint32_t k = w.rng.below(3);
+    if (k == 0)
+      return propose_chain_swap(w, a, r);
+    if (k == 1 && (o.chain_fill || o.chain_mid))
       return propose_chain_slots(w, a, r);
     return propose_span(w, a, r, false);
   }
@@ -1765,15 +1998,22 @@ bool Placer::propose(Worker &w, int r) {
 }
 
 bool Placer::try_move(Worker &w, int r, double t) {
-  if (!propose(w, r))
+  if (!propose(w, r)) {
+    w.no_prop++;
     return false;
+  }
   if (w.par) // every atom the move touches is this worker's and stays in its strip
     for (const Mv &v : w.mv)
-      if (owner[v.a] != w.id || v.x < w.x0 || v.x > w.x1 || v.y < w.y0 || v.y > w.y1)
+      if (owner[v.a] != w.id || v.x < w.x0 || v.x > w.x1 || v.y < w.y0 || v.y > w.y1) {
+        w.outside++;
         return false;
-  if (!apply(w))
+      }
+  if (!apply(w)) {
+    w.illegal++;
     return false;
+  }
   double d = eval_delta(w);
+  w.evaluated++;
   bool acc = d <= 0 || (t > 0 && w.rng.uni() < std::exp(-d / t));
   if (acc)
     commit_delta(w);
@@ -1786,7 +2026,7 @@ bool Placer::try_move(Worker &w, int r, double t) {
 // ------------------------------------------------------------------ anneal
 
 void Placer::anneal() {
-  size_t N = movers.size();
+  size_t N = n_movable;
   if (N == 0)
     return;
   // Largest useful range: the device, or the largest region if every mover has one.
@@ -1876,14 +2116,19 @@ void Placer::anneal() {
     update_penalty();
     recompute_all();
     size_t acc = 0;
+    uint64_t ev0 = 0, ev1 = 0;
+    for (const Worker &w : wk)
+      ev0 += w.evaluated;
     if (wk.size() > 1) {
       acc = run_phases(t, int(r + 0.5), per);
     } else {
       for (size_t i = 0; i < per; i++)
         acc += try_move(w0, int(r + 0.5), t);
     }
+    for (const Worker &w : wk)
+      ev1 += w.evaluated;
     res.moves += per;
-    double ar = double(acc) / double(per);
+    double ar = ev1 > ev0 ? double(acc) / double(ev1 - ev0) : 0.0;
     row(ar);
     iter++;
     double alpha = ar > 0.96 ? 0.5 : ar > 0.8 ? 0.9 : ar > 0.15 ? 0.95 : 0.8;
@@ -1906,8 +2151,13 @@ void Placer::anneal() {
   res.moves += per;
   t = 0;
   row(-1.0);
-  for (const Worker &w : wk)
+  for (const Worker &w : wk) {
     res.accepted += w.accepted;
+    res.evaluated += w.evaluated;
+    res.no_prop += w.no_prop;
+    res.outside += w.outside;
+    res.illegal += w.illegal;
+  }
 }
 
 void Placer::init_worker(Worker &w) {
@@ -1927,7 +2177,7 @@ size_t Placer::run_phases(double t, int r, size_t moves) {
     ey0 = std::min(ey0, int(py[a])), ey1 = std::max(ey1, int(py[a]));
   }
   int n = std::max(1, std::min({int(wk.size()), (ex1 - ex0 + 1) / 8, (ey1 - ey0 + 1) / 6,
-                                int(movers.size() / 1500)}));
+                                int(n_movable / 1500)}));
   if (n == 1) { // too small to split: the serial loop
     Worker &w = wk[0];
     w.par = false;
@@ -2128,11 +2378,24 @@ Result Placer::run() {
   initial();
   movable.assign(na, 0);
   movers.clear();
+  n_movable = 0;
   for (size_t a = 0; a < na; a++)
     if (!m.at[a].locked) {
       movable[a] = 1;
+      n_movable++;
+      // Chains and groups are picked once per object, by their first ALM.
+      const Atom &A = m.at[a];
+      if ((A.chain >= 0 && m.chains[A.chain][0] != int32_t(a)) || (A.group >= 0 && m.groups[A.group][0] != int32_t(a)))
+        continue;
       movers.push_back(int32_t(a));
     }
+  chains_by_len.assign(1, {});
+  for (size_t c = 0; c < m.chains.size(); c++) {
+    size_t L = m.chains[c].size();
+    if (chains_by_len.size() <= L)
+      chains_by_len.resize(L + 1);
+    chains_by_len[L].push_back(int32_t(c));
+  }
   for (size_t n = 0; n < nn; n++)
     bb_full(int(n), bb[n]);
   int nth = std::max(1, o.threads);
@@ -2187,6 +2450,7 @@ void Placer::finish() {
       res.alms_per_lab[nalm[l]]++;
     }
   res.chains = m.chains.size();
+  res.unconstrained_alms = m.reqs.bad.size();
   {
     // If every ALM shares one region: its LAB capacity and the fill.
     int rg = -2;
@@ -2194,8 +2458,8 @@ void Placer::finish() {
       if (m.at[a].kind == A_ALM)
         rg = rg == -2 ? m.at[a].region : (rg == m.at[a].region ? rg : -3);
     if (rg >= 0) {
-      for (const LabTile &t : m.labs)
-        res.region_labs += m.regions[rg].contains(t.x, t.y);
+      for (size_t l = 0; l < m.labs.size(); l++)
+        res.region_labs += m.lab_at(m.labs[l].x, m.labs[l].y) == int(l) && m.regions[rg].contains(m.labs[l].x, m.labs[l].y);
       res.region_name = m.regions[rg].name;
     }
   }
@@ -2254,6 +2518,11 @@ std::string Result::text() const {
   snprintf(b, sizeof b, "placed    %zu ALMs (%zu chains, %zu lab groups), %zu blocks, %zu fixed; %d nets\n", alms, chains,
            groups, blocks, fixed, nets);
   s += b;
+  if (unconstrained_alms) {
+    snprintf(b, sizeof b, "note      %zu ALMs the legality model rejects were placed without LAB constraints\n",
+             unconstrained_alms);
+    s += b;
+  }
   snprintf(b, sizeof b, "LABs      %zu used; ALMs per LAB:", labs_used);
   s += b;
   std::string reg;
@@ -2279,9 +2548,13 @@ std::string Result::text() const {
              nets_by_fanout[2], hpwl_by_fanout[3], nets_by_fanout[3]);
     s += b;
   }
-  snprintf(b, sizeof b, "anneal    %zu temperatures, %llu moves (%llu accepted), %.2f M moves/s\n",
-           rows.empty() ? size_t(0) : rows.size() - 1, (unsigned long long)moves, (unsigned long long)accepted,
-           moves_per_sec / 1e6);
+  snprintf(b, sizeof b, "anneal    %zu temperatures, %llu moves (%llu legal and costed, %llu accepted), %.2f M moves/s\n",
+           rows.empty() ? size_t(0) : rows.size() - 1, (unsigned long long)moves, (unsigned long long)evaluated,
+           (unsigned long long)accepted, moves_per_sec / 1e6);
+  s += b;
+  snprintf(b, sizeof b, "moves     not made: %llu no proposal (occupant fixed or in a chain, no site in range), %llu "
+           "outside the thread's strip, %llu LAB illegal\n",
+           (unsigned long long)no_prop, (unsigned long long)outside, (unsigned long long)illegal);
   s += b;
   snprintf(b, sizeof b, "time      init %.2f s, anneal %.2f s, total %.2f s\n", secs_init, secs_anneal, secs_total);
   s += b;
@@ -2294,7 +2567,21 @@ Result run(Device &dev, const Netlist &nl, const PackedNetlist &pack, const Inpu
     fail("place: .pack: " + e);
   Model m(dev, nl, pack);
   m.build_device();
+  m.strict = !opt.unfit_pack;
+  m.derive_chains = opt.unfit_pack;
   m.build_atoms(in.only, in.skip_types, in.exclude);
+  if (opt.unfit_pack) {
+    // Opaque LAB/MLAB blocks must be fixed (by --fixed); their tiles are closed to ALMs.
+    for (size_t i = 0; i < pack.blocks.size(); i++) {
+      const PackedBlock &b = pack.blocks[i];
+      if ((b.type != "LAB" && b.type != "MLAB") || m.blk_atom[i] < 0)
+        continue;
+      const Placement *p = in.init ? in.init->find(b.name) : nullptr;
+      if (!p || !p->placed)
+        fail("place: --unfit-pack: opaque block " + b.name + " needs a fixed position (--fixed)");
+      m.tile_lab[size_t(p->site.x) * m.H + p->site.y] = -1;
+    }
+  }
   m.build_nets();
   Placer p(m, in, opt);
   Result r = p.run();
