@@ -9,7 +9,8 @@
 # by `yosys -h synth_intel_alm` for 0.71) so passes can go in before alumacc;
 # begin and map_bram.. still run inside synth_intel_alm.
 # QCV_BASELINE=1 gives the unmodified synth_intel_alm flow for comparison;
-# QCV_NO_CMPCONST=1 / QCV_NO_ADDLSB=1 leave out one of the two maps.
+# QCV_NO_CMPCONST=1 / QCV_NO_ADDLSB=1 leave out one of the two maps; QCV_NO_MACCMAP=1
+# leaves multi-operand sums to Yosys's generic lowering (LUT ripple adders).
 QCV_SYNTH_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 qcv_flow() {
@@ -57,6 +58,10 @@ chtype -set \$mul t:\$__soft_mul
 $mul -D DSP_A_MAXWIDTH=9 -D DSP_B_MAXWIDTH=9 -D DSP_A_MINWIDTH=4 -D DSP_B_MINWIDTH=4 -D DSP_NAME=__MUL9X9
 chtype -set \$mul t:\$__soft_mul
 alumacc
+# qcv (Q1): sums of three or more operands (\$macc, e.g. (a - b) - (c - d)) -> a carry-save
+# layer of \$fa and one \$alu, which arith_alm_map puts on a carry chain; left as \$macc they
+# were lowered later to LUT ripple adders (one LUT level per bit, docs/timing.md)
+${QCV_NO_MACCMAP:+# }maccmap
 ${QCV_NOIOPAD:+# }iopadmap -bits -outpad MISTRAL_OB I:PAD -inpad MISTRAL_IB O:PAD -toutpad MISTRAL_IO OE:O:PAD -tinoutpad MISTRAL_IO OE:O:I:PAD A:top
 techmap -map +/intel_alm/common/arith_alm_map.v -map +/intel_alm/common/dsp_map.v
 opt

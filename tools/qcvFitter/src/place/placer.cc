@@ -179,6 +179,8 @@ private:
   std::vector<BB> bb;
   std::vector<double> ncost;
   std::vector<float> crit, wfac;
+  std::vector<int32_t> pdrv;          // placement net -> atom of its driver, -1
+  std::vector<float> wstar;           // star cost weight per net (Options::star_weight)
   std::vector<int32_t> hp;
   double total = 0;
   double cur_exp = 1;
@@ -1720,6 +1722,11 @@ double Placer::net_cost(int n, const BB &b) const {
   if (h == 0)
     return 0;
   double c = double(wfac[n]) * h;
+  if (!wstar.empty() && wstar[n] > 0) {
+    int d = pdrv[n];
+    int ex = std::max(px[d] - b.x0, b.x1 - px[d]), ey = std::max(py[d] - b.y0, b.y1 - py[d]);
+    c += double(wstar[n]) * (ex + ey);
+  }
   if (o.cong_weight > 0 && !pen_ps.empty()) {
     size_t H1 = size_t(m.H) + 1;
     auto P = [&](int x, int y) { return pen_ps[size_t(x) * H1 + y]; };
@@ -1735,6 +1742,12 @@ void Placer::recompute_all() {
   wfac.resize(nn);
   for (size_t n = 0; n < nn; n++)
     wfac[n] = m.q[n] * float(1.0 + o.timing_weight * std::pow(double(crit[n]), cur_exp));
+  if (o.star_weight > 0 && pdrv.size() == nn) {
+    wstar.assign(nn, 0.f);
+    for (size_t n = 0; n < nn; n++)
+      if (pdrv[n] >= 0 && int(m.np_begin[n + 1] - m.np_begin[n]) >= o.star_fanout)
+        wstar[n] = float(o.star_weight * o.timing_weight * std::pow(double(crit[n]), cur_exp));
+  }
   total = 0;
   for (size_t n = 0; n < nn; n++) {
     ncost[n] = net_cost(int(n), bb[n]);
@@ -2703,6 +2716,12 @@ Result Placer::run() {
   ncost.assign(nn, 0);
   crit.assign(nn, 0.f);
   wfac.assign(nn, 1.f);
+  pdrv.assign(nn, -1);
+  for (size_t n = 0; n < nn; n++) {
+    const qcv::Net &N = m.nl.nets[size_t(m.net_raw[n])];
+    if (N.dkind == DriverKind::CELL)
+      pdrv[n] = m.cell_atom[m.nl.pins[N.driver].cell];
+  }
   if (in.sta) {
     have_sta = true;
     for (const StaNet &s : in.sta->nets) {

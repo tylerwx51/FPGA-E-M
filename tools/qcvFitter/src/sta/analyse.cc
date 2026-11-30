@@ -381,6 +381,14 @@ int64_t Sta::node_slack(uint32_t v) const {
   return s;
 }
 
+int64_t Sta::worst_slack() const {
+  int64_t w = INT64_MAX;
+  for (const auto &s : sums_)
+    if (s.endpoints)
+      w = std::min(w, s.wns);
+  return w;
+}
+
 int64_t Sta::net_slack(int32_t net) const {
   int64_t s = INT64_MAX;
   for (const auto &e : edges_)
@@ -411,6 +419,9 @@ void Sta::update_nets(DelayModel &model, const RouteFile &route, const std::vect
     auto it = node_owner_.find(r);
     return it == node_owner_.end() ? -1 : it->second;
   };
+  std::vector<uint8_t> in_list(nl_.nets.size(), 0);
+  for (int32_t n : nets)
+    in_list[size_t(n)] = 1;
   for (int32_t n : nets) {
     touch(n);
     if (size_t(n) < net_nodes_.size())
@@ -424,7 +435,7 @@ void Sta::update_nets(DelayModel &model, const RouteFile &route, const std::vect
   }
   for (const auto &rnet : route.nets) {
     int32_t n = nl_.find_net(rnet.name);
-    if (n < 0 || std::find(nets.begin(), nets.end(), n) == nets.end())
+    if (n < 0 || !in_list[size_t(n)])
       continue;
     for (size_t i = 0; i < rnet.nodes.size(); i++) {
       if (rnet.parent[i] < 0)
@@ -633,6 +644,117 @@ std::string Sta::estimate_check(DelayModel &model) const {
            "correlation %.3f, fit routed = %.0f + %.3f * estimate\n",
            n, sy / n, sx / n, sabs / n, cov / std::sqrt(vx * vy), sy / n - cov / vx * sx / n, cov / vx);
   return b;
+}
+
+std::string Sta::diag_dump(DelayModel &model) const {
+  std::string o;
+  char b[1024];
+  std::vector<uint32_t> fanout(nl_.nets.size(), 0);
+  for (const auto &e : edges_)
+    if (e.kind == EdgeKind::NET && e.net >= 0)
+      fanout[size_t(e.net)]++;
+  for (const auto &e : edges_) {
+    if (e.kind != EdgeKind::NET || e.net < 0 || e.to >= nl_.pins.size())
+      continue;
+    if (route_ && (size_t(e.net) >= net_routed_.size() || !net_routed_[size_t(e.net)]))
+      continue;
+    const Net &net = nl_.nets[size_t(e.net)];
+    if (net.dkind != DriverKind::CELL || net_clock_[size_t(e.net)] >= 0)
+      continue;
+    int32_t a = cell_site_[nl_.pins[size_t(net.driver)].cell], c = cell_site_[nl_.pins[e.to].cell];
+    if (a < 0 || c < 0)
+      continue;
+    const Site &sa = sites_[size_t(a)], &sb = sites_[size_t(c)];
+    int64_t s = node_slack(e.to);
+    int est = int(model.estimate(sa.x, sa.y, sb.x, sb.y) * ct_.route_scale);
+    snprintf(b, sizeof b, "C %s %u %d %d %d %d %d %d %s %lld\n", net.name.c_str(), fanout[size_t(e.net)], sa.x, sa.y,
+             sb.x, sb.y, e.dmax, est, (is_alm_site(sa) && is_alm_site(sb)) ? "aa" : "blk",
+             (long long)(s == INT64_MAX ? 999999999 : s));
+    o += b;
+  }
+  size_t K = K_, nc = clocks_.size();
+  std::vector<int32_t> unc(K);
+  for (size_t k = 0; k < nc; k++)
+    unc[k] = clocks_[k].pll ? ct_.unc_pll : ct_.unc_pin;
+  // Every failing endpoint, and at least the 2000 worst.
+  struct E {
+    int64_t s;
+    uint32_t ci;
+    int k;
+  };
+  std::vector<E> es;
+  for (uint32_t ci = 0; ci < checks_.size(); ci++) {
+    const Check &c = checks_[ci];
+    if (no_end_[c.node] || c.hold_only)
+      continue;
+    size_t cc = size_t(c.clock);
+    int64_t ws = INT64_MAX;
+    int wl = -1;
+    for (size_t k = 0; k < nc; k++) {
+      if (cut_[k][cc])
+        continue;
+      int32_t a = arr_[size_t(c.node) * K + k];
+      if (a == T_NONE)
+        continue;
+      int64_t s = setup_rel(int(k), int(cc)) + c.clk_arr_max - c.tsu - unc[cc] - c.ext - a;
+      if (s < ws)
+        ws = s, wl = int(k);
+    }
+    if (wl >= 0)
+      es.push_back({ws, ci, wl});
+  }
+  std::sort(es.begin(), es.end(), [](const E &a, const E &b) { return a.s != b.s ? a.s < b.s : a.ci < b.ci; });
+  for (size_t ei = 0; ei < es.size(); ei++) {
+    if (ei >= 2000 && es[ei].s >= 0)
+      break;
+    const Check &c = checks_[es[ei].ci];
+    int64_t ws = es[ei].s;
+    int wl = es[ei].k;
+    Path p = trace(c.node, wl, false, c);
+    int64_t ic = 0, cell = 0, carry = 0, blk = 0, maxic = 0;
+    int luts = 0, carries = 0;
+    std::string maxnet = "-";
+    uint32_t maxfo = 0;
+    for (size_t i = 1; i < p.pts.size(); i++) {
+      const PathPoint &q = p.pts[i];
+      if (q.clock)
+        continue;
+      if (i == 1 && p.pts[0].clock)
+        continue; // tCO, counted as cell below
+      switch (q.via) {
+      case EdgeKind::NET:
+      case EdgeKind::INTERNAL:
+        ic += q.incr;
+        if (q.incr > maxic) {
+          maxic = q.incr;
+          if (q.node < nl_.pins.size() && nl_.pins[q.node].net >= NET_FIRST_REAL) {
+            maxnet = nl_.nets[size_t(nl_.pins[q.node].net)].name;
+            maxfo = fanout[size_t(nl_.pins[q.node].net)];
+          }
+        }
+        break;
+      case EdgeKind::CELL:
+        cell += q.incr;
+        luts++;
+        break;
+      case EdgeKind::CARRY:
+        carry += q.incr;
+        carries++;
+        break;
+      case EdgeKind::PLACEHOLDER:
+        blk += q.incr;
+        break;
+      }
+    }
+    int64_t tco = p.pts.size() > 1 && p.pts[0].clock ? p.pts[1].incr : 0;
+    std::string from = p.pts.empty() ? "?" : node_name(p.pts[p.pts[0].clock && p.pts.size() > 1 ? 1 : 0].node);
+    snprintf(b, sizeof b, "P %lld %lld %lld %lld %lld %lld %lld %d %d %lld %u %d %s %s %s\n", (long long)ws,
+             (long long)ic, (long long)cell, (long long)carry, (long long)blk, (long long)tco,
+             (long long)(p.clk_capture - p.clk_launch), luts, carries, (long long)maxic, maxfo, c.placeholder ? 1 : 0,
+             maxnet.c_str(), from.c_str(), node_name(c.node).c_str());
+    o += b;
+  }
+  return o;
 }
 
 std::string Sta::summary_text() const {

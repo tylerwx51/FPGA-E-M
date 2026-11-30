@@ -126,44 +126,47 @@ Problem from_route_file(const CV &cv, const RouteFile &in, const FrontOptions &o
   return p;
 }
 
+RoutedNet to_routed_net(const CV &cv, const RouteFile &in, const Problem &p, const Mapping &m, size_t i,
+                        const NetResult &nr) {
+  const NetSpec &ns = p.nets[i];
+  RoutedNet rn;
+  rn.name = ns.name;
+  rn.locked = ns.locked;
+  if (i < in.nets.size())
+    rn.region = in.nets[i].region;
+  std::unordered_map<rnode_t, int32_t> idx;
+  for (auto &e : nr.tree) {
+    int32_t par = -1;
+    if (e.second) {
+      auto it = idx.find(e.second);
+      par = it == idx.end() ? -1 : it->second;
+    }
+    idx[e.first] = rn.add(Node::from(e.first), par);
+  }
+  if (ns.locked && i < in.nets.size())
+    rn.pins = in.nets[i].pins;
+  else
+    for (size_t k = 0; k < nr.sink_nodes.size(); k++) {
+      if (!nr.sink_nodes[k] || !m.sink_is_pin[i][k])
+        continue;
+      pnode_t pn = dsp::rnode_to_pnode(cv, nr.sink_nodes[k]); // with the DSP ports Mistral does not map back (dsp.md 2.3)
+      if (pn)
+        rn.pins.push_back(PortNode::from(pn));
+    }
+  if (!ns.locked && i < in.nets.size()) // dedicated connections carry over
+    for (const PortNode &pin : in.nets[i].pins)
+      if (!cv.pnode_to_rnode(pin.pnode()))
+        rn.pins.push_back(pin);
+  return rn;
+}
+
 RouteFile to_route_file(const CV &cv, const RouteFile &in, const Problem &p, const Mapping &m, const Result &r) {
   RouteFile out;
   out.header = in.header;
   out.header.kind = "route";
   out.constraints = in.constraints;
-  for (size_t i = 0; i < p.nets.size(); i++) {
-    const NetSpec &ns = p.nets[i];
-    RoutedNet rn;
-    rn.name = ns.name;
-    rn.locked = ns.locked;
-    if (i < in.nets.size())
-      rn.region = in.nets[i].region;
-    const NetResult &nr = r.nets[i];
-    std::unordered_map<rnode_t, int32_t> idx;
-    for (auto &e : nr.tree) {
-      int32_t par = -1;
-      if (e.second) {
-        auto it = idx.find(e.second);
-        par = it == idx.end() ? -1 : it->second;
-      }
-      idx[e.first] = rn.add(Node::from(e.first), par);
-    }
-    if (ns.locked && i < in.nets.size())
-      rn.pins = in.nets[i].pins;
-    else
-      for (size_t k = 0; k < nr.sink_nodes.size(); k++) {
-        if (!nr.sink_nodes[k] || !m.sink_is_pin[i][k])
-          continue;
-        pnode_t pn = dsp::rnode_to_pnode(cv, nr.sink_nodes[k]); // with the DSP ports Mistral does not map back (dsp.md 2.3)
-        if (pn)
-          rn.pins.push_back(PortNode::from(pn));
-      }
-    if (!ns.locked && i < in.nets.size()) // dedicated connections carry over
-      for (const PortNode &pin : in.nets[i].pins)
-        if (!cv.pnode_to_rnode(pin.pnode()))
-          rn.pins.push_back(pin);
-    out.nets.push_back(std::move(rn));
-  }
+  for (size_t i = 0; i < p.nets.size(); i++)
+    out.nets.push_back(to_routed_net(cv, in, p, m, i, r.nets[i]));
   return out;
 }
 

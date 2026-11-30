@@ -9,7 +9,9 @@
 //          --pres F --pres-mult F --hist F --astar F --margin N  --quiet
 // See docs/router.md.
 #include "cmd/commands.h"
+#include "constraints/constraints.h"
 #include "device/device.h"
+#include "flow/route_timing.h"
 #include "formats/pack.h"
 #include "formats/place.h"
 #include "formats/route.h"
@@ -18,6 +20,7 @@
 #include "route/frontend.h"
 #include "route/graph.h"
 #include "route/router.h"
+#include "sta/route_delay.h"
 #include "util/text.h"
 
 #include <cstdio>
@@ -36,6 +39,8 @@ const char *kUsage =
     "       qcvfitter route check <in.route> <out.route> [--permute-alm]\n"
     "       qcvfitter route endpoints <in.route> -o <out.route> [--lock-frac F] [--seed S] [--region x0 y0 x1 y1] [--keep-clocks]\n"
     "options: --threads N --max-iters N --timing --sta f --lock-clocks --check --quiet\n"
+    "         --sdc f (with --timing: criticalities from the timing analysis between iterations)\n"
+    "         --crit-exp F --timing-every N --crit-reroute F --slack-reroute F --delay-norm F\n"
     "         --pres F --pres-mult F --hist F --astar F --margin N\n";
 
 int usage() {
@@ -180,7 +185,8 @@ int cmd_route(int argc, char **argv) {
     return cmd_endpoints(argc - 1, argv + 1);
 
   std::vector<std::string> pos;
-  std::string from_route, out, sta, fixed;
+  std::string from_route, out, sta, fixed, sdc_path;
+  flow::RouteTimingOptions rto;
   route::Options ro;
   route::FrontOptions fo;
   bool check = false;
@@ -200,6 +206,26 @@ int cmd_route(int argc, char **argv) {
       fixed = val();
     else if (a == "--sta")
       sta = val();
+    else if (a == "--sdc")
+      sdc_path = val();
+    else if (a == "--crit-exp")
+      rto.crit_exp = float(atof(val()));
+    else if (a == "--timing-every")
+      ro.timing_every = atoi(val());
+    else if (a == "--timing-dense")
+      ro.timing_dense = atoi(val());
+    else if (a == "--hot-stall")
+      ro.hot_stall = float(atof(val()));
+    else if (a == "--timing-until")
+      ro.timing_until = atoi(val());
+    else if (a == "--crit-reroute")
+      ro.crit_reroute = float(atof(val()));
+    else if (a == "--slack-reroute")
+      ro.slack_reroute = float(atof(val()));
+    else if (a == "--delay-norm")
+      ro.delay_norm = 1.f / float(atof(val()));
+    else if (a == "--crit-max")
+      ro.crit_max = float(atof(val()));
     else if (a == "--reroute")
       fo.reroute = true;
     else if (a == "--permute-alm")
@@ -249,13 +275,16 @@ int cmd_route(int argc, char **argv) {
   route::Mapping map;
   route::Problem prob;
   RouteFile in;
+  Netlist nl;
+  PackedNetlist pk;
+  PlaceFile pl;
   if (!from_route.empty()) {
     in = read_route(from_route);
     prob = route::from_route_file(dev.cv(), in, fo, map);
   } else {
-    Netlist nl = read_yosys_json(pos[0]);
-    PackedNetlist pk = read_pack(pos[1]);
-    PlaceFile pl = read_place(pos[2]);
+    nl = read_yosys_json(pos[0]);
+    pk = read_pack(pos[1]);
+    pl = read_place(pos[2]);
     std::string e = check_netlist_hash(pk.header, nl.hash);
     if (e.empty())
       e = check_netlist_hash(pl.header, nl.hash);
@@ -273,7 +302,25 @@ int cmd_route(int argc, char **argv) {
            prob.nets.size(), map.clock_nets, map.clock_locked, map.node_sinks, map.permutable_sinks);
 
   route::Context ctx(dev.cv(), dev.model(), ro.threads, ro.verbose);
+  // Timing-driven with the timing analysis in the loop (netlist mode with --sdc).
+  Sdc sdc;
+  std::unique_ptr<flow::StaRouteHook> hook;
+  if (ro.timing) {
+    ctx.enable_timing(std::make_unique<sta::TypeTableDelay>(sta::CellTiming().route_scale), dev.model(), ro.threads);
+    if (!sdc_path.empty()) {
+      if (!from_route.empty())
+        throw Error("route: --sdc needs the netlist front end");
+      sdc = read_sdc(sdc_path);
+      rto.threads = ro.threads;
+      rto.verbose = ro.verbose;
+      hook = std::make_unique<flow::StaRouteHook>(dev, nl, pk, pl, sdc, in, prob, map, rto);
+      ro.hook = hook.get();
+    }
+  }
   route::Result res = route::route(ctx, prob, ro);
+  if (hook)
+    printf("route: timing analysis in the loop: %d calls, %.2f s; last WNS %.3f ns, %lld failing endpoints\n",
+           hook->calls, hook->secs_total, double(hook->wns) / 1000, (long long)hook->failing);
   RouteFile rf = route::to_route_file(dev.cv(), in, prob, map, res);
   write_file(out, write_route(rf));
   printf("route: %s after %zu iterations, %zu connections, %zu routing nodes used, %zu overused; route %.2f s, total "

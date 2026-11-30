@@ -49,6 +49,9 @@ Problem from_route_file(const CV &cv, const RouteFile &in, const FrontOptions &o
 // Builds the output file: the input's header and constraints, one net per
 // Problem net, in order, with the routed tree and one pin per routed pin sink.
 RouteFile to_route_file(const CV &cv, const RouteFile &in, const Problem &p, const Mapping &m, const Result &r);
+// One net of it (Problem net i with its result).
+RoutedNet to_routed_net(const CV &cv, const RouteFile &in, const Problem &p, const Mapping &m, size_t i,
+                        const NetResult &nr);
 
 // Reads `net <name> <slack> <crit>` lines of a .sta file.
 std::unordered_map<std::string, float> read_sta_crit(const std::string &path);
