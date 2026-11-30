@@ -8,6 +8,7 @@
 #                      chosen by the .qsys hash, drc D15-D17, bitsim with tests/f2c/soc_system_tb.v, round
 #                      trip, decoded shell key = recorded = Quartus's base.rbf (tests/f2c/e2e_hps.sh). Needs
 #                      the generated hw/fdtd2d/soc_system.qsys of the main checkout (skipped without it)
+#   f2c_hps_ddr        hw/hps_ddr the same way, against its pre-fit netlist (timing waived: 150 MHz domain)
 #   f2c_drc_negative   one corruption or more per new drc rule, on the two builds
 set(F2C ${CMAKE_CURRENT_SOURCE_DIR}/f2c)
 set(F2C_WORK ${CMAKE_CURRENT_BINARY_DIR}/f2c)
@@ -18,6 +19,7 @@ if(DEFINED ENV{QCV_SOC_QSYS})
 else()
   set(F2C_QSYS /home/tyler/.t3/projects/fpga-cpu/hw/fdtd2d/soc_system.qsys)
 endif()
+set(F2C_HPS_DDR_QSYS /home/tyler/.t3/projects/fpga-cpu/hw/hps_ddr/soc_system.qsys)
 if(DEFINED ENV{QCV_BASE_RBF})
   set(F2C_BASE_RBF $ENV{QCV_BASE_RBF})
 else()
@@ -49,6 +51,15 @@ if(YOSYS AND F2C_IVERILOG AND F2C_PYTHON)
                    ${F2C_QSYS} ${F2C_BASE_RBF})
   set_tests_properties(f2c_hps PROPERTIES PASS_REGULAR_EXPRESSION "e2e f2c_hps seed 1: PASS" TIMEOUT 900
                        SKIP_RETURN_CODE 77 ENVIRONMENT "${F2C_ENV}" FIXTURES_SETUP f2c_hps)
+  # hw/hps_ddr (h2f_reset to a register and a LED, the PLL at 150 MHz, a
+  # source/probe node) through the open flow; its 150 MHz domain misses timing
+  # (not this package's), so --allow-timing-fail; bitsim against the pre-fit netlist.
+  add_test(NAME f2c_hps_ddr
+           COMMAND sh -c "test -f ${F2C_SLANG} || exit 77; exec \"$0\" \"$@\""
+                   ${F2C}/e2e_hps.sh $<TARGET_FILE:qcvfitter> ${QCV_REPO_ROOT}/hw/hps_ddr ${F2C_WORK}/hps_ddr 1 3000
+                   ${F2C_HPS_DDR_QSYS} - --ref-netlist --allow-timing-fail)
+  set_tests_properties(f2c_hps_ddr PROPERTIES PASS_REGULAR_EXPRESSION "e2e hps_ddr seed 1: PASS" TIMEOUT 900
+                       SKIP_RETURN_CODE 77 ENVIRONMENT "${F2C_ENV}")
   add_test(NAME f2c_drc_negative
            COMMAND sh -c "test -f ${F2C_WORK}/f2c_hps/out/f2c_hps.rbf || exit 77; exec \"$0\" \"$@\""
                    $<TARGET_FILE:test_f2c> drc-negative ${F2C_WORK} ${F2C_SRC}/shell/soc_system.shell)
