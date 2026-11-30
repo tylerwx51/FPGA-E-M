@@ -11,7 +11,7 @@
 # or the source tables into FFs makes the proof slow. Smaller memories
 # (register arrays) become FFs. fdtd_core itself (32 engines, wide FIFOs) is covered by
 # simcheck.sh instead. Default modules: fdtd_engine fdtd_srcgen video snap
-# jtag_frame_rx host_regs adv7513_init.
+# jtag_frame_rx host_regs adv7513_init (d204602's modules; pass others for older trees).
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 PROJ=$(realpath "${1:-$ROOT/hw/fdtd2d}")
@@ -23,12 +23,8 @@ D=$ROOT/tools/qcvFitter/synth
 mkdir -p "$O/equiv"
 cd "$PROJ"
 [ -f gen/fdtd_pkg.sv ] || make gen
-[ -f "$O/build_id.hex" ] || printf '00000001\n00000001\n' > "$O/build_id.hex"
-sed -e 's/`ifdef VERILATOR/`ifdef QCV_HEXROM/' \
-    -e "s|\$readmemh({INIT, \".hex\"}, mem)|\$readmemh(INIT == \"gen/build_id\" ? \"$O/build_id.hex\" : {INIT, \".hex\"}, mem)|" \
-    rtl/rom.sv > "$O/equiv/rom.sv"
-rtl="gen/fdtd_pkg.sv rtl/host_if.sv rtl/snap.sv rtl/ram_tdp.sv $O/equiv/rom.sv rtl/fifo.sv rtl/fdtd_engine.sv rtl/fdtd_srcgen.sv rtl/fdtd_core.sv rtl/video.sv rtl/adv7513_init.sv"
-
+. "$D/prep.sh"
+qcv_prep "$PROJ" "$O/equiv"     # RTL list from the .qsf (QCV_RTL), as run.sh
 fail=0
 for m in $MODS; do
     # register arrays (written, <= 16 entries: cz, cm, FIFO queues) become FFs;
@@ -39,7 +35,7 @@ select -set rd t:$mem_v2 %co1:+[RD_DATA] w:* %i
 expose -input @rd
 delete t:$mem_v2'
     cat > "$O/equiv/$m.ys" <<YS
-read_slang -DQCV_HEXROM --top $m $rtl
+read_slang -DQCV_HEXROM --top $m $QCV_RTL
 hierarchy -top $m
 proc; flatten; opt_expr; opt_clean; opt -nodffe -nosdff; fsm; opt; wreduce; peepopt; opt_clean; share
 $mem

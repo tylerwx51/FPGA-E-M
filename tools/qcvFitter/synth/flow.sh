@@ -62,6 +62,28 @@ techmap -map +/intel_alm/common/arith_alm_map.v -map +/intel_alm/common/dsp_map.
 opt
 memory -nomap
 opt_clean
-synth_intel_alm -family cyclonev -top $top ${SYNTH_ARGS:-} -run map_bram:
+# qcv (G1b): small ROMs -> LUT logic (256 x 6 case ROMs would take a whole M10K each)
+${QCV_NO_ROMLUT:+# }memory_map t:\$mem_v2 r:WR_PORTS=0 %i r:SIZE<=256 %i r:WIDTH<=8 %i
+# qcv (G1b): one write and two read ports -> true dual port M10K (QCV_M10K TDP=1);
+# memory_bram would build a copy of the RAM per read port
+${QCV_NO_TDP:+# }memory_libmap -lib $d/m10k_qcv.txt t:\$mem_v2 r:RD_PORTS>1 %i r:SIZE>32 %i
+${QCV_NO_TDP:+# }techmap -map $d/m10k_qcv_map.v
+opt_clean
+synth_intel_alm -family cyclonev -top $top ${SYNTH_ARGS:-} -run map_bram:map_lutram
+# qcv (G1b): what memory_bram left that is deeper than one MLAB: RAMs written on
+# one clock and read on another -> simple dual port M10K with two clocks (QCV_M10K TDP=0)
+${QCV_NO_DC:+# }memory_libmap -lib $d/m10k_qcv.txt t:\$mem_v2 r:SIZE>32 %i
+${QCV_NO_DC:+# }techmap -map $d/m10k_qcv_map.v
+synth_intel_alm -family cyclonev -top $top ${SYNTH_ARGS:-} -run map_lutram:
 EOF
+}
+
+# Yosys commands that declare qcvFitter's own cells (QCV_M10K) as library modules;
+# run them before the design is read.
+# Without Yosys's own cell library read first, synth_intel_alm's later `opt -full`
+# merges M10Ks whose only difference is their write data (seen on a RAM
+# synthesized alone in simcheck.sh: 64 MISTRAL_M10K became one, then none).
+qcv_cells_lib() {
+    echo "read_verilog -lib +/intel_alm/common/alm_sim.v +/intel_alm/common/misc_sim.v"
+    echo "read_verilog -lib $QCV_SYNTH_DIR/m10k_qcv_sim.v"
 }
