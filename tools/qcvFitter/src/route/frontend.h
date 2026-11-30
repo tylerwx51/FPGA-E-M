@@ -40,7 +40,7 @@ struct FrontOptions {
 // What a Problem's sinks mean in the file, to write it back.
 struct Mapping {
   std::vector<std::vector<uint8_t>> sink_is_pin; // per net, per sink: 1 = a block pin, 0 = a node (bpin out, bare leaf)
-  size_t clock_nets = 0, clock_locked = 0, node_sinks = 0, permutable_sinks = 0;
+  size_t clock_nets = 0, clock_locked = 0, node_sinks = 0, permutable_sinks = 0, dedicated_pins = 0;
   std::vector<std::string> warnings;
 };
 

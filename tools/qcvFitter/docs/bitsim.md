@@ -243,7 +243,7 @@ What the older commits need (G4's inventory):
 | 3e99f5d, 018451f | as d204602 (same pins, HPS, nodes, probe 128); no source table, so the live scenario of the commit itself (its `live_scenario.py`, which run.py takes from the checkout); build ID placeholder (`gen/build_id.hex` fails there, G4) |
 | 464b3d3, 4e11b2c, c4cd91c, 4beca2d, ba384c5 | no HPS: `hps: false`; the fields live in on-chip RAM, so `dump` must read them another way: through the live-view node only (snapshots, which these commits have) or a hierarchical dump of the field RAMs, which for a decoded netlist means reading M10K contents by block (B1's lane table); probe 80 bits with other fields; no `ddr_model`; `bs_top`'s soc_system instance absent (`BS_SOC` undefined, trace off) |
 | 3742404 | as above without the snapshot node: only the host link (vJTAG instance 0) and the probe; the result check must come from the HDMI frame and the probe, or from M10K contents |
-| 8703173 | no virtual JTAG at all (probe only); the scene is fixed at reset; `test` = HDMI frame + probe; no `live` |
+| 8703173 | **done (F2a, docs/flow.md 8.5)**: `commits/8703173.json`; fields read from the M10K blocks (`m10k_fields.py`), HDMI frame, probe; RTL control and qcvFitter's bitstream of the commit both pass `test` 64 steps |
 
 Every commit has the same PLL, pins, `.sdc` and switch/LED meaning, so the
 clocks, pads and stepping carry over unchanged.

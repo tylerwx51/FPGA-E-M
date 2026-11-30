@@ -19,8 +19,11 @@ mapfile -t dut < sources.f
 models=(
   "$gen/fdtd_pkg.sv"
   "$HERE/models/bs_top.sv" "$HERE/models/bs_pll.sv" "$HERE/models/bs_jtag.sv"
-  "$Q/src/blocks/hps/soc_system_sim.sv" "$proj/sim/ddr_model.sv"
 )
+# The HPS and the DDR model only for designs with the HPS (prep.py defines BS_HPS).
+if grep -q '^+define+BS_HPS' sources.f; then
+  models+=("$Q/src/blocks/hps/soc_system_sim.sv" "$proj/sim/ddr_model.sv")
+fi
 start=$(date +%s)
 verilator --cc --exe --build -j "$jobs" -O3 ${BITSIM_THREADS:+--threads $BITSIM_THREADS} --x-assign 0 --x-initial 0 \
   -Wno-fatal -Wno-lint -Wno-style -Wno-MULTIDRIVEN -Wno-PINMISSING \

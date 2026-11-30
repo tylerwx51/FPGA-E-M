@@ -3,6 +3,7 @@
 #include "util/text.h"
 
 #include <algorithm>
+#include <map>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -930,6 +931,28 @@ Result Router::run() {
     for (auto &kv : who)
       keys.push_back(kv.first);
     std::sort(keys.begin(), keys.end());
+    {
+      // Where the overuse is: per node type, nodes and excess users (F2a).
+      std::map<std::string, std::pair<size_t, size_t>> by;
+      for (uint32_t v : keys) {
+        std::string n = rnode_name(g.rnode(v));
+        auto &e = by[n.substr(0, n.find('.'))];
+        e.first++;
+        e.second += size_t(occ[v] - 1);
+      }
+      std::string m = "overused by node type (nodes / excess users):";
+      for (auto &e : by)
+        m += " " + e.first + " " + std::to_string(e.second.first) + "/" + std::to_string(e.second.second);
+      res.problems.push_back(m);
+      // ... and by tile column x (where in the device).
+      std::map<int, size_t> col;
+      for (uint32_t v : keys)
+        col[int(CV::rn2x(g.rnode(v)))]++;
+      m = "overused by tile column (x: nodes):";
+      for (auto &e : col)
+        m += " " + std::to_string(e.first) + ":" + std::to_string(e.second);
+      res.problems.push_back(m);
+    }
     for (size_t k = 0; k < keys.size() && int(k) < O.report_max; k++) {
       std::string m = "overused " + rnode_name(g.rnode(keys[k])) + ":";
       for (uint32_t ni : who[keys[k]])

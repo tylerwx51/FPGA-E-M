@@ -46,6 +46,16 @@ const std::map<std::string, std::string> &board_driven_pins();
 
 std::vector<DrcRule> run_drc(Device &dev, const DrcInput &in);
 
+// F2a block rules (flow/drc_blocks.cc), run by run_drc on the loaded device:
+//   D12 every M10K, DSP, FPLL and CTRL block decodes into cells (no setting
+//       outside the decoders' model) and the blocks match the netlist's cells
+//   D13 every clock input of a block (LAB, M10K, DSP global, I/O register,
+//       PLL feedback) is fed by a global clock network (a clock mux output)
+//   D14 every FPLL setting is one docs/pll.md lists as computed, fitted or
+//       copied, the PLL implements the netlist's altera_pll request, and every
+//       counter a clock mux takes is enabled
+void drc_blocks(Device &dev, const DrcInput &in, std::vector<DrcRule> &rules);
+
 // Ball -> port name from a Quartus .pin file ("name : ball : dir : ...").
 std::map<std::string, std::string> read_quartus_pins(const std::string &path);
 

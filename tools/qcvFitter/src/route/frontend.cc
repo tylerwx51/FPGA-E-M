@@ -1,6 +1,7 @@
 #include "route/frontend.h"
 
 #include "route/check.h"
+#include "blocks/dsp/dsp.h"
 #include "route/graph.h"
 #include "util/text.h"
 
@@ -79,7 +80,9 @@ Problem from_route_file(const CV &cv, const RouteFile &in, const FrontOptions &o
       } else
         s.cands = {cv.pnode_to_rnode(pin.pnode())};
       if (!s.cands[0]) {
-        m.warnings.push_back("net " + rn.name + ": pin " + portnode_name(pin) + " has no routing node; dropped");
+        // A dedicated connection (pad -> clock mux CLKPIN, PLL -> PLLIN,
+        // pad -> FPLL CLKIN): nothing to route; to_route_file keeps the pin.
+        m.dedicated_pins++;
         continue;
       }
       sink_nodes.insert(s.cands[0]);
@@ -151,10 +154,14 @@ RouteFile to_route_file(const CV &cv, const RouteFile &in, const Problem &p, con
       for (size_t k = 0; k < nr.sink_nodes.size(); k++) {
         if (!nr.sink_nodes[k] || !m.sink_is_pin[i][k])
           continue;
-        pnode_t pn = cv.rnode_to_pnode(nr.sink_nodes[k]);
+        pnode_t pn = dsp::rnode_to_pnode(cv, nr.sink_nodes[k]); // with the DSP ports Mistral does not map back (dsp.md 2.3)
         if (pn)
           rn.pins.push_back(PortNode::from(pn));
       }
+    if (!ns.locked && i < in.nets.size()) // dedicated connections carry over
+      for (const PortNode &pin : in.nets[i].pins)
+        if (!cv.pnode_to_rnode(pin.pnode()))
+          rn.pins.push_back(pin);
     out.nets.push_back(std::move(rn));
   }
   return out;

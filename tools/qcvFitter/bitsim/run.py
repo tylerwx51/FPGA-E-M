@@ -21,6 +21,11 @@ options:
   --ddr-stalls     the DDR model's long stalls (+ddr_stalls)
   --keep-going     do not stop the script at the first failed check
   --trace          the DDR command trace (ddr_trace.txt) for comparing two runs
+  --proj DIR       the commit's project tree (default: <checkout>/<project>), e.g.
+                   git archive 8703173 hw/fdtd2d | tar -x -C DIR/..
+  --fit P --fit-netlist J
+                   a qcvFitter bitstream's fit (P.pack, P.place) and its netlist: where the
+                   fields live in M10K (commits without the HPS; m10k_fields.py)
 
 The DUT is prepared (prep.py) and built (build.sh) in <work>/<tag>/ unless
 that is up to date; each run gets <work>/<tag>/<test>-<n>/ with the script,
@@ -96,8 +101,15 @@ def prepare_dut(args, cfg, proj, gen, work):
         inputs = [os.path.join(proj, f) for f in cfg["rtl"] if not f.startswith("gen/")] + [gen]
     else:
         inputs = [kind[1] + e for e in (".json", ".pack", ".place", ".route")]
-    inputs += [HERE, os.path.join(QCV, "src", "blocks"), os.path.join(QCV, "ip", "jtag"),
-               os.path.join(proj, cfg["ddr_model"])]
+    inputs += [HERE, os.path.join(QCV, "src", "blocks"), os.path.join(QCV, "ip", "jtag")]
+    if cfg.get("ddr_model"):
+        inputs.append(os.path.join(proj, cfg["ddr_model"]))
+    fmap = None
+    if kind[0] != "rtl" and cfg.get("fields"):
+        if not args.fit or not args.fit_netlist:
+            sys.exit("run: this commit keeps its fields in M10K: --fit and --fit-netlist name the fit")
+        fmap = os.path.join(d, "fields_map.json")
+        inputs += [args.fit + ".pack", args.fit + ".place", args.fit_netlist]
     want = digest(inputs)
     stamp = os.path.join(d, ".stamp")
     exe = os.path.join(d, "obj", "Vbs_top")
@@ -107,7 +119,12 @@ def prepare_dut(args, cfg, proj, gen, work):
     if kind[0] == "rtl":
         sh([sys.executable, os.path.join(HERE, "prep.py"), "rtl", args.cfg, d, proj, gen], log=os.path.join(d, "prep.log"))
     else:
-        sh([sys.executable, os.path.join(HERE, "prep.py"), "unfit", kind[1], d], log=os.path.join(d, "prep.log"))
+        extra = []
+        if fmap:
+            sh([sys.executable, os.path.join(HERE, "m10k_fields.py"), "map", args.fit_netlist, args.fit, args.cfg, fmap],
+               log=os.path.join(d, "fields_map.log"))
+            extra = [fmap]
+        sh([sys.executable, os.path.join(HERE, "prep.py"), "unfit", kind[1], d] + extra, log=os.path.join(d, "prep.log"))
     env = dict(os.environ)
     if kind[0] != "rtl":
         env.setdefault("BITSIM_THREADS", "4")   # 2.7x on the decoded netlist (docs/bitsim.md section 6)
@@ -126,10 +143,14 @@ def cfg_lines(cfg):
     m = cfg["steps_modes"]
     L.append("cfg modes " + " ".join(f"{k} {int(v, 2)}" for k, v in sorted(m.items(), key=lambda kv: -int(kv[0]))))
     L.append(f"cfg pause {int(cfg.get('pause_sw', '0100'), 2)}")
-    h = cfg["host_link"]
-    L.append(f"cfg host_link {h['frame_w']} {h['status_w']} {h['magic']} {h['sync']} {h['sync_w']} {h['pad_w']}")
-    s = cfg["snapshot"]
-    L.append(f"cfg snap {s['header_w']} {s['request_bits']} {s['magic']}")
+    h = cfg.get("host_link")
+    if h:
+        L.append(f"cfg host_link {h['frame_w']} {h['status_w']} {h['magic']} {h['sync']} {h['sync_w']} {h['pad_w']}")
+    s = cfg.get("snapshot")
+    if s:
+        L.append(f"cfg snap {s['header_w']} {s['request_bits']} {s['magic']}")
+    if cfg.get("idle_rule"):
+        L.append(f"cfg idle {cfg['idle_rule']}")
     return L
 
 
@@ -156,10 +177,13 @@ def main():
     ap.add_argument("--keep-going", action="store_true")
     ap.add_argument("--trace", action="store_true")
     ap.add_argument("--name", help="run directory name (default: from the options)")
+    ap.add_argument("--proj")
+    ap.add_argument("--fit")
+    ap.add_argument("--fit-netlist")
     args = ap.parse_args()
     args.cfg = os.path.join(HERE, "commits", args.commit + ".json")
     cfg = json.load(open(args.cfg))
-    proj = os.path.join(ROOT, cfg["project"])
+    proj = os.path.abspath(args.proj) if args.proj else os.path.join(ROOT, cfg["project"])
     work = os.path.abspath(args.work)
     os.makedirs(work, exist_ok=True)
     gen = prepare_gen(cfg, proj, work)
@@ -174,6 +198,7 @@ def main():
     shutil.rmtree(run, ignore_errors=True)
     os.makedirs(os.path.join(run, "build"))
     os.makedirs(os.path.join(run, "x"))
+    os.makedirs(os.path.join(run, "m10k"))
     os.symlink(gen, os.path.join(run, "gen"))
 
     S = ["# bitsim script (run.py)"] + cfg_lines(cfg)
@@ -210,7 +235,10 @@ def main():
         if w:
             S.append(f"wait_field {w[0]} {w[1]} {w[2]}")
         S += [f"expect {k} {v}" for k, v in cfg.get("status_expect", {}).items()]
-        S += ["status end", "snap build/sim_snap.bin 2", "snap build/sim_snap_half.bin 3", "dump", "frame build/sim_frame.ppm"]
+        S += ["status end"]
+        if cfg.get("snapshot"):
+            S += ["snap build/sim_snap.bin 2", "snap build/sim_snap_half.bin 3"]
+        S += ["dump", "frame build/sim_frame.ppm"]
     open(os.path.join(run, "script.txt"), "w").write("\n".join(S) + "\n")
     evapp = os.path.join(run, "events_applied.txt")
     with open(evapp, "w") as f:
@@ -237,7 +265,15 @@ def main():
     if args.test == "status":
         print(f"run: status PASS ({t:.0f} s)")
         return
-    cmp_args = [sys.executable, os.path.join(proj, "scripts", "compare.py"), str(steps), "0", str(args.scene)]
+    fmap = os.path.join(d, "fields_map.json")
+    if args.dut.startswith("unfit:") and cfg.get("fields") and os.path.exists(fmap):
+        sh([sys.executable, os.path.join(HERE, "m10k_fields.py"), "assemble", fmap, run],
+           log=os.path.join(run, "assemble.log"))
+        print("  " + open(os.path.join(run, "assemble.log")).read().strip())
+    if cfg.get("compare") == "steps_bright":     # 8703173: compare.py <steps> [bright]
+        cmp_args = [sys.executable, os.path.join(proj, "scripts", "compare.py"), str(steps), "0"]
+    else:
+        cmp_args = [sys.executable, os.path.join(proj, "scripts", "compare.py"), str(steps), "0", str(args.scene)]
     if args.test == "live":
         cmp_args.append(evapp)
     rc2, _ = sh(cmp_args, cwd=os.path.join(run, "x"), log=os.path.join(run, "compare.log"), check=False)

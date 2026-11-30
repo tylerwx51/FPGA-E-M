@@ -16,7 +16,8 @@
 //                               hw/<design>/sim/ddr_model.sv) inside the DUT
 //
 // dump: on a rising edge (`BS_SOC: the soc_system instance, from prep.py) the DDR model's first DUMP_WORDS words go to
-// sim_fields.hex ($writememh, as hw/fdtd2d/sim/sim_top.sv does).
+// sim_fields.hex ($writememh, as hw/fdtd2d/sim/sim_top.sv does). BS_HPS (prep.py) is defined for designs with
+// the HPS; without it there are no DDR pins and bs_dump writes the fields from on-chip RAM.
 module bs_top #(
     parameter int DUMP_WORDS = 90112      // 512 x 704 cells / 4 cells per word
 ) (
@@ -43,6 +44,7 @@ module bs_top #(
     pullup (scl);
     pullup (sda);
 
+`ifdef BS_HPS
     wire [14:0] ddr_a;
     wire [2:0]  ddr_ba;
     wire [3:0]  ddr_dm;
@@ -59,12 +61,25 @@ module bs_top #(
         .HPS_DDR3_DQ(ddr_dq), .HPS_DDR3_DQS_N(ddr_dqs_n), .HPS_DDR3_DQS_P(ddr_dqs_p), .HPS_DDR3_ODT(ddr_odt),
         .HPS_DDR3_RAS_N(ddr_ras_n), .HPS_DDR3_RESET_N(ddr_reset_n), .HPS_DDR3_RZQ(1'b0), .HPS_DDR3_WE_N(ddr_we_n)
     );
+`else
+    // A commit without the HPS (8703173 .. ba384c5): no DDR pins.
+    dut u_dut (
+        .FPGA_CLK1_50(clk50), .KEY(key), .SW(sw), .LED(led),
+        .HDMI_TX_CLK(hdmi_clk), .HDMI_TX_D(hdmi_d), .HDMI_TX_DE(hdmi_de), .HDMI_TX_HS(hdmi_hs),
+        .HDMI_TX_VS(hdmi_vs), .HDMI_TX_INT(hdmi_int), .HDMI_I2C_SCL(scl), .HDMI_I2C_SDA(sda)
+    );
+`endif
 
     // The SLD hub when the DUT has none of its own (the RTL control; prep.py).
     bs_hub u_hub ();
 
+`ifdef BS_HPS
     always @(posedge dump)
         $writememh("sim_fields.hex", `BS_SOC.u_ddr.mem, 0, DUMP_WORDS - 1);
+`endif
+    // Fields in on-chip RAM (commits without the HPS): bs_dump, written by
+    // prep.py (the RTL's memories, or the decoded M10K blocks), on the same edge.
+    bs_dump u_dump ();
 
     // ---- DDR command trace (+ddrtrace): every accepted read command and write
     // beat, numbered by clk_clk cycle, to ddr_trace.txt. Two runs of designs that
@@ -77,6 +92,7 @@ module bs_top #(
         tcyc = 0;
         if (tr) tfd = $fopen("ddr_trace.txt", "w");
     end
+`ifdef BS_HPS
     always @(posedge `BS_SOC.clk_clk) begin
         tcyc <= tcyc + 1;
         if (tr) begin
@@ -87,6 +103,7 @@ module bs_top #(
                         `BS_SOC.f2h_sdram1_writedata);
         end
     end
+`endif
 
     // ---- ADV7513 I2C register model ------------------------------------------
     // 7-bit address 0x39. Writes: sub-address, then data with auto-increment.

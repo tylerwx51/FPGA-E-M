@@ -12,13 +12,15 @@
 //   enum                       enumerate the SLD hub (as quartus_stp does on open)
 //   wait_ready                 poll the status probe until the DDR probe passed, the maps are
 //                              loaded, a first (clear) pass ran and the core is idle
+//                              (with `cfg idle count_stable`: 300k pixel clocks, then idle)
 //   status <label>             read the status probe, write it to the log
 //   steps <n>                  run exactly n FDTD steps through the switches (SW2 pause,
 //                              SW1:0 steps per video frame), check the count with the probe
 //   host <hex> [<hex> ...]     one host-link scan: SYNC, the frames, padding (host_jtag.tcl)
 //   wait_idle                  poll the status probe until the core is idle
 //   snap <file> <ir>           snapshot: a request scan with IR <ir> (2 full, 3 half), then a READ
-//   dump                       the DDR field region to sim_fields.hex
+//   dump                       the DDR field region to sim_fields.hex, or the fields in on-chip
+//                              RAM through bs_dump (prep.py)
 //   frame <file>               one HDMI frame from the pins (PPM, 1280 x 720)
 //   key <k1k0>                 push buttons (binary, 1 = released)
 // Results and checks go to stdout; the exit status is 1 after any failed check.
@@ -477,8 +479,19 @@ static void cmd_snap(const std::string &path, int ir) {
 // ---------------------------------------------------------------- stepping through the switches
 static uint64_t steps_total = 0;     // steps run since the start, across clears (the events' clock)
 static uint32_t expect_count = 0;    // the core's step_count as it should be
+// Idle: the DDR state machine's idle code (ddr_status, commits with the HPS),
+// or, for a probe without one (8703173: `cfg idle count_stable`), a step count
+// that does not move over 3000 pixel clocks (a step takes about 1,030).
+static int idle_rule = 0;   // 0 ddr_status, 1 count_stable
 static bool core_idle(Bits *pb = nullptr) {
   Bits b = read_probe();
+  if (idle_rule == 1) {
+    uint64_t c0 = field(b, "step_count");
+    run_pclk(3000);
+    b = read_probe();
+    if (pb) *pb = b;
+    return field(b, "step_count") == c0;
+  }
   if (pb) *pb = b;
   return (field(b, "ddr_status") & 15) == 5;
 }
@@ -522,6 +535,14 @@ static void cmd_steps(uint64_t n) {
     top->sw = uint8_t(keep | sw);
   }
   wait_vs_rise();
+  if (idle_rule == 1) {
+    // 8703173: SW2 stops stepping at once (later commits finish the frame's
+    // budget), and this frame's budget is already loaded: pause only once the
+    // granted steps are done.
+    uint64_t end = pclk_cycles + 1000000;
+    while (uint32_t(field(read_probe(), "step_count")) != uint32_t(expect_count + n) && pclk_cycles < end)
+      run_pclk(2000);
+  }
   top->sw = uint8_t(keep | pause_sw);
   wait_idle();
   b = read_probe();
@@ -628,6 +649,11 @@ int main(int argc, char **argv) {
       } else if (k == "pause") ls >> pause_sw;
       else if (k == "host_link") ls >> frame_w >> status_w >> std::hex >> link_magic >> link_sync >> std::dec >> sync_w >> pad_w;
       else if (k == "snap") ls >> snap_hdr_w >> snap_req_w >> std::hex >> snap_magic;
+      else if (k == "idle") {
+        std::string r;
+        ls >> r;
+        idle_rule = r == "count_stable" ? 1 : 0;
+      }
       else fail("script line %d: unknown cfg %s", lineno, k.c_str());
       top->sw = uint8_t(pause_sw);
       continue;
@@ -640,6 +666,11 @@ int main(int argc, char **argv) {
       run_pclk(n);
     } else if (cmd == "enum") {
       cmd_enum();
+    } else if (cmd == "wait_ready" && idle_rule == 1) {
+      // No DDR: the PLL locks, the reset clears the fields; then idle.
+      run_pclk(300000);
+      wait_idle();
+      print_probe("ready", read_probe());
     } else if (cmd == "wait_ready") {
       // DDR probe passed, maps loaded, the first clear pass done, idle.
       Bits b;
@@ -710,7 +741,7 @@ int main(int argc, char **argv) {
       top->eval();
       top->dump = 0;
       top->eval();
-      printf("dump: sim_fields.hex\n");
+      printf("dump: fields written (sim_fields.hex, or bs_dump's files)\n");
     } else if (cmd == "frame") {
       std::string path;
       ls >> path;

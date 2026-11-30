@@ -116,7 +116,7 @@ int main(int argc, char **argv) {
   Device dev;
 
   place::Inputs in;
-  in.skip_types = {"BNONE"}; // small.json's tristate buffer has no site type yet
+  in.skip_types = {"BNONE"}; // (small.json's tristate buffer is now inside its open-drain pad block, F2a)
   place::Options opt;
   opt.verbose = false;
 
@@ -124,7 +124,7 @@ int main(int argc, char **argv) {
   place::Result a = place::run(dev, nl, pk, in, opt);
   CHECK(legal(dev, nl, pk, a.place, {}, "e2"));
   CHECK_EQ(a.alms, pk.alms.size());
-  CHECK_EQ(a.blocks + 1, pk.blocks.size());
+  CHECK_EQ(a.blocks, pk.blocks.size());
   place::Result a2 = place::run(dev, nl, pk, in, opt);
   CHECK(write_place(a.place) == write_place(a2.place));
   {
