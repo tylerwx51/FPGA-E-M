@@ -52,6 +52,10 @@ struct Options {
   int qp_rounds = 30;           // analytic start: quadratic solve + spread rounds
   double qp_growth = 1.3;       // anchor weight growth per round
   bool qp_hier = false;         // analytic start: keep module instances together (labels; see placer.md)
+  int global = 1;               // start: 1 min-cut global placement (global.cc), 0 quadratic (analytic)
+  int gp_leaf = 4;              // min-cut: regions of at most this many tiles are leaves
+  double gp_slack = 0.02;       // min-cut: ALM fill of a half up to the region's fill + this
+  double gp_fill = 0.95;        // min-cut: ... and at most this
   bool refine = false;          // input positions without L are a starting point, not kept
   // A .pack read back from a Quartus bitstream by unfit: chains derived from
   // the netlist, ALMs the model rejects kept without LAB constraints, opaque
@@ -92,6 +96,7 @@ struct Result {
   std::vector<int> alms_per_lab;        // histogram, index = ALMs in the LAB (0..10)
   size_t region_labs = 0;               // LAB tiles of the ALMs' region, when they all share one
   std::string region_name;
+  double hpwl_start = 0;                // after the initial placement, before annealing
   double hpwl = 0;                      // sum over nets of (bbox width + height), clock nets excluded
   double wl = 0;                        // same with the fanout correction q(n)
   std::vector<double> hpwl_by_fanout;   // nets of 2-3, 4-16, 17-64, 65+ pins
@@ -100,6 +105,9 @@ struct Result {
   double cong_mean = 0, cong_peak_rel = 0;
   double cost = 0;
   double secs_total = 0, secs_init = 0, secs_anneal = 0;
+  double gp_secs = 0;                   // min-cut global placement (part of init)
+  double gp_hpwl = 0;                   // HPWL with every node at its leaf centre
+  int gp_levels = 0, gp_leaves = 0;
   uint64_t moves = 0, evaluated = 0, accepted = 0;
   uint64_t no_prop = 0, outside = 0, illegal = 0;
   double moves_per_sec = 0;

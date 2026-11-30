@@ -4,6 +4,7 @@
 
 #include "place/placer.h"
 
+#include <array>
 #include <cstdint>
 #include <string>
 #include <unordered_map>
@@ -118,5 +119,41 @@ private:
   std::vector<uint8_t> endpoint;         // netlist net read by a register, memory, pad or port
   std::vector<float> arr, req;
 };
+
+} // namespace qcv::place
+
+namespace qcv::place {
+
+// Global placement by recursive min-cut bisection (global.cc, docs/placer.md 5).
+// Nodes are the movable units (free ALMs, chains, lab groups, DSP and M10K
+// blocks) with their demand of four resources; the device offers them per
+// tile (cap). Each bisection splits a region's capacity in two halves and
+// partitions its nodes (multilevel FM, nets to the outside as terminals on
+// the side they lie) so that each half's demand fits its capacity.
+enum GpRes { GP_ALM, GP_MLAB, GP_DSP, GP_M10K, GP_NRES };
+struct GpNode {
+  std::vector<int32_t> atoms;
+  std::array<int32_t, GP_NRES> w{};  // ALM slots, empty MLAB tiles, DSP sites, M10K sites
+};
+struct GpParams {
+  int threads = 1;
+  uint64_t seed = 1;
+  int leaf_area = 4;          // regions of at most this many tiles are not split
+  double fill_slack = 0.02;   // a half may fill its ALM capacity to the region's fill + this
+  double fill_max = 0.95;     // ... but never above this
+  double fill_ratio = 1.1;    // ... or to this times the region's fill, if more (sparse regions)
+  int multi_cut_nodes = 2000; // regions with this many nodes try several cut lines
+  bool verbose = false;
+};
+struct GpResult {
+  std::vector<double> x, y;    // target per node (centre of its leaf region)
+  std::vector<int32_t> leaf;   // leaf region per node
+  int levels = 0, leaves = 0;
+  double cut_weight = 0;       // total weight of nets cut, over all bisections
+};
+// fixed_xy: per atom x*1024+y when it is fixed (placed and in no node), else -1.
+// cap[r]: capacity per tile (x*H+y) of each resource; root: the region to place in.
+GpResult mincut_place(const Model &m, const std::vector<GpNode> &nodes, const std::vector<int32_t> &fixed_xy,
+                      const std::array<std::vector<float>, GP_NRES> &cap, const Rect &root, const GpParams &p);
 
 } // namespace qcv::place

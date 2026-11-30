@@ -418,6 +418,84 @@ WlStats measure(Device &dev, const Netlist &nl, const PackedNetlist &pack, const
     x[it->second] = p.site.x;
     y[it->second] = p.site.y;
   }
+  // Debug probe: QCV_CUTS="c,c,..." prints the nets (<= 1000 pins) crossing x = c + 0.5.
+  if (const char *cs = getenv("QCV_CUTS")) {
+    for (auto t : split(cs, ',')) {
+      int64_t c;
+      if (!parse_int(t, c))
+        continue;
+      size_t k = 0;
+      for (size_t n = 0; n + 1 < m.np_begin.size(); n++) {
+        if (m.np_begin[n + 1] - m.np_begin[n] > 1000)
+          continue;
+        int lo = 1 << 20, hi = -1;
+        for (uint32_t j = m.np_begin[n]; j < m.np_begin[n + 1]; j++)
+          if (x[m.np[j]] >= 0)
+            lo = std::min(lo, x[m.np[j]]), hi = std::max(hi, x[m.np[j]]);
+        k += lo <= c && c < hi;
+      }
+      printf("cut       x = %lld.5: %zu nets\n", (long long)c, k);
+    }
+  }
+  // Debug probe: QCV_HIST prints the HPWL histogram of 2-3 pin nets, split
+  // by whether a block (DSP, M10K, pad, ...) is on the net.
+  if (getenv("QCV_HIST")) {
+    const int nb = 9;
+    const int edge[nb] = {0, 1, 2, 4, 8, 16, 32, 64, 1 << 20};
+    double cnt[2][nb] = {}, sum[2][nb] = {};
+    for (size_t n = 0; n + 1 < m.np_begin.size(); n++) {
+      uint32_t k0 = m.np_begin[n], k1 = m.np_begin[n + 1];
+      if (k1 - k0 > 3)
+        continue;
+      int lx = 1 << 20, hx = -1, ly = 1 << 20, hy = -1, blk = 0;
+      for (uint32_t j = k0; j < k1; j++) {
+        int a = m.np[j];
+        if (x[a] < 0)
+          continue;
+        blk |= m.at[a].kind == A_BLOCK;
+        lx = std::min(lx, x[a]), hx = std::max(hx, x[a]), ly = std::min(ly, y[a]), hy = std::max(hy, y[a]);
+      }
+      if (hx < 0)
+        continue;
+      int h = (hx - lx) + (hy - ly), b = 0;
+      while (b + 1 < nb && h > edge[b])
+        b++;
+      cnt[blk][b]++, sum[blk][b] += h;
+    }
+    for (int k = 0; k < 2; k++) {
+      printf("hist      2-3 pin nets %s a block:", k ? "with" : "without");
+      for (int b = 0; b < nb; b++)
+        printf(" <=%d:%.0f/%.0f", edge[b], cnt[k][b], sum[k][b]);
+      printf("\n");
+    }
+  }
+  if (const char *lv = getenv("QCV_LONG")) {
+    // Debug probe: the N longest 2-3 pin nets without a block.
+    std::vector<std::pair<int, size_t>> v;
+    for (size_t n = 0; n + 1 < m.np_begin.size(); n++) {
+      uint32_t k0 = m.np_begin[n], k1 = m.np_begin[n + 1];
+      if (k1 - k0 > 3)
+        continue;
+      int lx = 1 << 20, hx = -1, ly = 1 << 20, hy = -1;
+      bool blk = false;
+      for (uint32_t j = k0; j < k1; j++) {
+        int a = m.np[j];
+        blk |= m.at[a].kind == A_BLOCK || x[a] < 0;
+        if (x[a] >= 0)
+          lx = std::min(lx, x[a]), hx = std::max(hx, x[a]), ly = std::min(ly, y[a]), hy = std::max(hy, y[a]);
+      }
+      if (!blk)
+        v.push_back({(hx - lx) + (hy - ly), n});
+    }
+    std::sort(v.rbegin(), v.rend());
+    for (size_t i = 0; i < v.size() && i < size_t(atoi(lv)); i++) {
+      size_t n = v[i].second;
+      printf("long      %d %s:", v[i].first, m.nl.nets[m.net_raw[n]].name.c_str());
+      for (uint32_t j = m.np_begin[n]; j < m.np_begin[n + 1]; j++)
+        printf(" %s@%d,%d", m.atom_name(m.np[j]).substr(0, 60).c_str(), x[m.np[j]], y[m.np[j]]);
+      printf("\n");
+    }
+  }
   for (size_t n = 0; n + 1 < m.np_begin.size(); n++) {
     int x0 = 1 << 20, x1 = -1, y0 = 1 << 20, y1 = -1;
     bool miss = false;
