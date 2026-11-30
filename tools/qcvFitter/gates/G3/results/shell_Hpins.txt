@@ -1,0 +1,97 @@
+DDR pins from H.pin: 74 in 24 GPIO blocks; other used pins sharing those blocks: 0
+shell set: 7439 owners, 2290 cram + 12243 pram + 0 oram bits; differing bits across files: 0
+  shell DLL(89,81)                       33 bits
+  shell DQS16(89,44)                   1502 bits
+  shell DQS16(89,51)                   1502 bits
+  shell DQS16(89,58)                   1502 bits
+  shell DQS16(89,65)                   1502 bits
+  shell DQS16(89,73)                   1502 bits
+  shell DQS16(89,79)                   1502 bits
+  shell GPIO(89,42)                      85 bits  pins: U16 U15 AB28 AA27
+  shell GPIO(89,43)                     163 bits  pins: T24 R24 Y27 T27
+  shell GPIO(89,44)                     125 bits  pins: U19 T20 Y26 W26
+  shell GPIO(89,45)                     125 bits  pins: R25 R26 AA28 Y28
+  shell GPIO(89,49)                      85 bits  pins: T16 T17 W28 V27
+  shell GPIO(89,50)                     125 bits  pins: N27 N26 R27 P26
+  shell GPIO(89,51)                     163 bits  pins: T19 T18 V28 U28
+  shell GPIO(89,52)                     125 bits  pins: N25 N24 T28 R28
+  shell GPIO(89,56)                      85 bits  pins: R21 R20 P28 N28
+  shell GPIO(89,57)                     163 bits  pins: M26 M27 M28 L28
+  shell GPIO(89,58)                     125 bits  pins: R19 R18 K28 J28
+  shell GPIO(89,59)                     125 bits  pins: L25 K25 J27 K27
+  shell GPIO(89,63)                      85 bits  pins: M25 G28 F28
+  shell GPIO(89,64)                     125 bits  pins: K26 J26 G27 G26
+  shell GPIO(89,65)                     163 bits  pins: R17 R16 D28 D27
+  shell GPIO(89,66)                     163 bits  pins: J24 J25 E28 H28
+  shell GPIO(89,71)                      85 bits  pins: C28 B28
+  shell GPIO(89,72)                     163 bits  pins: J21 J20 E26 D26
+  shell GPIO(89,73)                     163 bits  pins: N21 N20 C26 B26
+  shell GPIO(89,74)                     125 bits  pins: H25 G25 A27
+  shell GPIO(89,77)                      85 bits  pins: A26 A25
+  shell GPIO(89,78)                     163 bits  pins: F26 F25 A24 B24
+  shell GPIO(89,79)                     124 bits  pins: L21 L20 D24 C24
+  shell GPIO(89,80)                     124 bits  pins: G23 F24 E25 D25
+  shell INV HPS_BOOT                      9 bits
+  shell INV HPS_DBG_APB                  37 bits
+  shell INV HPS_FPGA2SDRAM               98 bits
+  shell LVL(17,0)                        46 bits
+  shell LVL(17,81)                       46 bits
+  shell RMUX HPS_BOOT                   135 bits
+  shell RMUX HPS_DBG_APB                541 bits
+  shell RMUX HPS_FPGA2SDRAM            1470 bits
+  shell SERPAR(89,42)                     4 bits
+  shell SERPAR(89,69)                     4 bits
+  shell TERM(89,34)                      36 bits
+
+# periphery owners outside the shell that differ between files (value per file)
+
+# summary of differing periphery owners outside the shell
+OUTSUM CMUXHG(0,35)                                     1
+OUTSUM CMUXHG(89,35)                                    2
+OUTSUM CMUXVG(42,0)                                     5
+OUTSUM DQS16(28,0)                                      33
+OUTSUM DQS16(36,0)                                      25
+OUTSUM DQS16(4,0)                                       20
+OUTSUM DQS16(60,0)                                      3
+OUTSUM DQS16(68,0)                                      3
+OUTSUM FPLL(0,0)                                        24
+OUTSUM FPLL(0,14)                                       34
+OUTSUM GPIO(2,0)                                        12
+OUTSUM GPIO(26,0)                                       9
+OUTSUM GPIO(28,0)                                       6
+OUTSUM GPIO(30,0)                                       12
+OUTSUM GPIO(32,0)                                       6
+OUTSUM GPIO(34,0)                                       7
+OUTSUM GPIO(36,0)                                       3
+OUTSUM GPIO(38,0)                                       12
+OUTSUM GPIO(4,0)                                        9
+OUTSUM GPIO(40,0)                                       6
+OUTSUM GPIO(6,0)                                        3
+OUTSUM GPIO(60,0)                                       3
+OUTSUM GPIO(66,0)                                       3
+OUTSUM GPIO(89,23)                                      2
+OUTSUM GPIO(89,25)                                      2
+OUTSUM HPS_CLOCKS(51,80)                                1
+OUTSUM INV on FPLL:NRESET0                              2
+OUTSUM INV on GPIO:DATAOUT                              4
+OUTSUM INV on GPIO:OEIN                                 56
+OUTSUM INV on HMC:IOINTDQOE                             2
+OUTSUM INV on HMC:IOINTDQSBOE                           2
+OUTSUM INV on HPS_FPGA2SDRAM:CMD_DATA                   16
+OUTSUM OPT.JTAG_ID                                      1
+OUTSUM RMUX into CMUXHG:CLKIN                           1
+OUTSUM RMUX into CMUXVG:CLKIN                           1
+OUTSUM RMUX into CTRL:TDOUTAP                           1
+OUTSUM RMUX into FPLL:FBCLK_IN_L0                       1
+OUTSUM RMUX into GPIO:CLKOUT                            25
+OUTSUM RMUX into GPIO:DATAOUT                           17
+OUTSUM RMUX into HMC:IOINTADDRDOUT                      15
+OUTSUM RMUX into HMC:IOINTBADOUT                        1
+OUTSUM RMUX into HMC:IOINTCASNDOUT                      1
+OUTSUM RMUX into HMC:IOINTDQDOUT                        1
+OUTSUM RMUX into HMC:IOINTDQSBDOUT                      1
+OUTSUM RMUX into HMC:IOINTRASNDOUT                      1
+OUTSUM RMUX into HMC:IOINTWENDOUT                       1
+OUTSUM RMUX into HPS_FPGA2SDRAM:CMD_DATA                68
+OUTSUM RMUX into HPS_FPGA2SDRAM:CMD_VALID               1
+OUTSUM RMUX into HPS_FPGA2SDRAM:WR_DATA                 247

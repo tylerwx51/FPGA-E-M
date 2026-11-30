@@ -1,0 +1,22 @@
+die sx120f cram 7605x7024 (rows 32..7023 carried), pram 99574 bits, oram 32x40
+ownership overlaps: cram 1021 pram 162 oram 7
+  overlap a:logic over a:logic: 985
+  overlap d:periphery over d:periphery: 205
+
+class                    cram       pram     oram        total
+a:logic              10194480          0        0     10194480
+b:routing            12984560          0        0     12984560
+c:io                     3559      19306        0        22865
+d:periphery              8459      67723      145        76327
+e:unattributed       29983102      12545     1135     29996782
+
+set bits per file:
+file                                                      a:logic      b:routing           c:io    d:periphery e:unattributed
+A.rbf                                                     4891122        1209172           2970           6525           1277
+C.rbf                                                     4891700        1200493           2970           6525           1277
+E.rbf                                                     5095979        1215601           2970           6521           1277
+H.rbf                                                      386379          37699           2827           6398           1053
+F.rbf                                                     4891112        1209172           2970           6523           1276
+calib1.rbf                                                 414507          61980           2586           4900           1055
+calib_logic.rbf                                            357946          16652           2586           4894           1054
+calib_arith.rbf                                            421306          64028           2586           4896           1054

@@ -1,0 +1,51 @@
+ALLOW_DEVICE_WIDE_OUTPUT_ENABLE_DIS 1              1              1              1              1              1              1             
+COMPRESSION_DIS              1              1              1              1              0              0              0             
+CRC_DIVIDE_ORDER             8              8              8              8              8              8              8             
+CRC_ERROR_DETECTION_EN       0              0              0              0              0              0              0             
+CVP_CONF_DONE_EN             1              1              1              1              1              1              1             
+CVPCIE_MODE                  0x00           0x00           0x00           0x00           0x00           0x00           0x00          
+DEVICE_WIDE_RESET_EN         1              1              1              1              1              1              1             
+DRIVE_STRENGTH               0x01           0x01           0x01           0x01           0x01           0x01           0x01          
+EXTERNAL_CLK_SPI             100            100            100            100            100            100            100           
+IDCODE                       0x02           0x02           0x02           0x02           0x02           0x02           0x02          
+IOCSR_READY_FROM_CSR_DONE_EN 1              1              1              1              1              1              1             
+JTAG_ID                      0x0b99fa80     0x0b965487     0x0c02e1e0     0x00d3202d     0x0b99fa02     0x00ebc3f3     0x00ba01ac    
+NCEO_DIS                     1              1              1              1              1              1              1             
+OCT_DONE_DIS                 1              1              1              1              1              1              1             
+OPT_A                        0x1dff         0x1dff         0x1dff         0x1dff         0x1dff         0x1dff         0x1dff        
+OPT_B                        0xffffff40adffffff 0xffffff40adffffff 0xffffff40adffffff 0xffffff40adffffff 0xffffff402dffffff 0xffffff402dffffff 0xffffff402dffffff
+RELEASE_CLEARS_BEFORE_TRISTATES_DIS 1              1              1              1              1              1              1             
+RETRY_CONFIG_ON_ERROR_EN     1              1              1              1              1              1              1             
+START_UP_CLOCK               0x3f           0x3f           0x3f           0x3f           0x3f           0x3f           0x3f          
+oram[ 0]                     28c0e180d4     28c0e180d4     28c0e180d4     28c0e180d4     28c0e180d4     28c0e180d4     28c0e180d4    
+oram[ 1]                     a4141e3c32     a4141e3c32     a4141e3c32     a4141e3c32     a4141e3c32     a4141e3c32     a4141e3c32    
+oram[ 2]                     a0019d8eff     a0019d8eff     a0019d8eff     a0019d8eff     a0019d8eff     a0019d8eff     a0019d8eff    
+oram[ 3]                     5bffffffff     5bffffffff     5bffffffff     5bffffffff     5bffffffff     5bffffffff     5bffffffff    
+oram[ 4]                     fffffffe81     fffffffe81     fffffffe81     fffffffe81     fffffffe80     fffffffe80     fffffffe80    
+oram[ 5]                     abaacd803f     abaacd803f     abaacd803f     abaacd803f     f9158d803f     7aa7ed803f     77c33d803f    
+oram[ 6]                     fc00100eff     fc00100eff     fc00100eff     fc00100eff     f400100eff     f400100eff     f400100eff    
+oram[ 7]                     0b99fa806a     0b9654876a     0c02e1e06a     00d3202d6a     0b99fa026a     00ebc3f36a     00ba01ac6a    
+oram[ 8]                     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff    
+oram[ 9]                     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff    
+oram[10]                     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff    
+oram[11]                     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff    
+oram[12]                     00000030c2     00000030c2     00000030c2     00000030c2     00000030c2     00000030c2     00000030c2    
+oram[13]                     3b030ecc0a     3b030ecc0a     3b030ecc0a     3b030ecc0a     3b030ecc0a     3b030ecc0a     3b030ecc0a    
+oram[14]                     0c50b98814     0c50b98814     0c50b98814     0c50b98814     0c50b98814     0c50b98814     0c50b98814    
+oram[15]                     cf82a014ce     cf82a014ce     cf82a014ce     cf82a014ce     cf82a014ce     cf82a014ce     cf82a014ce    
+oram[16]                     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff    
+oram[17]                     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff    
+oram[18]                     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff    
+oram[19]                     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff    
+oram[20]                     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff    
+oram[21]                     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff    
+oram[22]                     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff    
+oram[23]                     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff    
+oram[24]                     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff    
+oram[25]                     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff    
+oram[26]                     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff    
+oram[27]                     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff    
+oram[28]                     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff    
+oram[29]                     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff    
+oram[30]                     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff    
+oram[31]                     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff     ffffffffff    

@@ -1,0 +1,31 @@
+A.rbf: compressed 0; header 40408 bytes, 0 differ; trailer 616/616 bytes, same
+  frame crc16                                  3712 bits
+  frame edcrc/trailer                          8192 bits
+  edcrc differs in 512 frames: file 0 / rewrite nonzero 0, file nonzero / rewrite 0 0, both nonzero 512
+  frames: 190-221 622-653 757-788 1425-1456 1776-1807 2030-2061 2462-2493 2813-2844 3363-3394 4046-4077 4596-4627 5244-5275 5615-5646 6284-6315 6898-6929 7151-7182
+  frames x 190..7182; 5975 of the lost bits are 1 in the file
+  rows:
+C.rbf: compressed 0; header 40408 bytes, 0 differ; trailer 616/616 bytes, same
+  frame crc16                                  4608 bits
+  frame edcrc/trailer                          9024 bits
+  edcrc differs in 576 frames: file 0 / rewrite nonzero 0, file nonzero / rewrite 0 0, both nonzero 576
+  frames: 190-221 622-653 757-788 1425-1456 1776-1807 2030-2061 2462-2493 2813-2844 3363-3394 4046-4077 4596-4627 5244-5275 5615-5646 6284-6315 6898-6929 7151-7182 7286-7317 7455-7486
+  frames x 190..7486; 6847 of the lost bits are 1 in the file
+  rows:
+E.rbf: compressed 0; header 40408 bytes, 0 differ; trailer 616/616 bytes, same
+  frame crc16                                  4416 bits
+  frame edcrc/trailer                          9600 bits
+  edcrc differs in 576 frames: file 0 / rewrite nonzero 0, file nonzero / rewrite 0 0, both nonzero 576
+  frames: 190-221 622-653 757-788 1425-1456 1776-1807 2030-2061 2462-2493 2813-2844 3363-3394 4046-4077 4596-4627 5244-5275 5615-5646 6284-6315 6898-6929 7151-7182 7286-7317 7455-7486
+  frames x 190..7486; 7004 of the lost bits are 1 in the file
+  rows:
+H.rbf: compressed 0; header 40408 bytes, 0 differ; trailer 616/616 bytes, same
+F.rbf: compressed 1; header 40408 bytes, 0 differ; trailer 575/616 bytes, differ
+  frame crc16                                  3712 bits
+  frame edcrc/trailer                          8192 bits
+  edcrc differs in 512 frames: file 0 / rewrite nonzero 0, file nonzero / rewrite 0 0, both nonzero 512
+  frames: 190-221 622-653 757-788 1425-1456 1776-1807 2030-2061 2462-2493 2813-2844 3363-3394 4046-4077 4596-4627 5244-5275 5615-5646 6284-6315 6898-6929 7151-7182
+  frames x 190..7182; 5975 of the lost bits are 1 in the file
+  rows:
+Hq.rbf: compressed 1; header 40408 bytes, 0 differ; trailer 574/616 bytes, differ
+calib1.rbf: compressed 1; header 40408 bytes, 0 differ; trailer 576/616 bytes, differ

@@ -1,0 +1,19 @@
+A=A.rbf
+B=F.rbf
+class a:logic          differing bits         34  owners        2
+class b:routing        differing bits          0  owners        0
+class c:io             differing bits          0  owners        0
+class d:periphery      differing bits          4  owners        3
+class e:unattributed   differing bits         11  owners        0
+  a:logic M10K     34 bits
+  b:routing muxes with a periphery-block input as destination that differ: 0
+
+# differing owners in classes c, d (and a, b with 'all'); routing muxes into periphery always
+d:periphery    OPT.COMPRESSION_DIS  [oram[6][35]=1>0]
+d:periphery    OPT.JTAG_ID  [oram[7][9]=0>1 oram[7][15]=1>0]
+d:periphery    OPT.OPT_B  [oram[4][0]=1>0]
+
+# unattributed differing bits grouped by tile blocks and in-tile offset
+e-group oram                                     11
+
+# unattributed differing bits, by cram tile (x,y) / pram block (-1,r) / oram (-2,s)
