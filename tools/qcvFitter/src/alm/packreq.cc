@@ -179,10 +179,8 @@ AlmReq make_req(const NetCtx &ctx, const ProtoAlm &a) {
     for (int f = 0; f < 2; f++)
       if (a.ff[h * 2 + f] >= 0 && !a.ffpin[h * 2 + f])
         ign[ni++] = a.ff[h * 2 + f];
-    if (H.out >= 0 && ctx.has_phys_sinks(H.out, ign, ni)) {
-      R.out = OUT_GLOBAL;
-      q.drives.push_back(H.out);
-    }
+    if (H.out >= 0 && ctx.has_phys_sinks(H.out, ign, ni))
+      R.out = OUT_GLOBAL; // drives: below, with the registers
   }
   for (int i = 0; i < 4; i++) {
     int32_t c = a.ff[i];
@@ -210,8 +208,19 @@ AlmReq make_req(const NetCtx &ctx, const ProtoAlm &a) {
       r.sdata = data("SDATA");
     int32_t qn = nl.pin_net(c, "Q");
     r.q = ctx.has_phys_sinks(qn) ? OUT_GLOBAL : OUT_NONE;
-    if (r.q)
-      q.drives.push_back(qn);
+  }
+  // Nets the LAB gets for free (`drives`, the LAB input count): only an
+  // output with a LAB-local copy reaches the LAB's own inputs without a TD
+  // wire. That is FFx1 (with FFx1L): register 1, or the LUT/adder output
+  // when register 1 does not leave the ALM (flow/physmap.cc assigns the
+  // outputs the same way). Register 0 and a LUT on FFx0 need a TD.
+  for (int h = 0; h < 2; h++) {
+    int lh = a.lut6 ? 0 : h;
+    const RegReq &r1 = q.r[h * 2 + 1];
+    if (r1.used && r1.q != OUT_NONE)
+      q.drives.push_back(nl.pin_net(uint32_t(a.ff[h * 2 + 1]), "Q"));
+    else if ((!a.lut6 || h == 0) && q.h[lh].out == OUT_GLOBAL && a.h[lh].out >= 0)
+      q.drives.push_back(a.h[lh].out);
   }
   return q;
 }

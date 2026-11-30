@@ -7,8 +7,9 @@
 //                    [--top T] [--cycles N] [--seed S] [-o workdir]
 //
 // Stimulus: every port the .sdc names in create_clock toggles with its
-// period; every other input bit flips with probability 1/16 at each falling
-// edge of the first clock (Verilog $random with a fixed seed), the same for
+// period; every other input bit flips with probability 1/16 a quarter period
+// after each rising edge of the first clock, away from all clock edges
+// (Verilog $random with a fixed seed), the same for
 // both models. Cell models: Yosys's intel_alm/common/*_sim.v. Tools: yosys,
 // iverilog and vvp on PATH (the dev shell has them). Exit 0 when no output
 // differs in any cycle and the outputs change at least once.
@@ -224,7 +225,13 @@ int cmd_bitsim(int argc, char **argv) {
   tb += "      prev = cur; prev_valid = 1;\n";
   tb += "      if (!same) begin\n        if (bad < 5) $display(\"cycle %0d differs\", cyc);\n        bad = bad + 1;\n"
         "      end\n";
-  tb += "      @(negedge i_" + clocks[0].port + ");\n";
+  {
+    // Inputs change a quarter period after the rising edge (plus an odd
+    // offset), away from both edges of every clock with this period.
+    char b[96];
+    snprintf(b, sizeof b, "      #%.3f;\n", clocks[0].half_ns / 2 - 1 + 0.123);
+    tb += b;
+  }
   for (auto &i : ins) {
     if (is_clock(i.first))
       continue;

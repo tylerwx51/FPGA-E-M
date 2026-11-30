@@ -337,6 +337,29 @@ DecodeResult decode_lab(const Lab &L, const LabPins &P, DecodeNets &nets, int32_
             if (lut_out(al.mask, 32 * h + 16 + (15 ^ i)))
               H.share_lut |= 1 << i;
         }
+        // Inputs no sub-LUT reads are tied to a constant: whatever net sits
+        // on that pin is not part of the function, and naming it can make a
+        // false combinational loop (a carry generator's D0 on its own ALM's
+        // sum, INT; Yosys's adder model then holds X forever).
+        auto dep = [](uint16_t lut, int var) {
+          for (int i = 0; i < 16; i++)
+            if (!(i >> var & 1) && ((lut >> i) & 1) != ((lut >> (i | 1 << var)) & 1))
+              return true;
+          return false;
+        };
+        for (int k = 0; k < 5; k++) {
+          if (k == 4 && H.share)
+            continue; // the share-in
+          bool d = false;
+          if (k < 3)
+            d = dep(H.lut0, k) || (H.share ? dep(H.share_lut, k) : dep(H.lut1, k));
+          else if (k == 3)
+            d = dep(H.lut0, 3) || (H.share && dep(H.share_lut, 3));
+          else
+            d = dep(H.lut1, 3);
+          if (!d)
+            H.ain[k] = K1;
+        }
       } else if (used[a][h][0]) {
         H.kind = HK_LUT;
         H.out = nets.source(a, h, 0);

@@ -89,6 +89,7 @@ struct Ctx {
   // Roots: output port pnode -> net.
   std::unordered_map<pnode_t, int32_t> root_net;
   std::map<std::string, Site> site_of;
+  std::set<int32_t> absorbed; // cells some ALM lists as absorbed= (folded inverters)
   Ctx(CV &c, const Netlist &n, AsmResult &r) : cv(c), nl(n), R(r), PH(c) {}
   void err(const std::string &s) { R.errors.push_back(s); }
   void warn(const std::string &s) { R.warnings.push_back(s); }
@@ -110,12 +111,13 @@ struct Ctx {
   }
 };
 
-// A control-signal pin as (net, inverted): through a MISTRAL_NOT if one drives it.
+// A control-signal pin as (net, inverted): through a MISTRAL_NOT the .pack
+// absorbed (a LAB line inversion). A NOT that is its own LUT drives the line.
 Sig control(const Ctx &C, int32_t net) {
   if (net == NONE)
     return Sig{K0, false};
   int32_t d = C.driver_cell(net);
-  if (d >= 0 && C.nl.cells[size_t(d)].kind == CellKind::NOT)
+  if (d >= 0 && C.nl.cells[size_t(d)].kind == CellKind::NOT && C.absorbed.count(d))
     return Sig{C.cnet(uint32_t(d), "A"), true};
   return Sig{net, false};
 }
@@ -387,8 +389,7 @@ bool alm_logic(Ctx &C, const PackedAlm &PA, AlmLogic &AL, int alm_index, const L
   // which is the one input of the identity it computes.
   const std::string *xr = PA.get_ext("x.reg");
   for (int h = 0; h < 2; h++) {
-    if (AL.h[h].kind != HK_NONE || PA.mask[size_t(h)].empty() || PA.in[size_t(h)].empty() ||
-        !PA.cell[SLOT_LUT6].empty())
+    if (AL.h[h].kind != HK_NONE || PA.mask[size_t(h)].empty() || !PA.cell[SLOT_LUT6].empty())
       continue;
     HalfLogic &H = AL.h[h];
     H.kind = HK_LUT;
@@ -400,7 +401,10 @@ bool alm_logic(Ctx &C, const PackedAlm &PA, AlmLogic &AL, int alm_index, const L
     for (int f = 0; f < 2 && H.out == NONE; f++)
       if (H.ff[f].used && xr && xr->size() == 4 && (*xr)[size_t(h * 2 + f)] == 'L')
         H.out = H.ff[f].d;
-    if (H.out == NONE || !H.lut.is_identity() || H.lut.in[0] != H.out)
+    // A constant D (no inputs) is a constant LUT.
+    bool ok = H.lut.in.empty() ? (H.out == K0 && !H.lut.bit(0)) || (H.out == K1 && H.lut.bit(0))
+                               : H.out != NONE && H.lut.is_identity() && H.lut.in[0] == H.out;
+    if (!ok)
       C.err("ALM " + PA.name + ": route-through half " + std::to_string(h) + " does not feed its register's D");
   }
   return true;
@@ -432,6 +436,11 @@ AsmResult assemble(CV &cv, const Netlist &nl, const PackedNetlist &pk, const Pla
   if (bits && bits->has_oram)
     for (int s = 0; s < 32; s++)
       set_oram_strip(cv, s, bits->oram[s]);
+
+  for (const auto &a : pk.alms)
+    for (const auto &c : a.absorbed)
+      if (int32_t ci = nl.find_cell(c); ci >= 0)
+        C.absorbed.insert(ci);
 
   // ---- placement ------------------------------------------------------------
   for (const auto &p : pl.objs)
