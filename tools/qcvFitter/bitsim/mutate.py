@@ -80,11 +80,15 @@ NETLIST = {
 def mlab_rreg(m):
     """MLAB read registers bypassed: each MISTRAL_FF fed by an MLAB's read data
     becomes a buffer (MISTRAL_ALUT2, Q = A)."""
-    mlab_out = {c["connections"]["B1DATA"][0] for c in cells(m, "MISTRAL_MLAB")}
+    mlab_out = {c["connections"]["B1DATA"][0]: n.rsplit(".", 1)[0] for n, c in m["cells"].items()
+                if c["type"] == "MISTRAL_MLAB"}
     n = 0
-    for c in cells(m, "MISTRAL_FF"):
+    for name, c in m["cells"].items():
+        if c["type"] != "MISTRAL_FF":
+            continue
         d = c["connections"]["DATAIN"][0]
-        if d in mlab_out:
+        # the read register in the memory ALM itself: a<x>_<y>_<alm>.t.ff0 / .b.ff1
+        if d in mlab_out and name.split(".")[0] == mlab_out[d].split(".")[0]:
             q = c["connections"]["Q"]
             c["type"] = "MISTRAL_ALUT2"
             c["connections"] = {"A": [d], "B": ["1"], "Q": q}
@@ -107,10 +111,10 @@ PREP = {
 # Model mutations: (what, model file key in sources.f, regex, replacement)
 MODEL = {
     "ff_aclr_pol": ("MISTRAL_FF asynchronous clear active high instead of low", "dff_sim.v",
-                    r"always @\(posedge CLK, negedge ACLR\) begin\n    if \(!ACLR\)",
-                    "always @(posedge CLK, posedge ACLR) begin\n    if (ACLR)"),
+                    r"always @\(posedge CLK, negedge ACLR\) begin\n(\s*//[^\n]*\n)\s*if \(!ACLR\)",
+                    "always @(posedge CLK, posedge ACLR) begin\n\\1    if (ACLR)"),
     "ff_powerup1": ("MISTRAL_FF power-up value 1 instead of 0", "dff_sim.v",
-                    r"initial begin\n\tQ = 0;", "initial begin\n\tQ = 1;"),
+                    r"(initial begin\n\s*//[^\n]*\n)\tQ = 0;", "\\1\tQ = 1;"),
     "mlab_sync_read": ("MLAB read registered on the write clock instead of asynchronous", "qcv_mlab_sim.v",
                        r"assign B1DATA = mem\[B1ADDR\];",
                        "reg q_bs = 0; always @(posedge CLK1) q_bs <= mem[B1ADDR]; assign B1DATA = q_bs;"),
