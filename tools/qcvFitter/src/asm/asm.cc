@@ -3,6 +3,7 @@
 #include "asm/devextra.h"
 #include "asm/labcodec.h"
 #include "asm/periph.h"
+#include "blocks/m10k/m10k.h"
 #include "formats/common.h"
 #include "util/text.h"
 
@@ -672,6 +673,10 @@ AsmResult assemble(CV &cv, const Netlist &nl, const PackedNetlist &pk, const Pla
         set_mlab_ram_bit(cv, pos, bi->second.mlab_ram);
       for (auto &rb : bi->second.raw)
         set_raw_bit(cv, rb);
+      continue;
+    }
+    if (s.bt == CV::M10K) { // B1
+      m10k::asm_block(cv, nl, B, s, C.pin_net, C.root_net, R.errors, R.warnings);
       continue;
     }
     if (s.bt == CV::GPIO) {

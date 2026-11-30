@@ -16,6 +16,7 @@
 #include "prepack/prepack.h"
 
 #include "alm/packreq.h"
+#include "blocks/m10k/m10k.h"
 #include "device/device.h"
 #include "util/text.h"
 
@@ -804,6 +805,8 @@ PackedNetlist prepack(const Netlist &nl, const PrepackOptions &opt, PrepackStats
         b.type = "HPS_CLOCKS_RESETS", b.roles = {{"hps", C.name}};
       else if (ty.find("sld_virtual_jtag") != std::string::npos)
         b.type = "JTAG", b.roles = {{"vjtag", C.name}};
+      else if (m10k::is_m10k_type(ty)) // B1: QCV_M10K
+        b.type = "M10K", b.roles = {{"ram", C.name}};
       else if (ty.find("altsource_probe") != std::string::npos)
         b.type = "JTAG", b.roles = {{"probe", C.name}};
       else
