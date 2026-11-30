@@ -77,6 +77,10 @@ struct AlmReq {
   bool share = false;       // shared arithmetic (Mistral SHARE): both halves ARITH, in1 = share-out LUT
   bool lut6_bottom = false; // LUT6: the 6-LUT also feeds the bottom half (E1/F1 duplicate E0/F0)
   bool mlab = false;        // MLAB memory mode (pins not modelled; see docs/alm.md)
+  // All registers share one async clear: right whether xCLR_SEL pairs
+  // registers per half or like xCLK_SEL (not calibrated, docs/flow.md). On
+  // for packing; the Quartus validator turns it off (Quartus knows the pairing).
+  bool aclr_shared = true;
   HalfReq h[2];             // LUT6: h[0] holds the function (in0, up to 6 nets)
   RegReq r[4];
   std::vector<Net> drives;  // nets this ALM drives (for the LAB input count), filled by the caller
@@ -122,9 +126,15 @@ inline bool alm_ok(const AlmReq &req) {
 
 // ---------------------------------------------------------------- LAB
 
+// Default for LabLimits::ext_inputs (46 unless set): `qcvfitter build`
+// lowers it for prepack and place, because with fixed and partly fixed ALM
+// pins the router cannot use all 46 TDs of a LAB (docs/flow.md).
+int default_ext_inputs();
+void set_default_ext_inputs(int n);
+
 struct LabLimits {
   int alms = 10;
-  int ext_inputs = 46;  // TD nodes per LAB tile (Mistral routing graph); nets driven inside the LAB may use LD
+  int ext_inputs = default_ext_inputs(); // TD nodes per LAB tile (46, Mistral routing graph); nets driven inside the LAB may use LD
   int clk_nets = 2;     // CLKA / CLKB
   int lines = 3;        // CLK0..2, each with its enable EN0..2
   int aclr = 2;         // ACLR0 / ACLR1

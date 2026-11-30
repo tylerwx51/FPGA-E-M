@@ -235,6 +235,8 @@ bool alm_logic(Ctx &C, const PackedAlm &PA, AlmLogic &AL, int alm_index, const L
       return false;
     }
     H.out = C.cnet(uint32_t(c), "Q");
+    if (const std::string *o = PA.get_ext(h ? "x.bout" : "x.tout")) // prepack: inverter folded on the output
+      H.out = C.nl.find_net(unescape_name(*o));
     if (!PA.mask[size_t(h)].empty()) {
       uint64_t m = std::stoull(PA.mask[size_t(h)], nullptr, 16);
       H.lut.tt[0] = m;
@@ -291,6 +293,21 @@ bool alm_logic(Ctx &C, const PackedAlm &PA, AlmLogic &AL, int alm_index, const L
     }
     H.lut0 = uint16_t(C.nl.param_bits(uint32_t(c), "LUT0"));
     H.lut1 = uint16_t(C.nl.param_bits(uint32_t(c), "LUT1"));
+    // prepack's masks and inputs after inverter folding (alm.md: LUT0 in bits
+    // 0-15, LUT1 in 16-31, inputs A B C D0 D1, "-" for constants).
+    if (!PA.mask[size_t(h)].empty() && PA.in[size_t(h)].size() == 5) {
+      uint64_t m = std::stoull(PA.mask[size_t(h)], nullptr, 16);
+      H.lut0 = uint16_t(m & 0xffff);
+      H.lut1 = uint16_t(m >> 16 & 0xffff);
+      for (int k = 0; k < 5; k++) {
+        const std::string &n = PA.in[size_t(h)][size_t(k)];
+        H.ain[k] = n == "-" ? K1 : C.nl.find_net(n);
+        if (H.ain[k] < 0) {
+          C.err("ALM " + PA.name + ": adder input " + n + " not in the netlist");
+          H.ain[k] = K1;
+        }
+      }
+    }
     H.ci = C.cnet(uint32_t(c), "CI");
     H.co = C.cnet(uint32_t(c), "CO");
     H.out = C.cnet(uint32_t(c), "SO");
@@ -364,6 +381,28 @@ bool alm_logic(Ctx &C, const PackedAlm &PA, AlmLogic &AL, int alm_index, const L
         if (s->net == NONE)
           *s = Sig{K0, s->inv};
     }
+  // Route-through halves (prepack: a mask and inputs without a cell): a LUT
+  // whose output is the D of the half's LUT-fed register (x.reg L). Its
+  // output has no netlist net of its own; it takes the register's D net,
+  // which is the one input of the identity it computes.
+  const std::string *xr = PA.get_ext("x.reg");
+  for (int h = 0; h < 2; h++) {
+    if (AL.h[h].kind != HK_NONE || PA.mask[size_t(h)].empty() || PA.in[size_t(h)].empty() ||
+        !PA.cell[SLOT_LUT6].empty())
+      continue;
+    HalfLogic &H = AL.h[h];
+    H.kind = HK_LUT;
+    H.lut = Fn();
+    for (auto &n : PA.in[size_t(h)])
+      H.lut.in.push_back(n == "-" ? K0 : C.nl.find_net(n));
+    H.lut.tt[0] = std::stoull(PA.mask[size_t(h)], nullptr, 16);
+    H.lut.reduce();
+    for (int f = 0; f < 2 && H.out == NONE; f++)
+      if (H.ff[f].used && xr && xr->size() == 4 && (*xr)[size_t(h * 2 + f)] == 'L')
+        H.out = H.ff[f].d;
+    if (H.out == NONE || !H.lut.is_identity() || H.lut.in[0] != H.out)
+      C.err("ALM " + PA.name + ": route-through half " + std::to_string(h) + " does not feed its register's D");
+  }
   return true;
 }
 

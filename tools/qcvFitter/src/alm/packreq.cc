@@ -144,6 +144,11 @@ Sig NetCtx::ctl(uint32_t ff, const char *port) const {
   s.net = net;
   s.inv = inv;
   s.global = global[net] && (port[0] == 'C' || active_low);
+  // An async clear reaches the LAB's global ACLR lines only from the clock
+  // network (a clock buffer); a reset from a pad or a block uses DATAIN.3/2
+  // (docs/flow.md: the flow inserts no clock buffer for it).
+  if (active_low && (driver_cell[net] < 0 || nl.cells[size_t(driver_cell[net])].kind != CellKind::CLKBUF))
+    s.global = false;
   return s;
 }
 

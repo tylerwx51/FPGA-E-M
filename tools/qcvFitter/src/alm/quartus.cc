@@ -245,6 +245,7 @@ QuartusReport validate_quartus(const Design &d, const void *cvp, int max_example
         continue;
       used++;
       AlmReq q;
+      q.aclr_shared = false; // Quartus built it under the real xCLR_SEL pairing
       q.mlab = A.ram;
       q.share = A.share && A.arith;
       if (A.ram)

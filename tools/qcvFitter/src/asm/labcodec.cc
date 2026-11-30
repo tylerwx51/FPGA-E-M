@@ -391,10 +391,10 @@ DecodeResult decode_lab(const Lab &L, const LabPins &P, DecodeNets &nets, int32_
         }
         int cl = al.h[ctl_half(h, f)].clr & 1;
         int32_t asrc = L.aclr_glob[cl] ? P.aclr[cl] : P.din[cl == 0 ? 3 : 2];
-        // Clear active when (line ^ ACLRj_INV) is 1 (not calibrated: no
-        // calibration design uses an asynchronous clear); MISTRAL_FF's ACLR
-        // is active low.
-        F.aclr = asrc == NONE ? Sig{K1, false} : Sig{asrc, !L.aclr_inv[cl]};
+        // MISTRAL_FF's ACLR (active low) = line ^ ACLRj_INV: ddr_test's
+        // rst_sr registers, cleared by !locked in the RTL, take the PLL's
+        // LOCK with ACLRj_INV clear (nextpnr-mistral agrees; docs/flow.md).
+        F.aclr = asrc == NONE ? Sig{K1, false} : Sig{asrc, L.aclr_inv[cl]};
       }
   }
   // Unrouted DATAIN lines feeding a used control: physical 0.
@@ -866,12 +866,26 @@ EncodeResult encode_lab(block_type_t bt, pos_t pos, const AlmLogic alm[ALMS_PER_
       }
       if (pinneed != NONE && pinneed != K1) {
         int pe = h ? P_E1 : P_E0, pf = h ? P_F0 : P_F1;
+        if (P.pin[a][pe] == pinneed && P.pin[a][pf] == pinneed)
+          freeset(h ? CV::BEF_SEL : CV::TEF_SEL, a); // both pins carry it (ddr_test): either will do
         if (P.pin[a][pe] == pinneed)
           hh.ef_f = false;
         else if (P.pin[a][pf] == pinneed)
           hh.ef_f = true;
         else {
           snprintf(buf, sizeof buf, "ALM %d half %d: register data not on %s or %s", a, h, pin_names[pe], pin_names[pf]);
+          err(buf);
+        }
+      } else if (pinneed == K1) {
+        // Constant 1 on the pin path: an unrouted E/F pin (reads logical 1).
+        int pe = h ? P_E1 : P_E0, pf = h ? P_F0 : P_F1;
+        if (P.pin[a][pe] == NONE && P.pin[a][pf] == NONE)
+          freeset(h ? CV::BEF_SEL : CV::TEF_SEL, a);
+        else if (P.pin[a][pe] != NONE && P.pin[a][pf] == NONE)
+          hh.ef_f = true;
+        else if (P.pin[a][pe] != NONE) {
+          snprintf(buf, sizeof buf, "ALM %d half %d: constant register data needs %s or %s unrouted", a, h,
+                   pin_names[pe], pin_names[pf]);
           err(buf);
         }
       } else
@@ -1103,6 +1117,7 @@ EncodeResult encode_lab(block_type_t bt, pos_t pos, const AlmLogic alm[ALMS_PER_
           aclr[nclr++] = F.aclr;
         }
       }
+  bool line_used[2] = {false, false};
   for (int j = 0; j < nclr; j++) {
     int jj = j;
     // The clear's line follows the router's pin: ACLR.j, or DATAIN.3 (line 0) / DATAIN.2 (line 1).
@@ -1110,8 +1125,9 @@ EncodeResult encode_lab(block_type_t bt, pos_t pos, const AlmLogic alm[ALMS_PER_
       jj = 0;
     else if (P.aclr[1] == aclr[j].net || P.din[2] == aclr[j].net)
       jj = 1;
+    line_used[jj] = true;
     L.aclr_glob[jj] = P.aclr[jj] == aclr[j].net;
-    L.aclr_inv[jj] = !aclr[j].inv;
+    L.aclr_inv[jj] = aclr[j].inv;
     for (int a = 0; a < ALMS_PER_LAB; a++)
       for (int h = 0; h < 2; h++)
         for (int f = 0; f < 2; f++) {
@@ -1125,9 +1141,22 @@ EncodeResult encode_lab(block_type_t bt, pos_t pos, const AlmLogic alm[ALMS_PER_
     for (int h = 0; h < 2; h++)
       any_ff |= alm[a].h[h].ff[0].used || alm[a].h[h].ff[1].used;
   (void)any_used;
-  if (any_ff && nclr == 0)
-    L.aclr_glob[0] = true; // Quartus: registers without a clear -> ACLR0_SEL = aclr0 (global line, unused)
-  for (int j = nclr; j < 2; j++) {
+  if (any_ff && !line_used[0])
+    L.aclr_glob[0] = true; // Quartus: line 0 not used by a clear -> ACLR0_SEL = aclr0 (global line, unused; ddr_test)
+  // The pairing of xCLR_SEL with registers is not calibrated (ctl_half or per
+  // half, docs/flow.md): a half without registers of its own pairing takes the
+  // other half's line, so the ALM is right under both readings when all its
+  // registers share one clear (alm::check_alm requires that).
+  for (int a = 0; a < ALMS_PER_LAB; a++)
+    for (int g = 0; g < 2; g++) {
+      bool own = alm[a].h[g].ff[0].used || alm[a].h[1 - g].ff[1].used;
+      bool other = alm[a].h[1 - g].ff[0].used || alm[a].h[g].ff[1].used;
+      if (!own && other)
+        L.a[a].h[g].clr = L.a[a].h[1 - g].clr;
+    }
+  for (int j = 0; j < 2; j++) {
+    if (line_used[j])
+      continue;
     freeset(j ? CV::ACLR1_SEL : CV::ACLR0_SEL, -1);
     freeset(j ? CV::ACLR1_INV : CV::ACLR0_INV, -1);
   }
