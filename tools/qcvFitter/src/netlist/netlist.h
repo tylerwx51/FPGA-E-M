@@ -26,7 +26,7 @@ enum class CellKind : uint8_t {
   NOT,                               // MISTRAL_NOT
   FF,                                // MISTRAL_FF: DATAIN CLK ENA ACLR SCLR SLOAD SDATA -> Q
   MLAB,                              // MISTRAL_MLAB 32x1 LUTRAM
-  M10K,                              // MISTRAL_M10K
+  M10K,                              // MISTRAL_M10K, QCV_M10K
   MUL9X9, MUL18X18, MUL27X27,        // MISTRAL_MULnXn
   IB, OB, IO,                        // MISTRAL_IB/OB/IO pads (PAD pin is the top-level port)
   CLKBUF,                            // MISTRAL_CLKBUF

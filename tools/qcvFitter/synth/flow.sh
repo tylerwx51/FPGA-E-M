@@ -64,14 +64,14 @@ memory -nomap
 opt_clean
 # qcv (G1b): small ROMs -> LUT logic (256 x 6 case ROMs would take a whole M10K each)
 ${QCV_NO_ROMLUT:+# }memory_map t:\$mem_v2 r:WR_PORTS=0 %i r:SIZE<=256 %i r:WIDTH<=8 %i
-# qcv (G1b): one write and two read ports -> true dual port M10K (QCV_M10K TDP=1);
+# qcv (G1b): one write and two read ports -> true dual port M10K (QCV_M10K MODE TDP);
 # memory_bram would build a copy of the RAM per read port
 ${QCV_NO_TDP:+# }memory_libmap -lib $d/m10k_qcv.txt t:\$mem_v2 r:RD_PORTS>1 %i r:SIZE>32 %i
 ${QCV_NO_TDP:+# }techmap -map $d/m10k_qcv_map.v
 opt_clean
 synth_intel_alm -family cyclonev -top $top ${SYNTH_ARGS:-} -run map_bram:map_lutram
 # qcv (G1b): what memory_bram left that is deeper than one MLAB: RAMs written on
-# one clock and read on another -> simple dual port M10K with two clocks (QCV_M10K TDP=0)
+# one clock and read on another -> simple dual port M10K with two clocks (QCV_M10K MODE SDP, RDCLK 1)
 ${QCV_NO_DC:+# }memory_libmap -lib $d/m10k_qcv.txt t:\$mem_v2 r:SIZE>32 %i
 ${QCV_NO_DC:+# }techmap -map $d/m10k_qcv_map.v
 synth_intel_alm -family cyclonev -top $top ${SYNTH_ARGS:-} -run map_lutram:
@@ -85,5 +85,5 @@ EOF
 # synthesized alone in simcheck.sh: 64 MISTRAL_M10K became one, then none).
 qcv_cells_lib() {
     echo "read_verilog -lib +/intel_alm/common/alm_sim.v +/intel_alm/common/misc_sim.v"
-    echo "read_verilog -lib $QCV_SYNTH_DIR/m10k_qcv_sim.v"
+    echo "read_verilog -lib $QCV_SYNTH_DIR/../src/blocks/m10k/qcv_m10k_sim.v"
 }

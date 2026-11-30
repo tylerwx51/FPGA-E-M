@@ -48,11 +48,13 @@ bool cell_from_netlist(const Netlist &nl, uint32_t ci, Cell &c, std::string &err
     c.rdw_old = true;         // the cell's model reads old data (it is not transparent)
   } else {
     std::string mode = text_param(nl, ci, "MODE", "SDP");
-    if (mode != "SDP" && mode != "ROM") {
+    if (mode != "SDP" && mode != "ROM" && mode != "TDP") {
       err = "MODE " + mode + " not supported";
       return false;
     }
     c.rom = mode == "ROM";
+    c.tdp = mode == "TDP";
+    c.ce_inv = nl.param_bits(ci, "CE_INV", 0) != 0;
     c.dbits = int(nl.param_bits(ci, "DBITS", 20));
     abits = abits_of(c.dbits);
     c.outreg = nl.param_bits(ci, "OUTREG", 0) != 0;
@@ -66,7 +68,7 @@ bool cell_from_netlist(const Netlist &nl, uint32_t ci, Cell &c, std::string &err
     c.rdw_old = rdw == "OLD";
   }
   if (!width_supported(c.dbits)) {
-    err = "data width " + std::to_string(c.dbits) + " not supported (2, 5, 10, 20, 40; 8192x1 has no reference)";
+    err = "data width " + std::to_string(c.dbits) + " not supported (1, 2, 5, 10, 20, 40)";
     return false;
   }
   int hw = abits_of(c.dbits);
@@ -117,13 +119,40 @@ bool cell_from_netlist(const Netlist &nl, uint32_t ci, Cell &c, std::string &err
   c.re = net(p_re, 0, false);
   if (c.rom)
     c.we = NOPIN;
+  if (c.tdp) {
+    c.a_re = net("A_RE", 0, false);
+    c.b_we = net("B_WE", 0, false);
+    for (int i = 0; i < c.dbits; i++) {
+      c.a_rdata[size_t(i)] = net("A_RDATA", i, true);
+      c.b_wdata[size_t(i)] = net("B_WDATA", i, false);
+    }
+    if (c.a_re == K1)
+      c.a_re = NOPIN;
+    if (c.a_re == K0) {
+      err = "port A read enable tied to 0";
+      return false;
+    }
+    // Port B's write enable after WE_INV: a constant that never writes is K0.
+    if (c.b_we == K0 || c.b_we == K1 || c.b_we == NOPIN) {
+      bool level = c.b_we != K0;
+      c.b_we = level != c.we_inv ? NOPIN : K0;
+    }
+    if (c.b_we == K0) // never written: the data has no meaning, constants need no pin
+      for (auto &d : c.b_wdata)
+        if (d == K0 || d == K1)
+          d = NOPIN;
+  }
 
   // ---- fold constants ----
   if (!c.rom && (c.we == NOPIN || c.we == K0 || c.we == K1)) {
     bool level = c.we != K0; // unconnected reads 1
     if (level != c.we_inv) {
       c.we = NOPIN; // writes every cycle
-      c.we_inv = false;
+      if (!c.tdp)
+        c.we_inv = false;
+    } else if (c.tdp) {
+      err = "true dual port whose port A never writes: not supported";
+      return false;
     } else
       c.rom = true; // never writes
   }
@@ -139,6 +168,10 @@ bool cell_from_netlist(const Netlist &nl, uint32_t ci, Cell &c, std::string &err
       *p = NOPIN;
   if (c.re == K0 || c.ce == K0) {
     err = "read or clock enable tied to 0";
+    return false;
+  }
+  if (c.ce_inv && c.ce == NOPIN) {
+    err = "inverted CE that is constant (never or always enabled)";
     return false;
   }
   if (c.clk0 == NOPIN || c.clk0 == K0 || c.clk0 == K1) {
@@ -189,14 +222,14 @@ bool cell_from_netlist(const Netlist &nl, uint32_t ci, Cell &c, std::string &err
     int32_t &d = c.wdata[size_t(i)];
     if (d == K1)
       d = NOPIN;
-    else if (d == K0 && !read(c.rdata[size_t(i)]))
+    else if (d == K0 && !read(c.rdata[size_t(i)]) && !(c.tdp && read(c.a_rdata[size_t(i)])))
       d = NOPIN; // never read: no need for a 0 (else the encoder inverts the unrouted pin)
   }
   return true;
 }
 
 bool is_mistral(const Cell &c) {
-  if (c.outreg || c.rdclk != 0 || (c.ce != NOPIN && c.ce != K1))
+  if (c.tdp || c.ce_inv || c.dbits == 1 || c.outreg || c.rdclk != 0 || (c.ce != NOPIN && c.ce != K1))
     return false;
   if (c.rom)
     return true;
@@ -232,12 +265,14 @@ void add_to_lnetlist(const Cell &c, const std::string &name, LNetlist &nl) {
     x.conn("B1EN", in(c.re));
     return;
   }
-  x.params.push_back({"MODE", c.rom ? "ROM" : "SDP"});
+  x.params.push_back({"MODE", c.tdp ? "TDP" : c.rom ? "ROM" : "SDP"});
   bits32(x, "DBITS", uint64_t(c.dbits));
   bits32(x, "OUTREG", c.outreg);
   bits32(x, "RDCLK", uint64_t(c.rdclk));
   x.params.push_back({"RDW", c.rdw_old ? "OLD" : "DONTCARE"});
   bits32(x, "WE_INV", c.we_inv);
+  if (c.ce_inv)
+    bits32(x, "CE_INV", 1);
   x.params.push_back({"INIT", init});
   x.conn("CLK0", in(c.clk0));
   if (c.rdclk)
@@ -249,6 +284,14 @@ void add_to_lnetlist(const Cell &c, const std::string &name, LNetlist &nl) {
     for (int i = 0; i < c.dbits; i++)
       x.conn("A_DATA", in(c.wdata[size_t(i)]), false, i);
     x.conn("A_WE", in(c.we));
+  }
+  if (c.tdp) {
+    x.conn("A_RE", in(c.a_re));
+    for (int i = 0; i < c.dbits; i++) {
+      x.conn("A_RDATA", out(c.a_rdata[size_t(i)]), true, i);
+      x.conn("B_WDATA", in(c.b_wdata[size_t(i)]), false, i);
+    }
+    x.conn("B_WE", c.b_we == K0 ? int32_t(c.we_inv ? LNetlist::C1 : LNetlist::C0) : in(c.b_we));
   }
   for (int i = 0; i < ab; i++)
     x.conn("B_ADDR", in(c.raddr[size_t(i)]), false, i);

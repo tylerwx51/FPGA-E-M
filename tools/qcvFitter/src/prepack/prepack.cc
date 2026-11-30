@@ -934,7 +934,7 @@ PackedNetlist prepack(const Netlist &nl, const PrepackOptions &opt, PrepackStats
     PackedBlock b;
     b.name = C.name;
     switch (C.kind) {
-    case CellKind::M10K: b.type = "M10K"; b.roles = {{"ram", C.name}}; break;
+    case CellKind::M10K: b.type = "M10K"; b.roles = {{"ram", C.name}}; break; // MISTRAL_M10K, QCV_M10K
     case CellKind::MUL27X27:
     case CellKind::MUL18X18:
     case CellKind::MUL9X9: continue; // B3: dsp::prepack_blocks

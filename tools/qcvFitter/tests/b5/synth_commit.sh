@@ -32,7 +32,7 @@ bb="--blackboxed-module soc_system --blackboxed-module altera_pll --blackboxed-m
 . "$ROOT/tools/qcvFitter/synth/flow.sh"
 . "$ROOT/tools/qcvFitter/synth/jtag.sh"
 cat > "$O/synth.ys" <<YS
-read_verilog -lib +/intel_alm/common/alm_sim.v +/intel_alm/common/misc_sim.v
+$(qcv_cells_lib)
 read_slang -DQCV_HEXROM --top $top $bb $STUBS $rtl
 read_verilog -sv -lib $STUBS
 hierarchy -top $top

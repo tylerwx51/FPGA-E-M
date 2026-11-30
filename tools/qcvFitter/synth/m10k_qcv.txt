@@ -2,11 +2,15 @@
 # bram_m10k.txt cannot express. flow.sh runs it only on memories that rule
 # leaves badly mapped (two read ports) or unmapped (two clocks); everything
 # else still goes through memory_bram and becomes MISTRAL_M10K.
-# m10k_qcv_map.v turns both blocks into QCV_M10K (cell model: m10k_qcv_sim.v).
+# m10k_qcv_map.v turns both blocks into QCV_M10K, the fitter's M10K cell
+# (src/blocks/m10k/qcv_m10k_sim.v; docs/m10k.md section 5.4).
 #
-# Port widths 1 2 5 10 20 40 are the M10K's 8192x1 .. 256x40 modes
+# Port widths 2 5 10 20 40 are the M10K's 4096x2 .. 256x40 modes
 # (Mistral A_DATA_WIDTH / B_DATA_WIDTH); each step drops one address bit.
-# No init (none of the memories this handles has one), no byte enables.
+# Only what the fitter can encode: no 8192x1 (its RAM form has no Quartus
+# sample), both ports of a block the same width ("global"), true dual port on
+# one clock only. No init (none of the memories this handles has one), no
+# byte enables.
 # style "m10k": the RTL's (* ramstyle = "M10K" *) asks for exactly this block.
 
 # Simple dual port: port W writes, port R reads (address registered on R's
@@ -14,8 +18,8 @@
 # the address being written returns the old data (as bram_m10k.txt's
 # transp 0). Two clocks: no relation between the ports.
 ram block $__QCV_M10K_SDP_ {
-	abits 13;
-	widths 1 2 5 10 20 40 per_port;
+	abits 12;   # in units of the narrowest width (2 bits): 4096 x 2 .. 256 x 40
+	widths 2 5 10 20 40 global;
 	option "SAME_CLOCK" 1 cost 64;
 	option "SAME_CLOCK" 0 cost 65;
 	init none;
@@ -32,21 +36,22 @@ ram block $__QCV_M10K_SDP_ {
 	}
 }
 
-# True dual port: two read/write ports, at most 20 bits wide each. A port that
-# writes returns the new data on the same port (flow-through, Mistral
-# x_DATA_FLOW_THRU); the other port reads the old data on the same clock.
+# True dual port: two read/write ports on one clock, at most 20 bits wide. A
+# port that writes returns the new data on the same port (flow-through,
+# Mistral x_DATA_FLOW_THRU; Quartus's report: "Port A RDW Mode: New data");
+# the other port reads the old data (Quartus: "Mixed Width RDW Mode: Old
+# data"). The fitter encodes it only while port B never writes (the display
+# buffer); a second writer is simulated correctly but refused by asm.
 ram block $__QCV_M10K_TDP_ {
-	abits 13;
-	widths 1 2 5 10 20 per_port;
-	option "SAME_CLOCK" 1 cost 66;
-	option "SAME_CLOCK" 0 cost 67;
+	abits 12;   # in units of the narrowest width (2 bits): 4096 x 2 .. 256 x 40
+	widths 2 5 10 20 global;
+	cost 66;
 	init none;
 	style "m10k";
 	port srsw "A" "B" {
-		option "SAME_CLOCK" 1 clock posedge "C";
-		option "SAME_CLOCK" 0 clock posedge;
-		option "SAME_CLOCK" 1 wrtrans all old;
-		rden;
+		clock posedge "C";
+		wrtrans all old;
 		rdwr new;
+		rden;
 	}
 }
