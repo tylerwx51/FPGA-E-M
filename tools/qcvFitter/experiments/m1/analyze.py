@@ -94,8 +94,50 @@ def flow(paths):
             fmt(mean([f(r.get("wall_sta")) for r in routed]), 1)))
 
 
+def limits(paths):
+    """Experiment 3: per design, fill, LAB input limit and mode, with total
+    wall time per run (all loops, sta included). E2/E4 rows of E3/E34 runs
+    are their first route; E4 rows of a plain E4 run at the same limit are
+    pooled with them."""
+    rows = []
+    for p in paths:
+        rows += list(csv.DictReader(open(p)))
+    g = defaultdict(list)
+    for r in rows:
+        li = r.get("lab_inputs", "36")
+        if r["mode"] in ("E3", "E34"):
+            base = {"E3": "E2", "E34": "E4"}[r["mode"]]
+            ok0 = r["l0_routed"] == "True"
+            g[(r["design"], r["fill_target"], li, base)].append({
+                "labs": r["l0_labs"], "hpwl": r["l0_hpwl"], "routed": r["l0_routed"], "nodes": r["l0_nodes"] if ok0 else "",
+                "overused": r["l0_overused"], "wns": r["wns"] if ok0 else "", "t": None, "fill": r.get("fill")})
+        g[(r["design"], r["fill_target"], li, r["mode"])].append({
+            "labs": r.get("labs"), "hpwl": r.get("hpwl"), "routed": r.get("routed"), "nodes": r.get("nodes"),
+            "overused": r.get("overused"), "wns": r.get("wns"), "t": r.get("t_total"), "loops": r.get("e3_loops"),
+            "fill": r.get("fill"), "status": r.get("status")})
+    order = {"E1s": 0, "E2": 1, "E3": 2, "E4": 3, "E34": 4}
+    print("| design | fill | LAB inputs | mode | placed / routed of runs | LABs | HPWL | routing nodes | overused when failed | worst slack mean (min) ns | E3 loops | s per run (all stages) |")
+    print("|---|---|---:|---|---|---:|---:|---:|---:|---|---:|---:|")
+    for k in sorted(g, key=lambda k: (k[0], {"free": 0}.get(k[1], 1), k[1], int(k[2]), order.get(k[3], 9))):
+        v = g[k]
+        placed = [r for r in v if r.get("labs")]
+        routed = [r for r in v if r.get("routed") == "True"]
+        failed = [r for r in placed if r.get("routed") != "True"]
+        fill = mean([f(r.get("fill")) for r in v])
+        wns = [f(r["wns"]) for r in routed if f(r.get("wns")) is not None]
+        print("| %s | %s | %s | %s | %d / %d of %d | %s | %s | %s | %s | %s | %s | %s |" % (
+            k[0], k[1] if k[1] == "free" else "%.0f%%" % (100 * fill if fill else 0), k[2], k[3], len(placed),
+            len(routed), len(v), fmt(mean([f(r["labs"]) for r in placed]), 1), fmt(mean([f(r["hpwl"]) for r in placed])),
+            fmt(mean([f(r["nodes"]) for r in routed])), fmt(mean([f(r["overused"]) for r in failed])) if failed else "–",
+            ("%.2f (%.2f)" % (mean(wns), min(wns))) if wns else "–",
+            fmt(mean([f(r.get("loops")) for r in v if r.get("loops") not in (None, "")]), 1),
+            fmt(mean([f(r.get("t")) for r in v if r.get("t")]), 0)))
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "exp1":
         exp1(sys.argv[2])
+    elif sys.argv[1] == "limits":
+        limits(sys.argv[2:])
     else:
         flow(sys.argv[2:])
