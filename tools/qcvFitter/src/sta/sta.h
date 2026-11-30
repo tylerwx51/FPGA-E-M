@@ -221,6 +221,7 @@ public:
   std::vector<uint8_t> net_clock_inv_;
   std::vector<int32_t> ff_clk_max_, ff_clk_min_;  // per cell: clock arrival at its clock pin
   std::vector<ClockDef> clocks_;
+  int n_base_clocks_ = -1;           // clocks from the .sdc and PLLs; derived inverted ones follow
   std::vector<std::vector<uint8_t>> cut_;        // [launch][capture] false path between clocks
   std::vector<std::vector<int32_t>> mc_setup_, mc_hold_;  // clock-to-clock multicycles
   // Per routed net: sink route pins with their delays.

@@ -134,6 +134,7 @@ std::vector<PllCounters> read_fpll_bits(const std::string &path) {
 
 void Sta::build_clocks() {
   clocks_.clear();
+  n_base_clocks_ = -1;
   auto port_nets = [&](const SdcCollection &col, std::vector<int32_t> &nets) {
     for (const auto &pat : col.patterns) {
       bool found = false;
@@ -335,6 +336,13 @@ void Sta::tag_clock_nets() {
 }
 
 void Sta::clock_arrivals(DelayModel &model) {
+  // Inverted clocks are derived here; a second call (a clock net rerouted,
+  // update_nets) must not add them again (Q1: 64 copies of TCK~fall ended a
+  // timing-driven route of 8703173).
+  if (n_base_clocks_ < 0)
+    n_base_clocks_ = int(clocks_.size());
+  else
+    clocks_.resize(size_t(n_base_clocks_));
   size_t nc = nl_.cells.size();
   ff_clk_max_.assign(nc, T_NONE);
   ff_clk_min_.assign(nc, T_NONE);
