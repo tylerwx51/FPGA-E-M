@@ -1,0 +1,23 @@
+// Subcommands of qcvfitter. Each lives in its own file under src/cmd/ so the
+// stage packages (prepack, place, route, sta, asm, drc, bitsim) can be
+// developed in parallel without touching each other's files or main.cc.
+// A command gets argv without the program and command names and returns the
+// process exit code; it may throw qcv::Error, which main() prints.
+#pragma once
+
+namespace qcv {
+
+int cmd_info(int argc, char **argv);
+int cmd_prepack(int argc, char **argv);
+int cmd_place(int argc, char **argv);
+int cmd_route(int argc, char **argv);
+int cmd_sta(int argc, char **argv);
+int cmd_asm(int argc, char **argv);
+int cmd_drc(int argc, char **argv);
+int cmd_bitsim(int argc, char **argv);
+int cmd_rbf2route(int argc, char **argv); // development helper
+
+// For stubs: prints "<name>: not implemented yet (<package>)" and returns 2.
+int not_implemented(const char *name, const char *package, const char *usage);
+
+} // namespace qcv
