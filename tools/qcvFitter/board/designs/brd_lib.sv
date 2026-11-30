@@ -37,3 +37,68 @@ module brd_window #(parameter int WB = 10, parameter int NS = 3) (
             if (nwin != 0 && sig != res) nbad <= nbad + 1'b1;
         end
 endmodule
+
+// Fold up to 64 bits into 32.
+function automatic logic [31:0] brd_fold(input logic [63:0] v);
+    return v[31:0] ^ v[63:32];
+endfunction
+
+// A data pattern of W bits from an address (no arithmetic, so no carry chains).
+function automatic logic [63:0] brd_pat(input logic [15:0] a);
+    return {a ^ 16'h5A3C, ~a, {a[7:0], a[15:8]} ^ 16'hC3E1, a};
+endfunction
+
+// Self-test of one single-clock RAM, W x 2^AW, inferred as one M10K. From the
+// window's start: phase 0 writes pat(a) to every address; phase 1 walks the
+// addresses again writing LFSR data where x[0] (so the write-enable polarity
+// shows), reading either the address being written (x[1]: read-during-write
+// on the other port, old data in the RTL) or an LFSR address; phase 2 reads
+// every address. With RE = 1 the read enable is x[2] in phases 1 and 2 (the
+// read data hold otherwise). Reads issued in phases 1 and 2 are folded into
+// the signature.
+module brd_ram_bist #(parameter int W = 10, parameter int AW = 10, parameter int RE = 0,
+                      parameter logic [31:0] SEED = 32'h1234ABCD) (
+    input logic clk, input logic start, input logic fold, output logic [31:0] sig);
+    localparam int D = 1 << AW;
+    (* ramstyle = "M10K" *) logic [W-1:0] mem [0:D-1];
+`ifdef BRD_ZERO_INIT
+    // simulation only (rtlsim.sh -D): the contents after configuration, as the hardware has them
+    initial for (int i = 0; i < D; i++) mem[i] = '0;
+`endif
+    logic [31:0] x;
+    brd_lfsr #(.SEED(SEED), .TAPS(32'h80200003)) u_x (.clk, .start, .q(x));
+    logic [AW+1:0] pc = 0;
+    always_ff @(posedge clk)
+        if (start) pc <= 0; else if (pc[AW+1:AW] != 2'd3) pc <= pc + 1'b1;
+    wire [1:0] ph = pc[AW+1:AW];
+    wire [AW-1:0] a = pc[AW-1:0];
+    wire [63:0] xd = {x, x[15:0] ^ x[31:16], x[31:16]};
+    wire [15:0] a16 = 16'(a);
+    wire [63:0] pa = brd_pat(a16);
+    logic we, re;
+    logic [AW-1:0] wa, ra;
+    logic [W-1:0] wd;
+    always_comb begin
+        wa = a; ra = a; we = 1'b0; re = 1'b1;
+        wd = pa[W-1:0];
+        case (ph)
+            2'd0: we = 1'b1;
+            2'd1: begin
+                we = x[0]; wd = xd[W-1:0];
+                ra = x[1] ? a : x[AW+3:4];
+                if (RE) re = x[2];
+            end
+            2'd2: if (RE) re = x[2];
+            default: ;
+        endcase
+    end
+    logic [W-1:0] q;
+    always_ff @(posedge clk) begin
+        if (we) mem[wa] <= wd;
+        if (re) q <= mem[ra];
+    end
+    logic rv = 0;
+    always_ff @(posedge clk) rv <= (ph == 2'd1) || (ph == 2'd2);
+    wire [63:0] q64 = 64'(q);
+    brd_misr u_m (.clk, .clr(start), .en(fold & rv), .d(brd_fold(q64)), .q(sig));
+endmodule

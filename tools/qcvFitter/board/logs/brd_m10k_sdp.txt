@@ -1,0 +1,31 @@
+### 2026-11-30T12:55:06-06:00 brd_m10k_sdp sha256 89d73b72c8ffc07b1b6c44f7f7dbd1ec5e7bdba156e3aa2eba646035e961b882
+R jtagconfig 1) DE-SoC [1-10.3]
+R jtagconfig   4BA00477   SOCVHPS
+R jtagconfig   02D020DD   5CSEBA6(.|ES)/5CSEMA6/..
+R jtagconfig     Design hash    00000000000000000000
+R jtagconfig     + Node 00486E00  Source/Probe #0
+R jtagconfig 
+R hardware {DE-SoC [1-10.3]} {@2: 5CSEBA6(.|ES)/5CSEMA6/.. (0x02D020DD)}
+R sp_instance {0 1 208 BRD}
+R probe_a0 B003919F0001A36FE4C66A45A576820ADF4C43B3B7E8229F5F6F
+R probe_b0 B003C15D0001A36FE4C66A45A576820ADF4C43B3B7E8229F5F6F
+PASS hub lists Source/Probe #0                read + Node 00486E00  Source/Probe #0 expected Source/Probe #0
+PASS magic                                    read b003                         expected b003
+PASS windows advance (2 s apart)              read 37279 -> 49501               expected changes
+FAIL windows differing from the first (nbad)  read 1                            expected 0
+PASS sdp_1024x10 = simulation                 read a36fe4c6                     expected a36fe4c6
+PASS sdp_2048x5 = simulation                  read 6a45a576                     expected 6a45a576
+PASS sdp_512x20 = simulation                  read 820adf4c                     expected 820adf4c
+PASS sdp_512x20_re = simulation               read 43b3b7e8                     expected 43b3b7e8
+PASS sdp40_256x40 = simulation                read 229f5f6f                     expected 229f5f6f
+board brd_m10k_sdp: FAIL (1 of 9)
+PASS hub lists Source/Probe #0                read + Node 00486E00  Source/Probe #0 expected Source/Probe #0
+PASS magic                                    read b003                         expected b003
+PASS windows advance (2 s apart)              read 37279 -> 49501               expected changes
+PASS windows differing from the previous (nbad) read 1                            expected 1
+PASS sdp_1024x10 = simulation                 read a36fe4c6                     expected a36fe4c6
+PASS sdp_2048x5 = simulation                  read 6a45a576                     expected 6a45a576
+PASS sdp_512x20 = simulation                  read 820adf4c                     expected 820adf4c
+PASS sdp_512x20_re = simulation               read 43b3b7e8                     expected 43b3b7e8
+PASS sdp40_256x40 = simulation                read 229f5f6f                     expected 229f5f6f
+board brd_m10k_sdp: PASS

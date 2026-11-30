@@ -39,8 +39,8 @@ def decode_x(binv, fields):
 
 
 def compare(design, r, fields, exact, inst=0, extra=None):
-    """Properties: magic, windows advancing, nbad = 0, every field in `exact`
-    equal to the simulation."""
+    """Properties: magic, windows advancing, nbad as simulated, every field in
+    `exact` equal to the simulation."""
     sim = decode_x(expected(design, "u_status" if inst == 0 else inst), fields)
     a = decode(r.get("probe_a%d" % inst if isinstance(inst, int) else inst), fields)
     b = decode(r.get("probe_b%d" % inst if isinstance(inst, int) else inst), fields)
@@ -48,7 +48,9 @@ def compare(design, r, fields, exact, inst=0, extra=None):
     p.append(("magic", b["magic"] == sim["magic"], "%x" % (b["magic"] or 0), "%x" % sim["magic"]))
     adv = a["nwin"] is not None and b["nwin"] is not None and b["nwin"] != a["nwin"]
     p.append(("windows advance (2 s apart)", adv, "%s -> %s" % (a["nwin"], b["nwin"]), "changes"))
-    p.append(("windows differing from the first (nbad)", b["nbad"] == 0, b["nbad"], 0))
+    # nbad counts windows that differ from the one before; the RTL (RAMs
+    # started at zero, as after configuration) says how many start-up windows do.
+    p.append(("windows differing from the previous (nbad)", b["nbad"] == sim["nbad"], b["nbad"], sim["nbad"]))
     for f in exact:
         p.append(("%s = simulation" % f, b[f] == sim[f], "%x" % b[f] if b[f] is not None else None,
                   "%x" % sim[f] if sim[f] is not None else "X"))
