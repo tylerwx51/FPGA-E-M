@@ -177,13 +177,26 @@ what each package needs as test input:
 | K5 | worst-path delay within 10% of Quartus on held-out fits | block timing is placeholder; two fitted coefficients |
 | K6 | `asm(unfit(x))` = `x` bit for bit on the full Quartus fit | async clears, no-hint encoding (INT) |
 
-**INT (running):** the stages together on designs that never went through
-Quartus: `qcvfitter build`, `bitsim`, `drc`. Nothing is loaded on the board
-before its `drc` has been reviewed.
+**Status, 30 Nov (106 tests pass on the merged tree):**
 
-**BS (after B2, B5, H1+H2):** simulate the whole decoded Quartus bitstream in
-the project's testbench against the NumPy model. This is what confirms the
-function of the M10K, DSP and MLAB decoders.
+- **INT, merged:** `qcvfitter build`, `drc` (11 rules, 12 negative tests) and
+  `bitsim`. Nine LAB-only designs go RTL to bitstream and match their RTL in
+  simulation of the decoded bits. Against Quartus on the same RTL: 21–60% more
+  LABs, 25–45% more routing nodes, 2–3× less slack (`docs/flow.md` §2).
+- **BS, merged:** the netlist decoded from Quartus's fdtd2d bitstream matches
+  the NumPy model bit for bit at pin level, including the live scenarios over
+  JTAG. No decoder error in M10K, DSP, MLAB, PLL or JTAG (`docs/bitsim.md`).
+- **B1–B5, H1+H2, G1b, merged:** every block decodes and encodes; the shell is
+  a file recorded from an existing fit; all ten commits synthesize inside the
+  device.
+- **Running:** K3b (placement quality: full-design wirelength is 3× Quartus's),
+  F2a (blocks through the flow; commit 8703173 end to end, proven by pin-level
+  simulation), F2b (dual-clock and true-dual-port M10K, from two more Quartus
+  fits found in the `fpga-cpu-oss` checkout).
+- **Then:** first board test (a design with the JTAG hub and a probe, read
+  back by machine), M1 experiments, T2, design D, H3.
+- **Limits met:** the desktop's memory (agents cap at 8 GB and 4 jobs) and the
+  Opus rate limit (about three agents at a time).
 
 ### Phase 2: block types (parallel)
 
