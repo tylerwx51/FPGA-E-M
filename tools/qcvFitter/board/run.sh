@@ -43,7 +43,7 @@ echo "== $d: load"
 "$QROOT/scripts/board-test.sh" "$W/out" --name "$top"
 sleep 2
 echo "== $d: host check"
-chk=$HERE/checks/$d.tcl
+chk=$HERE/checks/$d.tcl; [ -f "$chk" ] || chk=$HERE/checks/probe.tcl
 out=$W/check.out
 { jtagconfig -n 2>&1 | sed -n '/^1)/,$p' | sed 's/^/R jtagconfig /'; } > "$out.raw"
 quartus_stp -t "$chk" >> "$out.raw" 2>&1 || true
