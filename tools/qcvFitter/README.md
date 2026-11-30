@@ -68,6 +68,7 @@ Tests (`tests/`):
 | `jtag`, `b5_*` (`tests/b5.cmake`) | B5: the hard JTAG cell; hub and nodes against the hubs decoded from `base.rbf` and `ddr_test.rbf` and against Quartus's node sources, TDO stream by TDO stream (`b5_commits` opt-in: `QCV_B5_COMMITS=1`) |
 | `k6_*` (`tests/k6.cmake`) | K6 round trips of the Quartus reference bitstreams, simulation of the decoded netlists against the RTL, a LUT edit through asm, the hand-written design simulated (skipped without `/tmp/fitlab` and `base.rbf`) |
 | `hps`, `h1_*` (`tests/h1.cmake`) | H1/H2: port map, shell format, both reference designs against the map, soc_system-only assembly; round trips with the shell as a file, the stitch both ways, the recorded shell, the no-HPS blank state, refusals, the simulation hook's elaboration |
+| `bs_*` (`tests/bs.cmake`) | BS: the decoded Quartus bitstream simulated at the pins against the RTL and the NumPy model (`make test`/`test-live`/`status` equivalents; opt-in `QCV_BS=1` for the long ones), unfit's input pads ([docs/bitsim.md](docs/bitsim.md)) |
 | `route`, `route_calib*` (K4) | router and independent checker: Quartus's routing of the calibration designs reduced to endpoints (`data/route/`), rerouted from scratch, with LUT input permutation, locked clocks, 90% locked, a region, boundary pins; the checker is shown to catch corrupted results |
 
 ## Commands
@@ -121,6 +122,7 @@ src/util/             JSON pull parser, text and name helpers
 src/asm/              K6: LAB model and codec, unfit, asm, bit classes, periphery, design rules
 src/blocks/jtag/      B5: hard JTAG block (CTRL) <-> cyclonev_jtag cell
 ip/jtag/              B5: sld_virtual_jtag, altsource_probe, SLD hub (Verilog library for the flow)
+bitsim/               BS: pin-level harness (run.py, prep.py, tb.cpp, models/, commits/) for decoded bitstreams and the RTL
 tests/                unit tests, synth.sh, designs/, data/
 ```
 

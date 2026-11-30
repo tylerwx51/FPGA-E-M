@@ -326,7 +326,23 @@ UnfitResult unfit(const CV &cv, const UnfitOptions &opt) {
       }
     }
     pnode_t g = PH.gpio_of(p);
-    if (g && CV::pn2bt(g) == CV::GPIO && CV::pn2bi(g) >= 0 && CV::pn2pt(g) == CV::DATAIN && CV::pn2pi(g) == 0) {
+    // BS: an input pad's data reaches the fabric on DATAIN.0 or DATAIN.1 (both
+    // the pad value when no input register is configured: fdtd2d's KEY, SW
+    // and HDMI_TX_INT pads use DATAIN.1, directly or through the HMC bypass,
+    // with the same fabric register depth as the DATAIN.0 pads, and Quartus's
+    // fit report lists no input register). A pad with DQS16 settings may have
+    // input registers: DATAIN.1 stays an opaque port there.
+    auto plain_input = [&](pnode_t gp) {
+      if (CV::pn2pi(gp) == 0)
+        return true;
+      if (CV::pn2pi(gp) != 1)
+        return false;
+      for (auto &o : get_pad(CV::pn2p(gp), CV::pn2bi(gp)).opts)
+        if (o.first.rfind("dqs.", 0) == 0)
+          return false;
+      return true;
+    };
+    if (g && CV::pn2bt(g) == CV::GPIO && CV::pn2bi(g) >= 0 && CV::pn2pt(g) == CV::DATAIN && plain_input(g)) {
       Pad &pd = get_pad(CV::pn2p(g), CV::pn2bi(g));
       pd.in = true;
       std::string key = "P" + std::to_string(CV::pn2p(g)) + "." + std::to_string(CV::pn2bi(g));
