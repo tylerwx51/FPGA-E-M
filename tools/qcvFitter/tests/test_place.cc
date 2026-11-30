@@ -85,8 +85,12 @@ static int partial_design(const char *json, const char *packf, const char *place
   opt.seed = 11;
   opt.verbose = false;
   opt.chain_fill = true;
+  opt.chain_mid = true;    // the command's chain defaults (docs/placer.md 1): the input
+  opt.chain_bypass = true; // placement may use them, and the freed chains need them to fit
   place::Result r = place::run(dev, nl, pk, in, opt);
   place::CheckOptions co;
+  co.chain_mid = true;
+  co.chain_bypass = true;
   co.constraints = &fixed;
   place::CheckReport cr = place::check(dev, nl, pk, r.place, co);
   printf("partial   %zu of %zu objects fixed; re-placed: hpwl %.0f (previous run's file: see its log)\n%s", nfix,

@@ -659,10 +659,6 @@ GpResult mincut_place(const Model &m, const std::vector<GpNode> &nodes, const st
             for (int r = 0; r < GP_NRES; r++) {
               double c = capr(r, sub[s2].x0, sub[s2].y0, sub[s2].x1, sub[s2].y1);
               lim[s2][r] = r == GP_ALM ? int64_t(std::floor(c * fill)) : int64_t(std::floor(c + 1e-6));
-          if (getenv("QCV_GP_NOBLOCKS"))
-            for (int s2 = 0; s2 < 2; s2++)
-              for (int r = 1; r < GP_NRES; r++)
-                lim[s2][r] = 1 << 30;
             }
           Rng rng(p.seed * 1000003ull + uint64_t(level) * 7919ull + uint64_t(ri) * 13ull + ci);
           Bisect b(h, lim, rng);
