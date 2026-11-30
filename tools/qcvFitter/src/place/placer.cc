@@ -184,7 +184,7 @@ private:
   void setup_constraints();
   void setup_pads();
   void place_kept();
-  void initial();
+  bool initial(bool try_mincut); // true if the min-cut start was used
   void place_blocks();
   void analytic(const std::vector<std::vector<int32_t>> &ua, const std::vector<int> &usz, std::vector<double> &ux,
                 std::vector<double> &uy, std::vector<int> &tgx, std::vector<int> &tgy);
@@ -565,7 +565,7 @@ std::vector<std::vector<int32_t>> Placer::cluster(const std::vector<int32_t> &al
   std::vector<int32_t> key(m.at.size(), 0);
   if (o.qp_hier && !label.empty())
     key = label;
-  else if (!ckey.empty())
+  else if (!ckey.empty() && !o.e1) // E1 forms full LABs: leaves of a sparse design are too small
     key = ckey;
   int32_t cur_key = 0;
   // Grows one LAB: st/mem hold what is already in it; adds ALMs of `alms`.
@@ -660,7 +660,7 @@ std::vector<std::vector<int32_t>> Placer::cluster(const std::vector<int32_t> &al
   return out;
 }
 
-void Placer::initial() {
+bool Placer::initial(bool try_mincut) {
   // Snake order of LAB tiles per region (-1 = whole device), column by column.
   std::map<int, std::vector<int32_t>> snake;
   auto snake_of = [&](int r) -> std::vector<int32_t> & {
@@ -707,7 +707,12 @@ void Placer::initial() {
       free_by_region[a.region].push_back(int32_t(ai));
   }
   size_t nchain_units = units.size();
-  bool mc = o.global == 1 && !o.qp_hier && run_mincut();
+  bool mc = try_mincut && !o.qp_hier && run_mincut();
+  if (!mc) {
+    ckey.clear();
+    mcx.clear();
+    mcy.clear();
+  }
   if (mc)
     for (auto &kv : free_by_region)
       std::stable_sort(kv.second.begin(), kv.second.end(), [&](int32_t a, int32_t b) { return ckey[a] < ckey[b]; });
@@ -1010,6 +1015,7 @@ void Placer::initial() {
     }
   }
   place_blocks();
+  return mc;
 }
 
 // Module labels for the analytic start: the depth-2 instance of each atom's
@@ -1182,6 +1188,7 @@ bool Placer::run_mincut() {
   gp.leaf_area = o.gp_leaf;
   gp.fill_slack = o.gp_slack;
   gp.fill_max = o.gp_fill;
+  gp.fill_min = o.gp_min_fill;
   gp.verbose = o.verbose;
   GpResult r = mincut_place(m, nodes, fixed_xy, cap, root, gp);
   mcx.assign(m.at.size(), -1.0);
@@ -1694,11 +1701,7 @@ void Placer::recompute_all() {
 void Placer::update_crit() {
   if (have_sta || o.timing_weight <= 0)
     return;
-  size_t nn = m.net_raw.size();
-  hp.resize(nn);
-  for (size_t n = 0; n < nn; n++)
-    hp[n] = (bb[n].x1 - bb[n].x0) + (bb[n].y1 - bb[n].y0);
-  tim.update(m, hp, crit);
+  res.est_delay = tim.update(m, px, py, loc, crit);
 }
 
 void Placer::update_penalty() {
@@ -2676,8 +2679,73 @@ Result Placer::run() {
     }
   }
 
-  // Initial placement of everything not kept.
-  initial();
+  // Initial placement of everything not kept: with --global best (default),
+  // both the min-cut and the quadratic start, keeping the one with the lower
+  // HPWL after legalisation.
+  auto placed_hpwl = [&]() {
+    double h = 0;
+    BB b;
+    for (size_t n = 0; n < nn; n++) {
+      bb_full(int(n), b);
+      h += (b.x1 - b.x0) + (b.y1 - b.y0);
+    }
+    return h;
+  };
+  // Fill of the ALMs' region: the min-cut start is for dense designs; sparse
+  // ones (and E1, whose LABs are clustered before placement) start quadratic.
+  double fill = 0;
+  {
+    size_t alms = 0, cap = 0;
+    int rg = -2;
+    for (size_t a = 0; a < na; a++)
+      if (m.at[a].kind == A_ALM) {
+        alms++;
+        rg = rg == -2 ? m.at[a].region : (rg == m.at[a].region ? rg : -1);
+      }
+    for (size_t l = 0; l < m.labs.size(); l++)
+      if (m.lab_at(m.labs[l].x, m.labs[l].y) == int(l) && (rg < 0 || m.regions[rg].contains(m.labs[l].x, m.labs[l].y)))
+        cap += 10;
+    fill = cap ? double(alms) / double(cap) : 0;
+  }
+  if (o.global == 2 && (o.e1 || fill < o.gp_auto_fill)) {
+    res.start = initial(false) ? "min-cut" : "quadratic";
+  } else if (o.global == 2) {
+    bool used_mc = initial(true);
+    if (used_mc) {
+      double ha = placed_hpwl();
+      struct P {
+        int32_t a;
+        int16_t x, y, z;
+        int32_t l;
+      };
+      std::vector<P> snap;
+      for (size_t a = 0; a < na; a++)
+        if (keep_site[a] < 0 && loc[a] >= 0)
+          snap.push_back({int32_t(a), px[a], py[a], pz[a], loc[a]});
+      for (const P &p : snap)
+        vacate(p.a);
+      Timer tq;
+      initial(false);
+      double hb = placed_hpwl();
+      if (o.verbose)
+        printf("  starts: min-cut hpwl %.0f, quadratic hpwl %.0f (%.2f s): %s\n", ha, hb, tq.secs(),
+               ha <= hb ? "min-cut" : "quadratic");
+      res.start_hpwl_mincut = ha;
+      res.start_hpwl_qp = hb;
+      if (ha <= hb) {
+        for (size_t a = 0; a < na; a++)
+          if (keep_site[a] < 0 && loc[a] >= 0)
+            vacate(int(a));
+        for (const P &p : snap)
+          occupy(p.a, p.x, p.y, p.z, p.l);
+      }
+      res.start = ha <= hb ? "min-cut" : "quadratic";
+    } else {
+      res.start = "quadratic";
+    }
+  } else {
+    res.start = initial(o.global == 1) ? "min-cut" : "quadratic";
+  }
   for (size_t c = 0; c < m.chains.size(); c++)
     cmode[c] = uint8_t(chain_mode_of(int(c)));
   movable.assign(na, 0);
@@ -2860,6 +2928,10 @@ std::string Result::text() const {
            "congest   estimated utilisation of LAB tiles: peak %.2f, mean %.2f, peak/mean %.2f (uncalibrated scale)\n",
            hpwl, wl, cost, cong_peak, cong_mean, cong_peak_rel);
   s += b;
+  if (est_delay > 0) {
+    snprintf(b, sizeof b, "timing    built-in estimate (K5 delays, one clock): longest path %.2f ns\n", est_delay / 1000);
+    s += b;
+  }
   if (hpwl_by_fanout.size() == 4) {
     snprintf(b, sizeof b, "hpwl      by pins: 2-3 %.0f (%d nets), 4-16 %.0f (%d), 17-64 %.0f (%d), 65+ %.0f (%d)\n",
              hpwl_by_fanout[0], nets_by_fanout[0], hpwl_by_fanout[1], nets_by_fanout[1], hpwl_by_fanout[2],
@@ -2874,6 +2946,17 @@ std::string Result::text() const {
            "outside the thread's strip, %llu LAB illegal\n",
            (unsigned long long)no_prop, (unsigned long long)outside, (unsigned long long)illegal);
   s += b;
+  snprintf(b, sizeof b, "start     %s, hpwl %.0f", start.c_str(), hpwl_start);
+  s += b;
+  if (start_hpwl_qp > 0) {
+    snprintf(b, sizeof b, " (min-cut %.0f, quadratic %.0f)", start_hpwl_mincut, start_hpwl_qp);
+    s += b;
+  }
+  if (gp_secs > 0) {
+    snprintf(b, sizeof b, "; min-cut %.2f s, %d leaves, hpwl at leaf centres %.0f", gp_secs, gp_leaves, gp_hpwl);
+    s += b;
+  }
+  s += "\n";
   snprintf(b, sizeof b, "time      init %.2f s, anneal %.2f s, total %.2f s\n", secs_init, secs_anneal, secs_total);
   s += b;
   return s;

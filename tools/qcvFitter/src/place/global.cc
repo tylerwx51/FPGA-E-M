@@ -654,7 +654,7 @@ GpResult mincut_place(const Model &m, const std::vector<GpNode> &nodes, const st
           // (more when the region is sparse); hard blocks up to their sites.
           W4 lim[2];
           double U = dem[GP_ALM] / std::max(1.0, C);
-          double fill = std::min(fmax, std::max(U + p.fill_slack, U * p.fill_ratio));
+          double fill = std::min(fmax, std::max({U + p.fill_slack, U * p.fill_ratio, p.fill_min}));
           for (int s2 = 0; s2 < 2; s2++)
             for (int r = 0; r < GP_NRES; r++) {
               double c = capr(r, sub[s2].x0, sub[s2].y0, sub[s2].x1, sub[s2].y1);

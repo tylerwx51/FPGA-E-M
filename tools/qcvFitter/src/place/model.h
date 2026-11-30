@@ -97,26 +97,36 @@ float fanout_q(int pins);
 namespace qcv::place {
 
 // Built-in timing estimate (no .sta): levelised arrival/required times over
-// the netlist's combinational cells with a delay per tile of half-perimeter
-// on each net, giving a criticality per placement net. timing.cc.
+// the netlist's combinational cells, each connection delayed by K5's
+// placement estimate for its tile distance, giving a criticality per
+// placement net. timing.cc.
 class TimingEst {
 public:
   void build(const Model &m);
-  // hp: current half-perimeter of each placement net. Fills crit (size =
-  // placement nets). Returns the longest path delay in ps.
-  double update(const Model &m, const std::vector<int32_t> &hp, std::vector<float> &crit);
+  // Atom positions (loc < 0: unplaced). Fills crit (size = placement nets).
+  // Returns the longest path delay in ps.
+  double update(const Model &m, const std::vector<int16_t> &px, const std::vector<int16_t> &py,
+                const std::vector<int32_t> &loc, std::vector<float> &crit);
 
 private:
   struct In {
     int32_t net;
-    int16_t delay;
+    int32_t sink;   // atom of the cell reading it
+    int16_t delay;  // cell delay from this input
+  };
+  struct End {
+    int32_t net, sink; // sink atom (-1: a top-level port)
+    int16_t tsu;
   };
   std::vector<int32_t> order;            // comb cells, topological
   std::vector<uint32_t> in_begin, out_begin;
   std::vector<In> ins;
   std::vector<int32_t> outs;
+  std::vector<End> ends;                 // endpoint connections (registers, blocks, ports)
   std::vector<int32_t> src_arr;          // netlist net -> arrival at its driver if a source, else -1
-  std::vector<uint8_t> endpoint;         // netlist net read by a register, memory, pad or port
+  std::vector<int32_t> drv_atom;         // netlist net -> atom of its driving cell, -1
+  std::vector<int16_t> est;              // routing delay estimate by (|dx|, |dy|), ps
+  int est_w = 0, est_h = 0;
   std::vector<float> arr, req;
 };
 
@@ -141,7 +151,8 @@ struct GpParams {
   int leaf_area = 4;          // regions of at most this many tiles are not split
   double fill_slack = 0.02;   // a half may fill its ALM capacity to the region's fill + this
   double fill_max = 0.95;     // ... but never above this
-  double fill_ratio = 1.1;    // ... or to this times the region's fill, if more (sparse regions)
+  double fill_ratio = 1.1;    // ... or to this times the region's fill, if more
+  double fill_min = 0.6;      // ... and always to this (a sparse design is not spread over the device)
   int multi_cut_nodes = 2000; // regions with this many nodes try several cut lines
   bool verbose = false;
 };

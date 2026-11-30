@@ -52,10 +52,12 @@ struct Options {
   int qp_rounds = 30;           // analytic start: quadratic solve + spread rounds
   double qp_growth = 1.3;       // anchor weight growth per round
   bool qp_hier = false;         // analytic start: keep module instances together (labels; see placer.md)
-  int global = 1;               // start: 1 min-cut global placement (global.cc), 0 quadratic (analytic)
+  int global = 2;               // start: 1 min-cut global placement (global.cc), 0 quadratic (analytic), 2 both, the better
   int gp_leaf = 4;              // min-cut: regions of at most this many tiles are leaves
   double gp_slack = 0.02;       // min-cut: ALM fill of a half up to the region's fill + this
   double gp_fill = 0.95;        // min-cut: ... and at most this
+  double gp_min_fill = 0.6;     // min-cut: a sparse region's halves may always fill to this
+  double gp_auto_fill = 0.3;    // --global best: below this ALM fill (and in E1) only the quadratic start
   bool refine = false;          // input positions without L are a starting point, not kept
   // A .pack read back from a Quartus bitstream by unfit: chains derived from
   // the netlist, ALMs the model rejects kept without LAB constraints, opaque
@@ -97,10 +99,13 @@ struct Result {
   size_t region_labs = 0;               // LAB tiles of the ALMs' region, when they all share one
   std::string region_name;
   double hpwl_start = 0;                // after the initial placement, before annealing
+  std::string start;                    // which start was used: min-cut or quadratic
+  double start_hpwl_mincut = 0, start_hpwl_qp = 0; // --global best: both starts' HPWL
   double hpwl = 0;                      // sum over nets of (bbox width + height), clock nets excluded
   double wl = 0;                        // same with the fanout correction q(n)
   std::vector<double> hpwl_by_fanout;   // nets of 2-3, 4-16, 17-64, 65+ pins
   std::vector<int> nets_by_fanout;
+  double est_delay = 0;                 // built-in timing estimate: longest path (ps), last update
   double cong_peak = 0;                 // max estimated utilisation of any LAB tile
   double cong_mean = 0, cong_peak_rel = 0;
   double cost = 0;

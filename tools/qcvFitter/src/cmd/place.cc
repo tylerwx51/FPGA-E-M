@@ -39,8 +39,8 @@ const char *usage =
     "  --sta f                  net criticalities (else the built-in estimate)\n"
     "  --cong f                 router feedback: 'tile X Y V' / 'node NAME [V]' lines\n"
     "  --inner F --t0 F --t0-acc F --rlim F --timing-weight F --crit-exp F --cong-weight F --cong-target F --lab-swap F --qp-rounds N --qp-growth F --qp-hier\n"
-    "  --global mincut|qp       start: min-cut global placement (default) or the quadratic one\n"
-    "  --gp-leaf N --gp-slack F --gp-fill F   min-cut leaf area, fill slack and maximum fill\n"
+    "  --global best|mincut|qp  start: both, the one with the lower HPWL (default); min-cut global placement; quadratic\n"
+    "  --gp-leaf N --gp-slack F --gp-fill F --gp-min-fill F   min-cut leaf area, fill slack, maximum and minimum fill\n"
     "  --quench-only            greedy pass only (with --fixed --refine)\n"
     "  --out-origin X,Y         write the result relative to this origin\n"
     "  --report f               report and per-temperature table\n"
@@ -147,15 +147,17 @@ int cmd_place(int argc, char **argv) {
       opt.qp_hier = true;
     else if (a == "--global") {
       std::string v = val();
-      if (v != "mincut" && v != "qp")
-        throw Error("place: --global mincut|qp");
-      opt.global = v == "mincut" ? 1 : 0;
+      if (v != "mincut" && v != "qp" && v != "best")
+        throw Error("place: --global best|mincut|qp");
+      opt.global = v == "mincut" ? 1 : v == "qp" ? 0 : 2;
     } else if (a == "--gp-leaf")
       opt.gp_leaf = int(num());
     else if (a == "--gp-slack")
       opt.gp_slack = num();
     else if (a == "--gp-fill")
       opt.gp_fill = num();
+    else if (a == "--gp-min-fill")
+      opt.gp_min_fill = num();
     else if (a == "--t0-acc")
       opt.t0_acc = num();
     else if (a == "--rlim")
