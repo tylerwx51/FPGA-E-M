@@ -79,6 +79,9 @@ KEY released, SW 0; RAMs started at 0 as after configuration where marked
 | 10 | `brd_dsp` | fbd768c14ff7c429 | 14/14 | e2e, 2,000 cycles | e9276599, nbad 0 | identical | **pass** |
 | 11 | `brd_pads` | 85d3eca3dfe4f5e0 | 14/14 | e2e vs RTL (probe stub), 20,000 cycles | I2C: 0 NACKs, ~346 reads/s, reg 0xF5 0x75, 0xF6 0x11, 0x00 0x13, 0x42 0x90; KEY 3, SW 0, HDMI_TX_INT 0 | chip ID 0x75 0x11 (ADV7513), 0x42 as the user's design read it | **pass** |
 
+| 12 | 8703173 (F2a's build, step 4) | 009de4b9edabddb6 | 14/14, D11 waived | pin-level harness, 64 steps | hub not enumerated (no hash, no nodes, also at 6 and 1 MHz TCK); `make status`: no source/probe instance | hub 0x08086E04, init_ok 1, step_count 64 | **fail** (section 5) |
+| 13 | restore: the user's `.sof` by `make program` | 827359754de88448 (.sof) | n/a | n/a | as the baseline | baseline | **pass** |
+
 Step 4 (8703173) and the restore: section 5.
 
 ## 3. The designs (step 3), and what each one exercised
@@ -240,9 +243,9 @@ The chip answered every byte with ACK and returned its documented ID.
   FPLL sites, a routed PLL reset (pll.md 8).
 - MLAB memory (4.2).
 - The pads' output registers: LEDs are driven through them but cannot be
-  read back; step 4's HDMI pins are the only indirect evidence (section 5).
-- The cell-less PLL output buffer to HDMI_TX_CLK (blk_pll's form): only in
-  step 4.
+  read back; step 4 (HDMI VIC detection) gave no reading (section 5).
+- The cell-less PLL output buffer to HDMI_TX_CLK (blk_pll's form): step 4
+  could not read anything.
 - M10K: mixed-port read-during-write on two clocks (undefined; not tested),
   true dual port with port B writing (refused by asm), 8192x1, byte
   enables, output registers in the flow's cells (the flow emits none), the
@@ -257,7 +260,68 @@ The chip answered every byte with ACK and returned its documented ID.
 
 ## 5. Step 4: commit 8703173 as built by the flow
 
-(see below)
+**Disk-full window (30 Nov, ending about 13:55):** `/home` and `/tmp` were
+full for a while. Every load and reading of sections 1-3 was taken and
+committed before it (last load 13:13, last commit 13:16; `git status`
+clean, `git fsck` only dangling objects, `board/judge_logs.py` re-judges all
+nine recorded runs PASS). No load or JAM conversion ran in the window; the
+chain read normally afterwards. The first 8703173 build (started 13:17) ran
+through the window: it was stopped and deleted unused, and the build below
+is a fresh one from synthesis on.
+
+**My rebuild did not route.** The fresh build (synthesis, placement HPWL
+0.634 M against F2a's 0.60 M) still had about 2,200 overused nodes after
+169 router iterations (55 min, iteration 166 of F2a's run had 0) and was
+stopped by its time limit; nothing past placement was written. Instead,
+F2a's own build (`/tmp/qcv/f2a/full4`, every file written 11:04-11:18,
+before the disk filled; netlist, `.pack`, `.place`, `.route`, `.sta`, `.pin`)
+was copied into `build/board/f2a_8703173/out` (`report.txt` notes the
+source). Its `.rbf` is the cached one (sha256 009de4b9edabddb6…,
+7,007,204 bytes).
+
+| | |
+|---|---|
+| proof | `tests/f2a/bs_8703173.sh fit` on that file (bitsim.ok): hub 0x08086E04 enumerates in simulation (1 node, source/probe 0x00486E00), status `init_ok 1, nack 0, reg42 0x60, reg3e 0x10, reg9e 0x10, step_count 64`, Ez/Hx/Hy and the frame match the NumPy model; PASS (simulation 368 s) |
+| drc (rerun by board-test.sh) | 14 of 14 rules pass, D11 only by `--allow-timing-fail`: clk50 +8.085 ns, pixel clock −35.615 ns (13,293 failing endpoints); report `board/logs/drc/009de4b9….drc` |
+| load (14:55) | `quartus_jli` 3.1 s; U-Boot: reconfiguring / user mode, bridge enabled; chain unchanged |
+| `jtagconfig -n` | `5CSEBA6` listed, **no design hash, no nodes** (repeated after 10 s) |
+| the commit's `make status` (twice) | `ERROR: No In-System Sources and Probes instance was found.` |
+| same at a lower cable clock | `jtagconfig --setparam 1 JtagClock` 6M, then 1M: still no hash, no nodes. Restored to 24M (the value read before) |
+
+**What I read: nothing from the design.** The hub does not answer, so
+`init_ok`, `nack_count`, the ADV7513 registers and the step count were not
+readable; PLL lock is shown only on LED3, which nobody looked at. No
+conclusion about function can be drawn, and none about timing-failing data
+paths was attempted.
+
+**What this does and does not say about the hub failure** (cause not found):
+
+- It is not the TCK frequency: setup at 1 MHz has 500 ns.
+- It is not the clock-buffer arrangement as such: TCK on CMUXVG.42.81.0 and
+  the inverted TCK on CMUXVG.42.0.3, both from logic, is exactly
+  `brd_pll`'s arrangement, which enumerated on the board.
+- It is not the hub RTL or its encoding in general: the same hub works in
+  all nine small designs, and the decoded 8703173 bitstream enumerates in
+  the zero-delay simulation.
+- What differs: the hub and source/probe logic sit at columns 71-88, rows
+  9-16 (in `brd_pll`: columns 25-45), far from the JTAG block at CTRL(0,2);
+  the design fills 82 % of the ALMs and routes 916k nodes; the TCK domain
+  (156 registers) is not timed by `sta` (no clock behind `cyclonev_jtag`),
+  so hold and skew between TCK on its global network and TDI/TMS/state
+  lines routed straight from CTRL are unchecked, and a hold problem does
+  not go away at a slower TCK. That is the leading suspect; the next test
+  is a timing report of the TCK domain (sta with a TCK clock at the
+  CTRL outputs, hold included), or a small design with the hub forced to
+  the far corner.
+
+**Restore (15:00):** `make -C /home/tyler/.t3/projects/fpga-cpu/hw/fdtd2d
+program` (the project's procedure; it loaded `output_files/fdtd2d.sof`,
+sha256 82735975…), then `make status`: init_ok 1, 0 NACKs, reg 0x42 0x90,
+0x3E 0x10, 0x9E 0x12, 60 steps/s, DDR idle / probe passed / maps loaded;
+`jtagconfig -n`: design hash 076A1FFD71F417BEFBA8, Virtual JTAG #0, #1,
+Source/Probe #0, as in the baseline. The cable clock is 24M as before; no
+web server was running before or after. **The board is back in its
+original state.**
 
 ## 6. Files
 

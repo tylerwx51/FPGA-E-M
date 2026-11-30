@@ -1,0 +1,36 @@
+pll: reference 50.0 MHz, 2 outputs: [0] 74.250000 MHz 0 ps 50% [1] 74.250000 MHz 6734 ps 50%
+> enum
+led 0 08
+enum: hub 0x08086E04: 1 nodes, hub IR 4, address bits 1
+enum: node 1 0x00486E00 type 9 instance 0
+> wait_ready
+status ready: reg42=0x0 nack_count=0x0 init_count=0x0 reg3e=0x0 reg9e=0x0 init_ok=0x0 step_count=0x0 led=0x08 i2c_writes=11 i2c_naks=0 pclk=312726
+> steps 64
+led 801901 0a
+led 2442223 0b
+led 2458943 0a
+led 3679723 0b
+led 3696443 0a
+steps: +64 in 2 video frames -> step_count 64 (total 64, pclk 3709925)
+> wait_field reg9e 10 12000000
+led 7065443 0e
+wait_field reg9e = 0x10: reached at pixel clock 7187366
+> expect init_ok 1
+expect init_ok = 0x1: 0x1 ok
+> expect nack_count 0
+expect nack_count = 0x0: 0x0 ok
+> expect reg42 60
+expect reg42 = 0x60: 0x60 ok
+> expect reg3e 10
+expect reg3e = 0x10: 0x10 ok
+> expect reg9e 10
+expect reg9e = 0x10: 0x10 ok
+> status end
+status end: reg42=0x60 nack_count=0x0 init_count=0x1 reg3e=0x10 reg9e=0x10 init_ok=0x1 step_count=0x40 led=0x0e i2c_writes=31 i2c_naks=0 pclk=7189724
+> dump
+dump: fields written (sim_fields.hex, or bs_dump's files)
+> frame build/sim_frame.ppm
+frame: first pixel at pixel clock 7425010
+frame build/sim_frame.ppm: vsync high for 8250 HDMI_TX_CLK edges (expect 8250)
+end: 8612639 pixel clocks, 115.995 ms simulated, 13336 TCK cycles, led=0x0e
+sim wall=367.71s maxrss=14560kB
