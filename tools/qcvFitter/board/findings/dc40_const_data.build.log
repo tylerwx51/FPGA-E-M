@@ -1,0 +1,97 @@
+
+== build: prepack
+cells     1911, each in exactly one object
+ALMs      588: 413 LUT pairs, 25 single LUTs, 91 6-LUTs, 59 adder, 0 register-only, 0 MLAB memory
+LUTs      942 (91 with 6 inputs); inverters 33: 7 folded into sinks, 0 into the driving LUT, 26 kept as LUTs
+registers 824: 787 with their LUT/adder, 37 in logic ALMs via the pin path, 0 in register-only ALMs (0 through a route-through LUT)
+chains    14, 59 ALMs; length in ALMs: 1:2 2:1 3-4:5 5-8:6
+LABs      59 estimated (588 logic ALMs / 10, plus 0 MLAB memory LABs); 23 blocks
+dsp: 0 MUL18X18, 0 MUL9X9, 0 MUL27X27 -> 0 blocks (0 pairs, 0 sharing an operand, 0 single)
+     absorbed: 0 operand registers, 0 product registers, 0 inverters; operands registered 0 (refused 0), products registered 0 (refused 0)
+check     588 ALMs re-read from the pack: 588 legal
+time      read 0.02 s, prepack 0.01 s, check 0.00 s, total 0.05 s; peak RSS 44 MiB
+
+== build: place
+  start: hpwl 22451 after 0.01 s
+  t 0    T   48.4457 rlim  90.0 acc 0.104  cost     78549.8  wl    30192.0  hpwl     21638  timing   48060.9  cong    296.9  peak 0.21  0.0s
+  t 10   T   20.5695 rlim  10.2 acc 0.391  cost     32866.4  wl    23197.6  hpwl     17263  timing    8764.8  cong    904.1  peak 0.19  0.0s
+  t 20   T   12.3157 rlim   5.4 acc 0.397  cost     24320.4  wl    14978.4  hpwl     10580  timing    8658.2  cong    683.8  peak 0.20  0.1s
+  t 30   T    7.3739 rlim   3.2 acc 0.411  cost     16904.7  wl    11958.0  hpwl      8093  timing    4437.6  cong    509.1  peak 0.17  0.1s
+  t 40   T    4.4150 rlim   1.9 acc 0.341  cost     14070.8  wl     9084.6  hpwl      5780  timing    4487.8  cong    498.5  peak 0.21  0.2s
+  t 50   T    2.6434 rlim   1.0 acc 0.332  cost     12448.9  wl     7732.9  hpwl      4730  timing    4461.0  cong    255.1  peak 0.17  0.2s
+  t 60   T    1.5827 rlim   1.0 acc 0.159  cost     12289.4  wl     6780.0  hpwl      3901  timing    5282.4  cong    227.0  peak 0.16  0.2s
+  t 70   T    0.2018 rlim   1.0 acc 0.034  cost     11672.5  wl     6291.4  hpwl      3505  timing    5217.6  cong    163.5  peak 0.14  0.3s
+  t 77   T    0.0000 rlim   1.0 acc 0.000  cost     10858.6  wl     6229.7  hpwl      3476  timing    4452.1  cong    176.8  peak 0.14  0.3s
+placed    588 ALMs (14 chains, 0 lab groups), 18 blocks, 15 fixed; 1142 nets
+LABs      134 used; ALMs per LAB: 1:22 2:14 3:18 4:17 5:19 6:15 7:12 8:7 9:9 10:1
+wire      hpwl 3476, fanout-corrected 6229.7; cost 10862.9
+congest   estimated utilisation of LAB tiles: peak 0.14, mean 0.06, peak/mean 2.27 (uncalibrated scale)
+timing    built-in estimate (K5 delays, one clock): longest path 9.52 ns
+hpwl      by pins: 2-3 2199 (945 nets), 4-16 617 (176), 17-64 159 (12), 65+ 501 (9)
+anneal    77 temperatures, 386802 moves (301854 legal and costed, 85588 accepted), 1.09 M moves/s
+moves     not made: 4481 no proposal (occupant fixed or in a chain, no site in range), 0 outside the thread's strip, 80467 LAB illegal
+start     quadratic, hpwl 22451
+time      init 0.01 s, anneal 0.36 s, total 0.36 s
+time      read 1.45 s (netlist, pack, device)
+check     588 ALMs, 18 blocks, 134 LABs, 14 chains: legal
+time      check 0.01 s; peak RSS 394 MiB
+
+== build: clocks
+PLL u_pll: FPLL.0.14.0 (reference GPIO.32.0.0 on CLKIN.0)
+clock buffer clk_MISTRAL_CLKBUF_Q: - -> CMUXVG.42.0.0 (CLKPIN.1 from GPIO.32.0.0)
+clock buffer pclk_MISTRAL_CLKBUF_Q: - -> CMUXVG.42.0.1 (PLLIN.11 from C8 of FPLL.0.14.0)
+clock buffer u_status.qcv_sld_node.hub_tdo_MISTRAL_FF_Q_CLK_MISTRAL_CLKBUF_Q: - -> CMUXVG.42.0.2 (from logic, CLKIN)
+clock buffer u_status.qcv_sld_node.tck_MISTRAL_CLKBUF_Q: - -> CMUXVG.42.0.3 (from logic, CLKIN)
+
+== build: route
+route: warning: netlist front end: 2666 ALM pins with exchangeable alternatives
+route: input 1136 nets, 5 clock nets (0 locked by --lock-clocks), 0 node sinks, 2666 permutable sinks
+route: graph 1798346 nodes, 25465239 edges (0.43 s); lookahead from cache (0.00 s, 0 samples)
+route: 1136 nets (2 locked), 3965 connections, 4 threads
+route: iter   1  routed     3965  overused     679  unrouted 0  nodes    10248  pres 0.5  0.19 s
+route: iter   2  routed     1112  overused     211  unrouted 0  nodes    10992  pres 0.8  0.01 s
+route: iter   3  routed      314  overused      62  unrouted 0  nodes    11250  pres 1.28  0.00 s
+route: iter   4  routed       80  overused      24  unrouted 0  nodes    11347  pres 2.05  0.00 s
+route: iter   5  routed     2996  overused       6  unrouted 0  nodes    11459  pres 3.28  0.03 s
+route: iter   6  routed     2220  overused       0  unrouted 0  nodes    11437  pres 5.24  0.03 s
+route: converged after 6 iterations, 3965 connections, 11437 routing nodes used, 0 overused; route 0.32 s, total 2.22 s, peak 806 MiB
+check OK: 1136 nets (2 locked), 11437 routing nodes, 3968 pins, 0 dangling leaves, 0 errors
+check time 0.38 s
+
+== build: sta
+clock                                    period    setup WNS    TNS     endpoints failing   hold WHS  failing  | modelled logic only: WNS      WHS
+clk50                                      20.000     14.352     0.000        114       0      0.579       0  |                  14.352    0.579
+altera_reserved_tck                        33.333    (no constrained endpoints)
+u_pll|outclk[0]                            13.468      3.177     0.000        724       0      0.541       0  |                   3.177    0.541
+u_pll|outclk[1]                            13.468    (no constrained endpoints)
+graph    12397 nodes, 10402 edges, 860 checks; connections: 5801 routed, 896 internal, 41 estimated
+delays   2271 simulated, 11654 memo hits, 3128048 from cache, 0 unmatched, 0 unsupported
+note     1 routed nets are not netlist nets (ignored)
+note     clock target 'altera_reserved_tck' matches nothing
+note     396 registers have no defined clock (not analysed)
+note     1 placeholder blocks have no clock found (not analysed)
+note     8 output port bits have no output delay (unconstrained)
+time     read 0.03 s, device 1.49 s, routing delays 0.28 s, graph 0.00 s, analysis 0.00 s; peak 1038 MiB
+
+== build: asm
+asm: warning: M10K u_a.mem.0.0 (M10K.26.36.0): configuration not seen in a Quartus bitstream (settings extrapolated, docs/m10k.md)
+asm: warning: M10K u_b.mem.0.0 (M10K.58.21.0): configuration not seen in a Quartus bitstream (settings extrapolated, docs/m10k.md)
+asm: error: M10K u_b.mem.0.0 (M10K.58.21.0): no inverter on DATAAIN.9; no inverter on DATAAIN.13; no inverter on DATAAIN.16; no inverter on DATAAIN.17; 
+asm: 1 errors, no bitstream written
+asm: 134 LABs, 588 ALMs, 1136 nets (10048 routing links), 15 pads, 4 clock buffers, 0 opaque blocks, 0 hints applied
+
+qcvfitter build report
+netlist /home/tyler/.t3/worktrees/fpga-cpu/t3-743632f0-296fbb644dfa9c86/tools/qcvFitter/build/board/brd_m10k_dc/syn/brd_m10k_dc.json
+qsf /home/tyler/.t3/worktrees/fpga-cpu/t3-743632f0-296fbb644dfa9c86/tools/qcvFitter/board/designs/brd_m10k_dc/brd_m10k_dc.qsf
+sdc /home/tyler/.t3/worktrees/fpga-cpu/t3-743632f0-296fbb644dfa9c86/tools/qcvFitter/board/designs/brd_m10k_dc/brd_m10k_dc.sdc
+seed 1
+lab-inputs 36
+prepack-local on
+stage prepack  rc 0     0.05 s  peak     44 MiB
+stage place    rc 0     1.85 s  peak    394 MiB
+stage clocks   rc 0     1.47 s  peak    410 MiB
+stage route    rc 0     2.64 s  peak   1038 MiB
+stage sta      rc 0     2.45 s  peak   1038 MiB
+stage asm      rc 3     1.52 s  peak   1038 MiB
+total 10.01 s
+result FAIL at asm

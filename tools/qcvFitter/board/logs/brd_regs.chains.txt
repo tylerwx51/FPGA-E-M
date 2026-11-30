@@ -1,0 +1,3 @@
+chains 19, lengths [2, 3, 4, 4, 4, 5, 5, 5, 5, 7, 8, 8, 8, 9, 9, 11, 17, 32, 32]
+head slot -> count: {0: 12, 5: 7}
+LAB crossings 15, of them into ALM 5 (bypass of ALMs 0-4) 10

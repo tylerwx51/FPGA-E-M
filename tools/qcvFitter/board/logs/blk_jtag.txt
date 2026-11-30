@@ -1,0 +1,43 @@
+### 2026-11-30T12:41:17-06:00 blk_jtag sha256 ae110440bf3c74ed0916772a4f8236e34208f1492a0b00f86e70d6bfd46a3be3
+R jtagconfig 1) DE-SoC [1-10.3]
+R jtagconfig   4BA00477   SOCVHPS
+R jtagconfig   02D020DD   5CSEBA6(.|ES)/5CSEMA6/..
+R jtagconfig     Design hash    00000000000000000000
+R jtagconfig     + Node 00486E00  Source/Probe #0
+R jtagconfig 
+R hardware {DE-SoC [1-10.3]} {@2: 5CSEBA6(.|ES)/5CSEMA6/.. (0x02D020DD)}
+R sp_instance {0 4 80 STAT}
+R probe0 F2A00123456715252FC2
+R const F2A0 1234567
+R src0 0
+R rate0 50000985
+R src_rd_5 5
+R src_probe_5 5
+R rate_5 300004519
+R src_rd_A A
+R src_probe_A A
+R rate_A 549996683
+R src_rd_F F
+R src_probe_F F
+R rate_F 799996531
+R src_rd_0 0
+R src_probe_0 0
+R rate_0 50000722
+PASS hub lists Source/Probe #0                read + Node 00486E00  Source/Probe #0 expected Source/Probe #0
+PASS source/probe instance 0: 4 / 80 / STAT   read {0 4 80 STAT}                expected 0 4 80 STAT
+PASS probe constants                          read F2A0 1234567                 expected F2A0 1234567
+PASS source initial value                     read 0                            expected 0
+PASS count rate, source 0 (/s)                read 50000985                     expected 50000000 +-2%
+PASS source 5 read back (source side)         read 5                            expected 5
+PASS source 5 seen by the probe               read 5                            expected 5
+PASS count rate, source 5 (/s)                read 300004519                    expected 300000000 +-2%
+PASS source A read back (source side)         read A                            expected A
+PASS source A seen by the probe               read A                            expected A
+PASS count rate, source A (/s)                read 549996683                    expected 550000000 +-2%
+PASS source F read back (source side)         read F                            expected F
+PASS source F seen by the probe               read F                            expected F
+PASS count rate, source F (/s)                read 799996531                    expected 800000000 +-2%
+PASS source 0 read back (source side)         read 0                            expected 0
+PASS source 0 seen by the probe               read 0                            expected 0
+PASS count rate, source 0 (/s)                read 50000722                     expected 50000000 +-2%
+board blk_jtag: PASS

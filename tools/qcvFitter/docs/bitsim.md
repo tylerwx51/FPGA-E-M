@@ -169,6 +169,15 @@ missing and changed. "test" = `test` 64 steps, "live" = `live` 716/800.
 | JTAG | the decoded hub, the hard block cell | confirmed (run) | 2.2-3 M TCK cycles per live run through it: enumeration, 5,090 host frames, snapshots, probe reads, identical to the RTL control |
 
 
+**Board (BRD, 30 Nov, docs/board.md 4.1):** of the rows above that the
+decoded Quartus design did not exercise, these are now confirmed on silicon
+with qcvFitter's own bitstreams: Yosys's `MISTRAL_M10K` write polarity,
+read-during-write on the other port (one clock, old data),
+`DATA_INV` on routed DSP inputs, the open-drain I2C pads (the ADV7513
+answers), and the pads' inputs. Not on the board: MLAB contents and per-ALM
+addresses, the I/O output registers (not readable back), the constant-0
+M10K inverter.
+
 ## 5. Mutation checks
 
 `mutate.py` changes one property and runs the `test` again (64 steps, with the

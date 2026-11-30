@@ -1,0 +1,26 @@
+### 2026-11-30T13:03:28-06:00 brd_m10k_dc sha256 9bc45cc10038f97479902a37287e23d33d277c925e6a5af170d901a2aaecef18
+R jtagconfig 1) DE-SoC [1-10.3]
+R jtagconfig   4BA00477   SOCVHPS
+R jtagconfig   02D020DD   5CSEBA6(.|ES)/5CSEMA6/..
+R jtagconfig     Design hash    00000000000000000000
+R jtagconfig     + Node 00486E00  Source/Probe #0
+R jtagconfig 
+R hardware {DE-SoC [1-10.3]} {@2: 5CSEBA6(.|ES)/5CSEMA6/.. (0x02D020DD)}
+R sp_instance {0 1 320 BRD}
+R probe_a0 B005B472B2410000BE46A15D87F20AF40C4439B835F09211FB6048E23149047AEDBA99BE2793D526
+R probe_b0 B00597C3352D0000BE46A15D87F20AF40C4439B835F09211FB6048E23149047AEDBA99BE2793D526
+PASS hub lists Source/Probe #0                read + Node 00486E00  Source/Probe #0 expected Source/Probe #0
+PASS magic                                    read b005                         expected b005
+PASS npassA advances                          read 46194 -> 38851               expected changes
+PASS npassB advances                          read 45633 -> 13613               expected changes
+PASS nbadA                                    read 0                            expected 0
+PASS nbadB                                    read 0                            expected 0
+PASS A_1024x10_round3 = simulation            read be46a15d                     expected be46a15d
+PASS A_1024x10_round2 = simulation            read 87f20af4                     expected 87f20af4
+PASS A_1024x10_round1 = simulation            read c4439b8                      expected c4439b8
+PASS A_1024x10_round0 = simulation            read 35f09211                     expected 35f09211
+PASS B_256x40_round3 = simulation             read fb6048e2                     expected fb6048e2
+PASS B_256x40_round2 = simulation             read 3149047a                     expected 3149047a
+PASS B_256x40_round1 = simulation             read edba99be                     expected edba99be
+PASS B_256x40_round0 = simulation             read 2793d526                     expected 2793d526
+board brd_m10k_dc: PASS

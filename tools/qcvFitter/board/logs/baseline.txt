@@ -1,0 +1,30 @@
+# Board state before the first BRD load (2026-11-30 12:32, main checkout b9c8fe4)
+jtagconfig -n:
+1) DE-SoC [1-10.3]
+  4BA00477   SOCVHPS
+  02D020DD   5CSEBA6(.|ES)/5CSEMA6/..
+    Design hash    076A1FFD71F417BEFBA8
+    + Node 00406E00  Virtual JTAG #0
+    + Node 00406E01  Virtual JTAG #1
+    + Node 00486E00  Source/Probe #0
+make -C hw/fdtd2d status (the user's design, output_files/fdtd2d.sof sha256 82735975...b666b, build ID b1fdbd54):
+raw probe         : 0035003939F2900001101301003939F1 -> 003500393A2E90000110120100393A2D
+ADV7513 reg 0x42  : 0x90  (HPD=0, monitor sense=0)
+I2C NACKs         : 0
+init passes       : 1
+init_ok           : 1
+scene             : 0
+ADV7513 reg 0x3E  : 0x10  (detected VIC 4)
+ADV7513 reg 0x9E  : 0x12  (internal PLL locked=1)
+FDTD step_count   : 3750385 -> 3750445  (60 steps/s)
+DDR               : state idle, probe passed, maps loaded, 0 probe retries
+passes            : 3750386 -> 3750446  (60 passes/s)
+Web server (make serve): not running. hw/fdtd2d/build/qfit/active: absent, so `make program` loads output_files/fdtd2d.sof.
+USB power meter (FNIRSI FNB58): not on the USB bus (lsusb); no current readings possible.
+HPS UART: FT232R at /dev/ttyUSB0 (read only).
+
+# Step 1 (12:37): output_files/fdtd2d.sof -> quartus_cpf -> identical to build/qfit-base/base.rbf
+# (sha256 70f734a0...4a69); loaded by scripts/board-test.sh --quartus-sof (rbf2jam + quartus_jli, 3.3 s).
+# make status afterwards: init_ok 1, NACKs 0, reg 0x3E 0x10, 0x9E 0x12, step_count 1101 -> 1161 (60 steps/s),
+# DDR idle / probe passed / maps loaded, 0 retries: the user's design, freshly started. HPS UART printed
+# "FPGA reconfiguring: f2sdram ports held in reset" / "FPGA in user mode: bridge enabled".
