@@ -120,6 +120,7 @@ struct Result {
   double moves_per_sec = 0;
   int nets = 0;
   std::vector<TempRow> rows;
+  std::string caps;                     // router-feedback caps in force (--cong 'lab' lines), as 'lab' lines
   std::string text() const;             // human-readable report
 };
 

@@ -158,6 +158,20 @@ private:
   int ext_lim = 46;
   static constexpr double REPAIR_W = 20.0;
   int over_lim(int s) const { return rcap[s] < 0 ? 0 : std::max(0, lst[s].ext_inputs() - ext_lim); }
+  // Router feedback caps per LAB tile (E3, docs/m1.md): `lab X Y inputs N |
+  // alms N` absolute, `dinputs K | dalms K` relative to the starting
+  // placement's count on that tile. -1: no cap. They stay with the tile.
+  std::vector<int16_t> tcap_in, tcap_alm;
+  struct CapReq {
+    int l;
+    int in_abs = -1, alm_abs = -1, in_d = 0, alm_d = 0;
+  };
+  std::vector<CapReq> cap_reqs;
+  void read_caps();
+  void apply_caps();
+public:
+  std::string caps_text() const;
+private:
   void tighten(int l) {
     int s = sidx[l];
     if (rcap[s] >= 0)
@@ -241,6 +255,9 @@ private:
       return false;
     int s = sidx[l];
     if (rcap[s] >= 0 && lst[s].ext_inputs() > rcap[s])
+      return false;
+    if (!tcap_in.empty() && ((tcap_in[l] >= 0 && lst[s].ext_inputs() > tcap_in[l]) ||
+                             (tcap_alm[l] >= 0 && nalm[l] > tcap_alm[l])))
       return false;
     return carry_ok(l) && lst[s].legal();
   }
@@ -528,6 +545,79 @@ void Placer::occupy(int a, int x, int y, int z, int l) {
   }
 }
 
+// Router feedback caps (E3): `lab X Y inputs N | alms N | dinputs K | dalms K`
+// lines of the --cong file.
+void Placer::read_caps() {
+  if (in.cong_file.empty())
+    return;
+  std::string txt = read_file(in.cong_file);
+  LineReader lr(txt, in.cong_file);
+  std::map<int, CapReq> reqs;
+  while (lr.next()) {
+    auto &t = lr.tok();
+    if (t[0] != "lab")
+      continue;
+    if (t.size() < 5)
+      lr.error("expected 'lab X Y inputs|alms|dinputs|dalms N'");
+    int x = int(to_int(lr, t[1])), y = int(to_int(lr, t[2])), v = int(to_int(lr, t[4]));
+    int l = m.lab_at(x, y);
+    if (l < 0)
+      continue;
+    CapReq &r = reqs[l];
+    r.l = l;
+    if (t[3] == "inputs")
+      r.in_abs = r.in_abs < 0 ? v : std::min(r.in_abs, v);
+    else if (t[3] == "alms")
+      r.alm_abs = r.alm_abs < 0 ? v : std::min(r.alm_abs, v);
+    else if (t[3] == "dinputs")
+      r.in_d += v;
+    else if (t[3] == "dalms")
+      r.alm_d += v;
+    else
+      lr.error("expected inputs, alms, dinputs or dalms");
+  }
+  for (auto &kv : reqs)
+    cap_reqs.push_back(kv.second);
+}
+
+// Resolves the caps against the starting placement (call after the input
+// positions are occupied). A cap never goes below 1 ALM / 8 inputs.
+void Placer::apply_caps() {
+  if (cap_reqs.empty())
+    return;
+  tcap_in.assign(m.labs.size(), -1);
+  tcap_alm.assign(m.labs.size(), -1);
+  for (const CapReq &r : cap_reqs) {
+    int l = r.l, s = sidx[l];
+    int ci = r.in_abs, ca = r.alm_abs;
+    if (r.in_d > 0) {
+      int base = nalm[l] ? lst[s].ext_inputs() : ext_lim;
+      ci = ci < 0 ? base - r.in_d : std::min(ci, base - r.in_d);
+    }
+    if (r.alm_d > 0) {
+      int base = nalm[l] ? nalm[l] : 10;
+      ca = ca < 0 ? base - r.alm_d : std::min(ca, base - r.alm_d);
+    }
+    if (ci >= 0)
+      tcap_in[l] = int16_t(std::max(8, ci));
+    if (ca >= 0)
+      tcap_alm[l] = int16_t(std::max(1, ca));
+  }
+}
+
+std::string Placer::caps_text() const {
+  std::string t = "# qcvfitter place: router-feedback caps in force (lab X Y inputs|alms N)\n";
+  for (size_t l = 0; l < tcap_in.size(); l++) {
+    if (tcap_in[l] >= 0)
+      t += "lab " + std::to_string(m.labs[l].x) + " " + std::to_string(m.labs[l].y) + " inputs " +
+           std::to_string(tcap_in[l]) + "\n";
+    if (tcap_alm[l] >= 0)
+      t += "lab " + std::to_string(m.labs[l].x) + " " + std::to_string(m.labs[l].y) + " alms " +
+           std::to_string(tcap_alm[l]) + "\n";
+  }
+  return t;
+}
+
 // Objects the input .place already places: fixed (L) or kept (no --refine)
 // or starting positions (--refine).
 void Placer::place_kept() {
@@ -548,12 +638,36 @@ void Placer::place_kept() {
       occupy(int(ai), m.labs[l].x, m.labs[l].y, z, l);
     }
   }
+  apply_caps();
   // A LAB the input makes illegal: input positions that are only a start
   // (--refine) leave it first, whole chains and groups at a time; if the
   // fixed rest exceeds only the input limit, the LAB is repaired (rcap).
   for (size_t l = 0; l < m.labs.size(); l++) {
     if (!nalm[l] || lab_ok(int(l)))
       continue;
+    // Over a router-feedback cap only: free ALMs leave first, each time the
+    // one whose removal saves the most inputs (E3 splits the LAB).
+    if (!tcap_in.empty() && (tcap_in[l] >= 0 || tcap_alm[l] >= 0)) {
+      while (!lab_ok(int(l))) {
+        int s = sidx[l], best = -1, bestv = 1 << 30;
+        for (int z = 0; z < 10; z++) {
+          int a = slot[l * 10 + z];
+          if (a < 0 || m.at[a].locked || m.at[a].chain >= 0 || m.at[a].group >= 0)
+            continue;
+          lst[s].remove(m.reqs.sum[m.at[a].pack]);
+          int v = lst[s].ext_inputs();
+          lst[s].add(m.reqs.sum[m.at[a].pack]);
+          if (v < bestv)
+            bestv = v, best = a;
+        }
+        if (best < 0)
+          break;
+        vacate(best);
+        keep_site[best] = -1;
+      }
+      if (lab_ok(int(l)))
+        continue;
+    }
     for (int z = 0; z < 10 && !lab_ok(int(l)); z++) {
       int a = slot[l * 10 + z];
       if (a < 0 || m.at[a].locked)
@@ -2695,6 +2809,7 @@ Result Placer::run() {
       for (int32_t a : v)
         m.at[a].locked = lk;
     }
+  read_caps();
   place_kept();
 
   // Nets and cost state.
@@ -2735,8 +2850,10 @@ Result Placer::run() {
             if (xx >= 0 && yy >= 0 && xx < m.W && yy < m.H)
               ext_pen[size_t(xx) * m.H + yy] += float((dx || dy) ? v / 2 : v);
           }
+      } else if (t[0] == "lab") {
+        // per-tile caps: read_caps()
       } else {
-        lr.error("expected 'tile X Y V' or 'node NAME [V]'");
+        lr.error("expected 'tile X Y V', 'node NAME [V]' or 'lab X Y inputs|alms|dinputs|dalms N'");
       }
     }
   }
@@ -2780,12 +2897,25 @@ Result Placer::run() {
         int16_t x, y, z;
         int32_t l;
       };
+      // Snapshot every unlocked atom: the legaliser may also have ejected
+      // a kept (--refine) ALM from its starting slot to re-home another.
       std::vector<P> snap;
       for (size_t a = 0; a < na; a++)
-        if (keep_site[a] < 0 && loc[a] >= 0)
+        if (loc[a] >= 0 && !m.at[a].locked)
           snap.push_back({int32_t(a), px[a], py[a], pz[a], loc[a]});
       for (const P &p : snap)
         vacate(p.a);
+      for (const P &p : snap) // kept atoms back to their input positions
+        if (keep_site[p.a] >= 0) {
+          const Atom &A = m.at[p.a];
+          if (A.kind == A_BLOCK) {
+            const Site &st = m.stypes[A.stype].sites[keep_site[p.a]];
+            occupy(p.a, st.x, st.y, st.z, keep_site[p.a]);
+          } else {
+            int l = keep_site[p.a] / 10;
+            occupy(p.a, m.labs[l].x, m.labs[l].y, keep_site[p.a] % 10, l);
+          }
+        }
       Timer tq;
       initial(false);
       double hb = placed_hpwl();
@@ -2796,7 +2926,7 @@ Result Placer::run() {
       res.start_hpwl_qp = hb;
       if (ha <= hb) {
         for (size_t a = 0; a < na; a++)
-          if (keep_site[a] < 0 && loc[a] >= 0)
+          if (loc[a] >= 0 && !m.at[a].locked)
             vacate(int(a));
         for (const P &p : snap)
           occupy(p.a, p.x, p.y, p.z, p.l);
@@ -3056,6 +3186,7 @@ Result run(Device &dev, const Netlist &nl, const PackedNetlist &pack, const Inpu
   m.build_nets();
   Placer p(m, in, opt);
   Result r = p.run();
+  r.caps = p.caps_text();
   if (!opt.report.empty()) {
     std::string t = r.text();
     t += "\n# iter T rlim acc cost wl hpwl timing cong peak crit_exp\n";
