@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """bitsim: turn a design under test into `dut.v` for the pin-level harness.
 
-    prep.py unfit <prefix> <work>     files `qcvfitter unfit` wrote (<prefix>.json .pack .place .route)
+    prep.py unfit <prefix> <work> [<fields map>]
+                                      files `qcvfitter unfit` wrote (<prefix>.json .pack .place .route);
+                                      the map (m10k_fields.py) names the M10K blocks that hold the fields
     prep.py rtl <commit.json> <work>  the commit's RTL top, elaborated by Yosys (yosys-slang), hub inserted
     prep.py netlist <netlist.json> <work>   a Yosys netlist of the board top (open flow, after synthesis)
 
@@ -121,7 +123,57 @@ def check_opaque_outputs(mod):
     return sorted(v for b, v in opaque_out.items() if b in read and b not in driven)
 
 
-def prep_unfit(prefix, work):
+def write_dump_unfit(work, mod, fields_map, log):
+    """bs_dump for a decoded netlist: the contents of the M10K blocks that hold
+    the fields (fields map, m10k_fields.py), one file per block (m10k/<cell>.hex,
+    one word per line, word 0 first) on the dump edge; run.py assembles
+    build/sim_<field>.hex from them."""
+    path = os.path.join(work, "bs_dump.sv")
+    if not fields_map:
+        return os.path.join(HERE, "models", "bs_dump_none.sv")
+    fm = json.load(open(fields_map))
+    lines = ["// bitsim (prep.py unfit): the M10K blocks that hold the fields, dumped on bs_top.dump",
+             "module bs_dump;", "    integer fd, w;", "    always @(posedge bs_top.dump) begin"]
+    n = 0
+    for cell in sorted(fm["cells"]):
+        c = mod["cells"].get(cell)
+        if c is None:
+            sys.exit(f"prep: fields map names {cell}, which the decoded netlist does not have")
+        p = c.get("parameters", {})
+        if c["type"] == "MISTRAL_M10K":
+            ab, db = int(p["CFG_ABITS"], 2), int(p["CFG_DBITS"], 2)
+        elif c["type"] == "QCV_M10K":
+            db = int(p["DBITS"], 2) if set(p["DBITS"]) <= {"0", "1"} else int(p["DBITS"])
+            ab = {40: 8, 20: 9, 10: 10, 5: 11, 2: 12}[db]
+        else:
+            sys.exit(f"prep: {cell} is a {c['type']}, not an M10K")
+        ref = "bs_top.u_dut." + verilog_id(cell) + ".mem"
+        lines += [f'        fd = $fopen("m10k/{cell}.hex", "w");',
+                  f"        for (w = 0; w < {1 << ab}; w = w + 1) $fwrite(fd, \"%h\\n\", {ref}[w*{db} +: {db}]);",
+                  "        $fclose(fd);"]
+        n += 1
+    lines += ["    end", "endmodule", ""]
+    open(path, "w").write("\n".join(lines))
+    log.append(f"bs_dump: {n} M10K blocks of the fields")
+    return path
+
+
+def write_dump_rtl(work, cfg):
+    """bs_dump for the RTL control: the field memories as hw/fdtd2d/sim/sim_top.sv dumps them."""
+    f = cfg.get("fields")
+    if not f:
+        return os.path.join(HERE, "models", "bs_dump_none.sv")
+    path = os.path.join(work, "bs_dump.sv")
+    lines = ["// bitsim (prep.py rtl): the RTL's field memories, dumped on bs_top.dump", "module bs_dump;",
+             "    always @(posedge bs_top.dump) begin"]
+    for name in ("ez", "hx", "hy"):
+        lines.append(f'        $writememh("build/sim_{name}.hex", bs_top.u_dut.u.{f[name]}.mem);')
+    lines += ["    end", "endmodule", ""]
+    open(path, "w").write("\n".join(lines))
+    return path
+
+
+def prep_unfit(prefix, work, fields_map=None):
     log = []
     nl = json.load(open(prefix + ".json"))
     (top,) = [n for n, m in nl["modules"].items()]
@@ -208,8 +260,10 @@ def prep_unfit(prefix, work):
     m10k = re.search(r"^module MISTRAL_M10K.*?^endmodule\n", open(os.path.join(QCV, "synth", "mem_sim_vl.v")).read(),
                      re.S | re.M).group(0)
     open(os.path.join(work, "m10k_vl.v"), "w").write("// MISTRAL_M10K of synth/mem_sim_vl.v\n" + m10k)
-    srcs = ["+define+BS_SOC=u_dut.u_soc", os.path.join(work, "dut.v"), os.path.join(work, "stubs.v"), os.path.join(HERE, "models", "bs_pads.v"),
-            os.path.join(HERE, "models", "bs_hub_none.sv")]
+    hps = any(c["type"] == "soc_system" for c in mod["cells"].values())
+    srcs = (["+define+BS_HPS", "+define+BS_SOC=u_dut.u_soc"] if hps else []) + \
+        [os.path.join(work, "dut.v"), os.path.join(work, "stubs.v"), os.path.join(HERE, "models", "bs_pads.v"),
+         os.path.join(HERE, "models", "bs_hub_none.sv"), write_dump_unfit(work, mod, fields_map, log)]
     srcs += [os.path.join(share, f) for f in ("alm_sim.v", "dff_sim.v", "misc_sim.v", "dsp_sim.v")]
     srcs += [os.path.join(work, "m10k_vl.v"), os.path.join(QCV, "src", "blocks", "m10k", "qcv_m10k_sim.v"),
              os.path.join(QCV, "src", "blocks", "mlab", "qcv_mlab_sim.v")]
@@ -317,8 +371,9 @@ select -clear
                 "module bs_hub;\n" + "\n".join(wires) + "\n    qcv_sld_hub_top u_hub (.tck(tck), .tms(tms), "
                 ".tdi(tdi), .usr1(usr1), .clr(clr), .st(st),\n        " + ",\n        ".join(conn) +
                 ");\n" + "\n".join(assigns) + "\nendmodule\n")
-    srcs = ["+define+BS_SOC=u_dut.u.u_soc"]
+    srcs = ["+define+BS_HPS", "+define+BS_SOC=u_dut.u.u_soc"] if cfg.get("hps", True) else []
     srcs += [q for f, q in zip(cfg["rtl"], files) if f != "gen/fdtd_pkg.sv"]   # the harness reads fdtd_pkg
+    srcs.append(write_dump_rtl(work, cfg))
     srcs += lib + [os.path.join(jt, "qcv_sld_hub.v"), os.path.join(work, "qcv_sld_hub.v"),
                           os.path.join(HERE, "models", "bs_sld_node.sv"), os.path.join(work, "bs_hub.sv"),
                           os.path.join(work, "dut_rtl.sv")]
@@ -345,7 +400,7 @@ def main():
     os.makedirs(work, exist_ok=True)
     work = os.path.abspath(work)
     if mode == "unfit":
-        prep_unfit(src, work)
+        prep_unfit(src, work, sys.argv[4] if len(sys.argv) > 4 else None)
     elif mode == "rtl":
         proj, gen = (os.path.abspath(p) for p in sys.argv[4:6])
         prep_rtl(src, work, proj, gen)

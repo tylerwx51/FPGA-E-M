@@ -1,0 +1,61 @@
+{
+  "commit": "8703173",
+  "about": "The first fdtd2d commit: 256 x 256 grid, 64 lanes, fields in M10K (u_core.u_ez/u_hx/u_hy, 1024 words of 64 x 20 bits), no HPS, no virtual JTAG; one source/probe (80 bits). The scene is fixed at reset. compare.py <steps> [bright] reads build/sim_{ez,hx,hy}.hex and build/sim_frame.ppm.",
+  "project": "hw/fdtd2d",
+  "top": "fdtd2d_top",
+  "rtl": [
+    "gen/fdtd_pkg.sv",
+    "rtl/ram_tdp.sv",
+    "rtl/ram_sdp.sv",
+    "rtl/rom.sv",
+    "rtl/fdtd_core.sv",
+    "rtl/video.sv",
+    "rtl/adv7513_init.sv",
+    "rtl/fdtd2d_top.sv"
+  ],
+  "hex_guard_files": [],
+  "hps": false,
+  "nodes": {
+    "status": [9, 0]
+  },
+  "probe_width": 80,
+  "probe_fields": [
+    ["reg42", 72, 8],
+    ["nack_count", 64, 8],
+    ["init_count", 56, 8],
+    ["reg3e", 48, 8],
+    ["reg9e", 40, 8],
+    ["init_ok", 32, 1],
+    ["step_count", 0, 32]
+  ],
+  "steps_modes": {
+    "32": "10",
+    "4": "01",
+    "1": "00"
+  },
+  "idle_rule": "count_stable",
+  "fields": {
+    "ez": "u_core.u_ez",
+    "hx": "u_core.u_hx",
+    "hy": "u_core.u_hy",
+    "words": 1024,
+    "width": 1280,
+    "read_data": "ra"
+  },
+  "compare": "steps_bright",
+  "vendor_guard_files": [
+    "rtl/fdtd2d_top.sv"
+  ],
+  "status_expect": {
+    "init_ok": "1",
+    "nack_count": "0",
+    "reg42": "60",
+    "reg3e": "10",
+    "reg9e": "10"
+  },
+  "status_wait": [
+    "reg9e",
+    "10",
+    12000000
+  ]
+}

@@ -5,6 +5,7 @@
 #include "asm/drc.h"
 #include "asm/periph.h"
 #include "device/device.h"
+#include "flow/padpack.h"
 #include "netlist/netlist.h"
 #include "physnet.h"
 #include "util/text.h"
@@ -101,26 +102,39 @@ std::string pad_label(const CV &cv, pos_t pos, int z) {
          std::to_string(CV::pos2y(pos)) + "." + std::to_string(z) + ")";
 }
 
-// Applies the options asm gives a 3.3-V LVTTL pad of that direction.
-bool apply_pad_defaults(CV &cv, const Periph &PH, pos_t pos, int z, bool out, bool in) {
+// The options asm gives a pad of that direction plus .pack-style keys
+// (x.io.<MUX>, x.dqs.<MUX>, x.inv.<PORT>), merged as asm merges them (a key
+// overrides a default; "default" leaves Mistral's default), applied to a
+// cleared reference device.
+bool apply_pad_options(CV &cv, const Periph &PH, pos_t pos, int z, bool out, bool in, const KeyValues &keys) {
+  std::map<std::string, std::string> fin;
+  for (const auto &o : default_pad_options(out, in))
+    fin[std::string(o.where == PadOption::GPIO_MUX ? "x.io." : o.where == PadOption::DQS_MUX ? "x.dqs." : "x.inv.") +
+        o.name] = o.value;
+  for (const auto &kv : keys)
+    if (kv.first.rfind("x.io.", 0) == 0 || kv.first.rfind("x.dqs.", 0) == 0 || kv.first.rfind("x.inv.", 0) == 0)
+      fin[kv.first] = kv.second;
   bool ok = true;
-  for (const auto &o : default_pad_options(out, in)) {
-    if (o.where == PadOption::GPIO_MUX) {
+  for (const auto &kv : fin) {
+    const std::string &k = kv.first, &v = kv.second;
+    if (v == "default")
+      continue;
+    if (k.rfind("x.io.", 0) == 0) {
       CV::bmux_type_t m;
-      ok &= bmux_from_name(o.name, m) && set_bmux_text(cv, CV::GPIO, pos, m, z, o.value);
-    } else if (o.where == PadOption::DQS_MUX) {
+      ok &= bmux_from_name(k.substr(5), m) && set_bmux_text(cv, CV::GPIO, pos, m, z, v);
+    } else if (k.rfind("x.dqs.", 0) == 0) {
       pos_t dq;
       int idx;
       CV::bmux_type_t m;
-      ok &= PH.dqs16_slot(pos, z, dq, idx) && bmux_from_name(o.name, m) && set_bmux_text(cv, CV::DQS16, dq, m, idx, o.value);
+      ok &= PH.dqs16_slot(pos, z, dq, idx) && bmux_from_name(k.substr(6), m) && set_bmux_text(cv, CV::DQS16, dq, m, idx, v);
     } else {
       PortRef pr;
-      if (!parse_port(o.name, pr)) {
+      if (!parse_port(k.substr(6), pr)) {
         ok = false;
         continue;
       }
       rnode_t rn = cv.pnode_to_rnode(PH.fabric_port(CV::pnode(CV::GPIO, pos, pr.pt, z, pr.index)));
-      ok &= rn && cv.inv_set(rn, o.value == "1");
+      ok &= rn && cv.inv_set(rn, v == "1");
     }
   }
   return ok;
@@ -330,7 +344,8 @@ std::vector<DrcRule> run_drc(Device &dev, const DrcInput &in) {
   }
 
   // ---- D8/D9/D10: pads ------------------------------------------------------
-  DrcRule &d8 = rule("D8", "every pin the .qsf assigns is configured with its port's direction and I/O standard");
+  DrcRule &d8 = rule("D8", "every pin the .qsf assigns is configured with its port's direction, I/O standard, I/O register "
+                           "(FAST_OUTPUT_REGISTER) and open drain (inout ports)");
   DrcRule &d9 = rule("D9", "no pad outside the .qsf is configured or reached by routing (Quartus's unused-pin state)");
   DrcRule &d10 = rule("D10", "no output on a pin the board drives");
   {
@@ -339,6 +354,7 @@ std::vector<DrcRule> run_drc(Device &dev, const DrcInput &in) {
       std::string port;
       int dir = -1;
       std::string std;
+      int kind = 0; // 0 plain, 1 open drain (an inout port), 2 output register (FAST_OUTPUT_REGISTER ON)
     };
     std::map<std::string, Want> want;
     std::map<std::string, int> port_dir;
@@ -375,6 +391,11 @@ std::vector<DrcRule> run_drc(Device &dev, const DrcInput &in) {
         auto as = in.qsf->assignments(port);
         auto io = as.find("IO_STANDARD");
         w.std = io == as.end() ? "" : io->second;
+        auto fo = as.find("FAST_OUTPUT_REGISTER");
+        if (w.dir == 2)
+          w.kind = 1;
+        else if (fo != as.end() && (fo->second == "ON" || fo->second == "on"))
+          w.kind = 2;
         want[ball_of(loc)] = w;
       }
       if (!in.netlist)
@@ -403,8 +424,15 @@ std::vector<DrcRule> run_drc(Device &dev, const DrcInput &in) {
                             " (the flow configures 3.3-V LVTTL only)");
         continue;
       }
-      if (e.second.dir == 2) {
-        d8.errors.push_back("port " + e.second.port + ": inout ports are not supported by the flow");
+      if (e.second.kind == 1) {
+        // The flow's only bidirectional pad is open drain (flow/padpack.h):
+        // exactly Quartus's I2C pads of fdtd2d (unfit of base.rbf).
+        if (!apply_pad_options(ref, PHr, pos, z, true, true, open_drain_pad_keys()))
+          d8.errors.push_back("port " + e.second.port + ": cannot build the open-drain reference");
+        continue;
+      }
+      if (e.second.kind == 2 && e.second.dir == 0) {
+        d8.errors.push_back("port " + e.second.port + ": FAST_OUTPUT_REGISTER on an input");
         continue;
       }
       int dir = e.second.dir;
@@ -414,7 +442,8 @@ std::vector<DrcRule> run_drc(Device &dev, const DrcInput &in) {
         dir = cv.bmux_get(CV::GPIO, pos, CV::DRIVE_STRENGTH, z, ds) && !ds.def ? 1 : 0;
       }
       e.second.dir = dir;
-      apply_pad_defaults(ref, PHr, pos, z, dir == 1, dir == 0);
+      if (!apply_pad_options(ref, PHr, pos, z, dir == 1, dir == 0, e.second.kind == 2 ? oreg_pad_keys() : KeyValues{}))
+        d8.errors.push_back("port " + e.second.port + ": cannot build the output-register reference");
     }
     PadPorts PP = pad_ports(dev, PH);
     PadIndex A = pad_index(cv, PH, PP), B = pad_index(ref, PHr, PP);
@@ -450,7 +479,21 @@ std::vector<DrcRule> run_drc(Device &dev, const DrcInput &in) {
         d9.checked += keys.size();
       for (auto &d : diffs)
         r.errors.push_back("pad " + lab + (is_assigned ? " (" + want[ball].port + ")" : "") + ": " + d);
-      bool out_wanted = is_assigned && want[ball].dir == 1;
+      bool out_wanted = is_assigned && (want[ball].dir == 1 || want[ball].kind == 1);
+      if (is_assigned && want[ball].kind == 1)
+        for (auto &p : routed)
+          if (p.find("OEIN") != std::string::npos)
+            d8.errors.push_back("pad " + lab + " (" + want[ball].port + ", open drain): " + p +
+                                " reached by routing (its output enable is the DATAOUT level)");
+      // An output register needs its clock on CLKOUT.0; no other pad has one.
+      if (is_assigned) {
+        rnode_t ck = cv.pnode_to_rnode(CV::pnode(CV::GPIO, key.first, CV::CLKOUT, key.second, 0));
+        bool clocked = ck && pn.wire_net.count(ck);
+        if (want[ball].kind == 2 && !clocked)
+          d8.errors.push_back("pad " + lab + " (" + want[ball].port + "): output register without a clock on CLKOUT.0");
+        if (want[ball].kind != 2 && clocked)
+          d8.errors.push_back("pad " + lab + " (" + want[ball].port + "): CLKOUT.0 routed, but the .qsf asks for no I/O register");
+      }
       if (!is_assigned)
         for (auto &p : routed)
           d9.errors.push_back("pad " + lab + ": input port " + p + " reached by routing");
@@ -482,6 +525,8 @@ std::vector<DrcRule> run_drc(Device &dev, const DrcInput &in) {
       }
     }
   }
+
+  drc_blocks(dev, in, R); // F2a: D12-D14 (flow/drc_blocks.cc)
 
   // ---- D11: timing ----------------------------------------------------------
   DrcRule &d11 = rule("D11", "no failing constrained setup path in the timing report (.sta)");

@@ -62,17 +62,54 @@ def main():
     tck, tms, tdi = pin("TCKUTAP", "tckutap"), pin("TMSUTAP", "tmsutap"), pin("TDIUTAP", "tdiutap")
     tdo = pin("TDOUTAP", "tdoutap")
 
-    # TCK and everything derived from it through clock buffers and inverters.
+    # TCK and everything derived from it through clock buffers and inverters
+    # (a MISTRAL_NOT, or, in a netlist decoded from a qcvFitter bitstream, a
+    # LUT whose output depends on the TCK input alone: an inverter in an ALM).
+    lut_ins = {"MISTRAL_ALUT2": "AB", "MISTRAL_ALUT3": "ABC", "MISTRAL_ALUT4": "ABCD", "MISTRAL_ALUT5": "ABCDE",
+               "MISTRAL_ALUT6": "ABCDEF"}
+
+    def lut_of_one(c, nets):
+        ins = lut_ins.get(c["type"])
+        if not ins:
+            return False
+        conn = c["connections"]
+        hit = [i for i, n in enumerate(ins) if conn.get(n, [None])[0] in nets]
+        if len(hit) != 1:
+            return False
+        v = c["parameters"].get("LUT", "0")
+        mask = int(v, 2) if set(v) <= {"0", "1"} else int(v)
+        k, n = hit[0], len(ins)
+        # f must not depend on any input but k, for any value of the others.
+        consts = {i: conn.get(x, ["0"])[0] for i, x in enumerate(ins)}
+        f0 = f1 = None
+        for a in range(1 << n):
+            ok = all(consts[i] not in ("0", "1") or ((a >> i) & 1) == int(consts[i]) for i in range(n) if i != k)
+            if not ok:
+                continue
+            b = (mask >> a) & 1
+            if (a >> k) & 1:
+                if f1 is not None and f1 != b:
+                    return False
+                f1 = b
+            else:
+                if f0 is not None and f0 != b:
+                    return False
+                f0 = b
+        return f0 is not None and f1 is not None and f0 != f1
+
     tck_nets = {tck}
     grew = True
     while grew:
         grew = False
         for c in cells.values():
+            q = None
             if c["type"] in ("MISTRAL_CLKBUF", "MISTRAL_NOT") and c["connections"]["A"][0] in tck_nets:
                 q = c["connections"]["Q"][0]
-                if q not in tck_nets:
-                    tck_nets.add(q)
-                    grew = True
+            elif lut_of_one(c, tck_nets):
+                q = c["connections"]["Q"][0]
+            if q is not None and q not in tck_nets:
+                tck_nets.add(q)
+                grew = True
 
     keep = set()
     const0 = set()

@@ -1,6 +1,7 @@
 #include "asm/drc.h"
 #include "blocks/dsp/dsp.h"
 #include "asm/devextra.h"
+#include "flow/physmap.h"
 #include "physnet.h"
 
 #include <algorithm>
@@ -15,7 +16,7 @@ DrcResult drc_route(const CV &cv, const RouteFile &rt, bool require_routed, cons
   std::unordered_map<pnode_t, size_t> pin_owner;
   for (size_t ni = 0; ni < rt.nets.size(); ni++) {
     const RoutedNet &n = rt.nets[ni];
-    if (nl && nl->find_net(n.name) < 0)
+    if (nl && nl->find_net(n.name) < 0 && !flow::is_feedback_net(n.name)) // F2a: PLL feedback (flow/physmap.h)
       r.errors.push_back("net " + n.name + ": not a netlist net");
     std::vector<rnode_t> rn(n.nodes.size(), 0);
     std::unordered_set<rnode_t> in_tree;
