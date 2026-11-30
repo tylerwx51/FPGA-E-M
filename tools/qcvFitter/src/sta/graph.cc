@@ -229,7 +229,8 @@ void Sta::sink_delay(DelayModel &model, int32_t net, uint32_t sink_pin, int32_t 
   int32_t dcell = n.dkind == DriverKind::CELL ? int32_t(nl_.pins[size_t(n.driver)].cell) : -1;
   int32_t ss = cell_site_[sp.cell];
   int32_t ds = dcell >= 0 ? cell_site_[size_t(dcell)] : -1;
-  bool same_alm = ss >= 0 && ds >= 0 && sites_[size_t(ss)] == sites_[size_t(ds)] && is_alm_bt(sites_[size_t(ss)].bt);
+  // Same ALM, or inside one block (DSP input/output registers and multipliers).
+  bool same_alm = ss >= 0 && ds >= 0 && sites_[size_t(ss)] == sites_[size_t(ds)];
   // Carry and other ALM-internal connections.
   if (dcell >= 0 && nl_.port_names[nl_.pins[size_t(n.driver)].port] == "CO" && port == "CI") {
     if (ss >= 0 && ds >= 0 && (sites_[size_t(ss)].x != sites_[size_t(ds)].x || sites_[size_t(ss)].y != sites_[size_t(ds)].y))

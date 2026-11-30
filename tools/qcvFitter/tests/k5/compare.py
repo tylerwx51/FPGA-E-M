@@ -40,6 +40,12 @@ CONFIG = {
     'fdtd2d': (f'{MAIN}/hw/fdtd2d/build/qfit-base/base.rbf', f'{MAIN}/hw/fdtd2d/output_files/fdtd2d.pin',
                f'{MAIN}/hw/fdtd2d/fdtd2d.sdc', f'{MAIN}/hw/fdtd2d/output_files/fdtd2d.sta.summary',
                {'u_pll|general[0].gpll~PLL_OUTPUT_COUNTER|divclk': ('FPLL_0_14|outclk[0]', 'FPLL_0_14|C7'), 'clk50': 'clk50'}, 'test'),
+    # A second, distinct fdtd2d fit (sof f3cdad..., rbf 53a845...; its report is
+    # /tmp/fitlab/base/output_files, the uncompressed rbf is in /tmp/fitlab/e2e).
+    # unfit decodes it with 4 LAB self-check differences (exit 3, K6), files complete.
+    'fdtd2d_b': (f'{FITLAB}/e2e/hw/fdtd2d/build/qfit-base/base.rbf', f'{FITLAB}/base/output_files/fdtd2d.pin',
+                 f'{MAIN}/hw/fdtd2d/fdtd2d.sdc', f'{FITLAB}/base/output_files/fdtd2d.sta.summary',
+                 {'u_pll|general[0].gpll~PLL_OUTPUT_COUNTER|divclk': ('FPLL_0_14|outclk[0]', 'FPLL_0_14|C7'), 'clk50': 'clk50'}, 'test'),
 }
 
 
@@ -87,7 +93,7 @@ def analyse(q, work, name, timing):
     pre = os.path.join(work, name)
     if not os.path.exists(pre + '.route'):
         r = run([q, 'unfit', rbf, '--pin', pin, '-o', pre])
-        if r.returncode:
+        if r.returncode not in (0, 3) or not os.path.exists(pre + '.route'):
             raise SystemExit(f'unfit {name} failed:\n{r.stderr}')
     cmd = [q, 'sta', pre + '.json', pre + '.pack', pre + '.place', pre + '.route', '--sdc', sdc,
            '-o', pre + '.sta', '--report', pre + '.rpt', '--threads', '4', '--delay-cache', os.path.join(work, 'delays.bin')]
