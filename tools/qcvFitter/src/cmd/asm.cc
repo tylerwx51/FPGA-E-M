@@ -5,6 +5,7 @@
 //   .pack's `meta bits` line names, next to the .pack. See docs/asm.md.
 #include "asm/asm.h"
 #include "asm/bitclass.h"
+#include "asm/drc.h"
 #include "asm/unfit.h"
 #include "cmd/commands.h"
 #include "util/text.h"
@@ -101,6 +102,15 @@ int cmd_asm(int argc, char **argv) {
     fprintf(stderr, "asm: %zu errors, no bitstream written\n", r.errors.size());
     return 3;
   }
+  // Design rules on the routing as given and on the configured device.
+  DrcResult dr = drc_route(dev.cv(), rt, true, &nl);
+  DrcResult dc = drc_config(dev.cv());
+  for (auto *d : {&dr, &dc})
+    for (size_t i = 0; i < d->errors.size(); i++)
+      if (i < 50)
+        fprintf(stderr, "asm: drc: %s\n", d->errors[i].c_str());
+  printf("asm: drc: %zu routing violations (%zu checked), %zu configuration violations (%zu checked)\n",
+         dr.errors.size(), dr.checked, dc.errors.size(), dc.checked);
   auto data = save_rbf(dev.cv());
   write_file(out, std::string(data.begin(), data.end()));
   printf("asm: read %.2f s, assemble %.2f s, wrote %s (%zu bytes)\n", t_read, t_asm, out.c_str(), data.size());

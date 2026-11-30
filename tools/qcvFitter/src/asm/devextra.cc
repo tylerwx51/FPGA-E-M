@@ -69,6 +69,8 @@ bool try_link(CV &cv, rnode_t from, rnode_t to) {
   return false;
 }
 
+bool rnode_exists(const CV &cv, rnode_t rn) { return cv.rnode_lookup(rn) != nullptr; }
+
 std::vector<rnode_t> rnode_sources_of(const CV &cv, rnode_t to) {
   std::vector<rnode_t> v;
   const CV::rnode_base *r = cv.rnode_lookup(to);

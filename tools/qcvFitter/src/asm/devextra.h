@@ -37,6 +37,7 @@ void set_uncompressed_option_field(CV &cv);
 // Routing: sets node `to`'s mux to select `from`. False (and nothing set)
 // when `from` is not one of `to`'s sources. Mistral's rnode_link exits instead.
 bool try_link(CV &cv, rnode_t from, rnode_t to);
+bool rnode_exists(const CV &cv, rnode_t rn);
 // Sources Mistral lists for a routing node (empty for a node without a mux).
 std::vector<rnode_t> rnode_sources_of(const CV &cv, rnode_t to);
 // Routing muxes whose bits match none of Mistral's values for them.

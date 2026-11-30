@@ -529,10 +529,10 @@ UnfitResult unfit(const CV &cv, const UnfitOptions &opt) {
       return it->second;
     std::string nm = "l" + xy(CV::pos2x(pos), CV::pos2y(pos)) + ".n" + std::to_string(lab_nots[pos].size());
     int32_t o = NL.add_net(nm);
-    auto &c = NL.add_cell(nm, "MISTRAL_NOT");
+    auto &c = NL.add_cell(nm + ".not", "MISTRAL_NOT"); // cells and nets share Yosys's name space
     c.conn("A", s.net);
     c.conn("Q", o, true);
-    lab_nots[pos].push_back(nm);
+    lab_nots[pos].push_back(nm + ".not");
     notnet[key] = o;
     return o;
   };
@@ -585,65 +585,6 @@ UnfitResult unfit(const CV &cv, const UnfitOptions &opt) {
         st.problems.push_back(std::string(CV::block_type_names[L.bt]) + "(" + xy(L.x(), L.y()) + ") encode: " + e);
       for (auto &u : unexpl)
         st.problems.push_back(std::string(CV::block_type_names[L.bt]) + "(" + xy(L.x(), L.y()) + ") differs: " + u);
-      if (getenv("QCV_MODE_STATS"))
-        for (int a = 0; a < ALMS_PER_LAB; a++) {
-          const AlmLogic &AL = D.alm[a];
-          if (L.a[a].arith || (AL.h[0].kind != HK_LUT && AL.h[1].kind != HK_LUT))
-            continue;
-          std::string sig = std::string(half_mode_names[L.a[a].h[0].mode]) + "/" + half_mode_names[L.a[a].h[1].mode] + " ";
-          for (int h = 0; h < 2; h++) {
-            sig += h ? " b:" : "t:";
-            if (AL.h[h].kind != HK_LUT) {
-              sig += "none";
-              continue;
-            }
-            for (int32_t n : AL.h[h].lut.in) {
-              std::string pp;
-              for (int q = 0; q < P_COUNT; q++)
-                if (pins[pos].pin[a][q] == n)
-                  pp += lab::pin_names[q];
-              sig += pp.empty() ? "fb" : pp;
-              sig += ",";
-            }
-          }
-          for (int h = 0; h < 2; h++)
-            for (int f = 0; f < 2; f++)
-              if (AL.h[h].ff[f].used)
-                sig += std::string(" ") + (h ? "b" : "t") + "ff" + std::to_string(f) + (AL.h[h].ff[f].d == AL.h[h].out ? "L" : "P");
-          sig += " " + std::string(CV::block_type_names[L.bt]) + " mask=" + fmt_hex64(L.a[a].mask);
-          fprintf(stderr, "MODE %s\n", sig.c_str());
-        }
-      if (getenv("QCV_LAB_STATS")) {
-        std::string t;
-        bool lu[3] = {};
-        for (int a = 0; a < ALMS_PER_LAB; a++)
-          for (int h = 0; h < 2; h++)
-            if (L.a[a].h[h].clk)
-              lu[L.a[a].h[h].clk - 1] = true;
-        for (int k = 0; k < 3; k++)
-          t += " L" + std::to_string(k) + (lu[k] ? "u" : "-") + ":inv" + std::to_string(L.clk_inv[k]) + "b" +
-               std::to_string(L.clk_b[k]) + "en" + std::to_string(L.en_en[k]) + "n" + std::to_string(L.en_ninv[k]);
-        auto pn = [](int32_t n) { return n == NONE ? std::string("-") : std::to_string(n); };
-        t += " cin " + pn(pins[pos].cin[0]) + "," + pn(pins[pos].cin[1]) + " din " + pn(pins[pos].din[0]) + "," +
-             pn(pins[pos].din[1]) + "," + pn(pins[pos].din[2]) + "," + pn(pins[pos].din[3]);
-        t += " sclr dis" + std::to_string(L.sclr_dis) + "sel" + std::to_string(L.sclr_din1) + " sload en" +
-             std::to_string(L.sload_en) + " aclr0g" + std::to_string(L.aclr_glob[0]) + " aclr1g" +
-             std::to_string(L.aclr_glob[1]) + " ainv" + std::to_string(L.aclr_inv[0]) + std::to_string(L.aclr_inv[1]) +
-             " aclrpins " + pn(pins[pos].aclr[0]) + "," + pn(pins[pos].aclr[1]) + " @" + xy(L.x(), L.y());
-        std::string lines;
-        for (int k = 0; k < 3; k++) {
-          if (!lu[k])
-            continue;
-          bool b = L.clk_inv[k];
-          int32_t src = b ? (L.clkb_din1 ? pins[pos].din[1] : pins[pos].cin[1]) : (L.clka_din0 ? pins[pos].din[0] : pins[pos].cin[0]);
-          lines += " " + std::to_string(k) + "=" + (src >= 0 ? NL.net_names[size_t(src)] : "-") + (L.clk_b[k] ? "~" : "") +
-                   (L.en_en[k] ? "+en" : "");
-        }
-        fprintf(stderr, "LABSTAT %s%s LINES%s\n", CV::block_type_names[L.bt], t.c_str(), lines.c_str());
-      }
-      if (getenv("QCV_CARRY_STATS"))
-        fprintf(stderr, "CARRY a4arith %d a5arith %d a9arith %d a0arith %d bto %d tto %d\n", L.a[4].arith, L.a[5].arith,
-                L.a[9].arith, L.a[0].arith, L.bto_dis, L.tto_dis);
       static const char *dbg = getenv("QCV_DEBUG_LAB");
       if (dbg && (std::string(dbg) == "all" ? !unexpl.empty() : std::string(dbg) == xy(L.x(), L.y()))) {
         fprintf(stderr, "LAB %d,%d actual / encoded:\n", L.x(), L.y());
@@ -767,13 +708,7 @@ UnfitResult unfit(const CV &cv, const UnfitOptions &opt) {
           uint64_t want = L.a[a].mask & dc, got = E.lab.a[a].mask & dc;
           if (want != got) {
             first.ext.push_back({"x.dc." + std::to_string(a), fmt_hex64(want)});
-            if (getenv("QCV_DC_STATS")) {
-              const AlmLogic &AL = D.alm[a];
-              fprintf(stderr, "DC %s/%s arith %d share %d kinds %d%d lut6 %d actual %s dc %s care %s\n",
-                      half_mode_names[L.a[a].h[0].mode], half_mode_names[L.a[a].h[1].mode], L.a[a].arith, L.a[a].share,
-                      AL.h[0].kind, AL.h[1].kind, AL.lut6, fmt_hex64(L.a[a].mask).c_str(), fmt_hex64(dc).c_str(),
-                      fmt_hex64(~dc).c_str());
-            }
+
             st.dc_luts++;
           }
         }
@@ -922,7 +857,9 @@ UnfitResult unfit(const CV &cv, const UnfitOptions &opt) {
         !oout.count(e.first))
       continue;
     std::string type = std::string("QCV_OPAQUE_") + CV::block_type_names[o.bt];
-    auto &c = NL.add_cell(o.name, type);
+    bool ports = oin.count(e.first) || oout.count(e.first);
+    LNetlist::Cell dummy;
+    auto &c = ports ? NL.add_cell(o.name, type) : dummy; // no ports: settings only, no netlist cell
     std::set<pnode_t> seen;
     for (auto &pp : oin[e.first]) {
       if (!seen.insert(pp.first).second)
@@ -937,7 +874,8 @@ UnfitResult unfit(const CV &cv, const UnfitOptions &opt) {
     PackedBlock B;
     B.name = o.name;
     B.type = CV::block_type_names[o.bt];
-    B.roles.push_back({"cell", o.name});
+    if (ports)
+      B.roles.push_back({"cell", o.name});
     B.roles.push_back({"x.opaque", "1"});
     PK.blocks.push_back(B);
     Placement pl;
