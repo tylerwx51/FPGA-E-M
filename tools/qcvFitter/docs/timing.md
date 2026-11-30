@@ -194,3 +194,52 @@ The prefix adder keeps the old structure's placeability with log depth.
   CTRL(0,2) to a clock mux plus a second global buffer for the inverted TCK
   (Quartus uses the LAB clock inversion, docs/flow.md 8.6), and min-delay
   accuracy of the model at 100 C slow corner only (no fast-corner hold).
+
+## 5. Determinism and run time
+
+### 5.1 Determinism
+
+- **The router was already deterministic for a given thread count** (rounds
+  of nets with disjoint boxes, fixed orders; calib1 routed twice with 4
+  threads, timing-driven and not: identical `.route` files). The
+  nondeterminism of docs/flow.md 8.1 came from **placement**: with 4 threads
+  two placements of the same pack differed completely (HPWL 452k / 457k).
+  Cause: `propose_chain_swap` picked a candidate chain anywhere on the die
+  and read its position and shape while the worker owning it moved it; the
+  number of random draws then depended on thread timing. Candidates owned by
+  another worker are now skipped before anything of theirs is read. The new
+  star cost (section 6) reads the driver through the phase snapshot, as
+  `bb_full` does. Two 4-thread placements of 8703173 are now byte-identical.
+- The timing hook is deterministic: the delay memo gives the same delays
+  whatever was cached, and the router's own node delays are a fixed table.
+
+### 5.2 Where the route time goes (8703173, 4 threads, `perf`)
+
+Five timing-driven iterations: 60 % in the connection search (`route_conn`
+45 %, heap 15 %), about 20 % in the timing updates (Mistral node lookups and
+mux state for the delay signatures), the rest in setup and bookkeeping.
+Per iteration the work is (a) rounds of nets with disjoint boxes, 2,000 to
+30,000 rounds of 1 to 16 nets, which is where 4 threads give 1.5 to 3x, and
+(b) the end game: once the overuse is a few hundred nodes in the congested
+middle of the die (x 16-42, y 35-46: H3, H6, V2, V4, TD), each iteration
+rips up 30-100k connections around them (hot tiles) and each search floods
+its box (occupied nodes cost up to 10^6 times the lookahead's estimate), at
+0.5-2 ms per connection. Measured on one placement, 15-40 iterations each:
+
+| variant | iterations 1-15 | overuse at 15 | at 40 | note |
+|---|---:|---:|---:|---|
+| margin 10, hot from stall (`--hot-after -1`) | 282 s | 1,588 | | |
+| + `--astar 1.8` | 220 s | 2,691 | | worse timing (−8.8 against −6.4 ns) |
+| `--hot 0` | 253 s | 1,537 | | |
+| `--crit-max-tail 0.9` | 229 s | 1,498 | | |
+| + margin 6 (build default) | 179 s | 1,888 | 570 (D) | |
+| + `--hot-frac 0.3` | | | 1,023 | slower convergence; off |
+| margin 3 | | | | stalled at ~720 by iteration 63 |
+
+The end game is set by congestion in the placement, not by the timing
+term (with criticality capped at 0.5 in the tail the overuse curve is the
+same). What would cut it: a placement with less demand in the middle of the
+die (the congestion term of the placer is relative and weak, docs/placer.md
+4), and a router that resolves the last few hundred nodes without re-routing
+the whole neighbourhood (e.g. rip up only nets using an overused node, with
+growing history, once the overuse is below ~500).

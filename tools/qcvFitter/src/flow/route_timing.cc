@@ -61,10 +61,28 @@ bool StaRouteHook::update(int iter, const std::vector<route::NetResult> &nets, c
   } else {
     for (uint32_t i : changed)
       rf_.nets[i] = route::to_routed_net(dev_.cv(), skel_, p_, m_, i, nets[i]);
-    if (!routed_) {
+    // A full analysis at the first routed call and at every 8th call after
+    // it: the incremental update drifts over hundreds of iterations (on
+    // 8703173 it reported -6.3 ns where a full analysis of the same routing
+    // gave -12.4), so it is re-anchored, and the drift is reported.
+    bool refresh = routed_ && (calls % 8) == 0;
+    if (!routed_ || refresh) {
+      int64_t inc_wns = routed_ ? sta_->worst_slack() : 0;
+      if (refresh) {
+        std::vector<int32_t> ids;
+        for (uint32_t i : changed)
+          if (net_id_[i] >= 0)
+            ids.push_back(net_id_[i]);
+        sta_->update_nets(*model_, rf_, ids);
+        inc_wns = sta_->worst_slack();
+      }
+      sta_.reset();
       sta_ = std::make_unique<sta::Sta>(nl_, pk_, pl_, &rf_, sdc_, dev_, so);
       sta_->build(*model_);
       sta_->analyse();
+      if (refresh && o_.verbose)
+        printf("route: timing refresh: incremental WNS %.3f ns, full analysis %.3f ns\n", double(inc_wns) / 1000,
+               double(sta_->worst_slack()) / 1000);
       routed_ = true;
       mode = "full";
     } else {

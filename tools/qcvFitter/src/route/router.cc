@@ -871,7 +871,11 @@ Result Router::run() {
           continue;
         w = true;
         // Rerouted for congestion: widen its box by a tile each time.
-        if (c.sink != NO_ID && !c.force && c.margin < O.bb_margin_max && !n.clock) {
+        // In the end game (a handful of overused nodes left) boxes may keep
+        // growing: a few connections must detour further than the margin
+        // limit allows (8703173: two TD nodes stuck for 300 iterations).
+        int mmax = prev_over_count > 0 && prev_over_count <= 20 ? std::max(O.bb_margin_max, 30) : O.bb_margin_max;
+        if (c.sink != NO_ID && !c.force && c.margin < mmax && !n.clock) {
           c.margin++;
           c.bb = c.core.grow(c.margin).clip(n.region_bb);
           n.bb.add(c.bb.x0, c.bb.y0), n.bb.add(c.bb.x1, c.bb.y1);
