@@ -256,7 +256,7 @@ def scenario_full(tap, cfg):
             sw = extra["source_width"]
             # Info ROM (instruction 0001): 4-bit scans, as for the hub info.
             tap.vir(sel | 0x1, W, f"sp{addr}.vir_info")
-            for k in range(13):
+            for k in range(30):           # 13 ROM nibbles, a zero, then again
                 tap.vdr(0, 4, f"sp{addr}.info.n{k}")
             tap.vir(sel | 0x2, W, f"sp{addr}.vir_probe")
             tap.vdr(0, pw, f"sp{addr}.probe")

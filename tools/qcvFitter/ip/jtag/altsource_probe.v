@@ -102,15 +102,16 @@ module altsource_probe #(
     wire v_uir = st[8] && ir_scan;
     wire tlr = st[0];
 
-    // ---- info ROM, four bits per capture, restarted by a virtual IR update
+    // ---- info ROM, four bits per capture (NW nibbles and a zero nibble, then
+    // again), restarted by a virtual IR update
     reg [3:0] wcnt = 0, wsr = 0;
     always @(posedge tck)
         if (v_uir) begin
             wcnt <= 0;
             wsr <= 0;
         end else if (v_cdr) begin
-            wsr <= wcnt < NW ? ROM[4*wcnt +: 4] : 4'd0;
-            wcnt <= wcnt == NW - 1 ? 4'd0 : wcnt + 1'b1;
+            wsr <= wcnt < NW ? ROM[4*wcnt +: 4] : 4'd0;     // then one zero nibble, as Quartus's
+            wcnt <= wcnt == NW ? 4'd0 : wcnt + 1'b1;
         end else if (v_sdr)
             wsr <= {tdi, wsr[3:1]};
 
