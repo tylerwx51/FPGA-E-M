@@ -28,6 +28,7 @@ const Command commands[] = {
     {"unfit", qcv::cmd_unfit, "bitstream -> netlist + .pack/.place/.route (reference data) [K6, stub]"},
     {"shell", qcv::cmd_shell, "HPS/DDR shell image: extract, check, show, map [H1]"},
     {"modules", qcv::cmd_modules, "kept modules of a hierarchical netlist: hashes, boundaries [D1]"},
+    {"tile", qcv::cmd_tile, "design D: floorplan, tile fit, stamped-copy comparison [D2-D4]"},
     {"rbf2route", qcv::cmd_rbf2route, "routing of an existing bitstream -> .route (reference data)"},
 };
 

@@ -932,12 +932,23 @@ PhysResult physical_endpoints(const Device &dev, const Netlist &nl, const Packed
   rf.header.kind = "route";
   rf.header.netlist = fmt_hex64(nl.hash);
   rf.header.device = dev.model();
+  // D3: nets on a top-level output port that no pad reads (a kept module's
+  // outputs) keep their roots: the tile fit routes them to a boundary pin.
+  std::vector<uint8_t> out_port(nl.nets.size(), 0);
+  for (const TopPort &tp : nl.ports)
+    if (tp.dir == PinDir::OUT || tp.dir == PinDir::INOUT)
+      for (int32_t n : tp.nets)
+        if (n >= NET_FIRST_REAL)
+          out_port[size_t(n)] = 1;
   for (auto &e : acc.nets) {
     const NetEp &N = e.second;
-    if (N.pins.empty() && N.dedicated.empty())
+    if (N.pins.empty() && N.dedicated.empty() && !(out_port[size_t(e.first)] && !N.roots.empty()))
       continue; // nothing to reach (internal to its ALM, or no sinks)
     const std::string &name = nl.nets[size_t(e.first)].name;
-    if (N.roots.empty() && !N.pins.empty()) {
+    // D3 (docs/tiles.md 3): a net driven by a top-level port that reaches
+    // logic directly exists only in a kept module's definition (a design's
+    // ports reach pads); the tile fit gives its source as a boundary pin.
+    if (N.roots.empty() && !N.pins.empty() && nl.nets[size_t(e.first)].dkind != DriverKind::PORT) {
       err("net " + name + ": " + std::to_string(N.pins.size()) + " sinks but no placed source");
       continue;
     }
@@ -946,7 +957,7 @@ PhysResult physical_endpoints(const Device &dev, const Netlist &nl, const Packed
     for (rnode_t r : N.roots)
       rn.add(Node::from(r), -1);
     rn.pins = N.pins;
-    if (N.pins.empty()) {
+    if (N.pins.empty() && !N.dedicated.empty()) {
       // Only dedicated connections: nothing to route, keep the pin lines.
       rn.nodes.clear();
       rn.parent.clear();
