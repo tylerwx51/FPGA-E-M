@@ -6,6 +6,7 @@
 #include "blocks/pll/pll_hooks.h"
 #include "blocks/dsp/dsp.h"
 #include "blocks/m10k/m10k.h"
+#include "blocks/mlab/mlab.h"
 #include "formats/common.h"
 #include "util/text.h"
 
@@ -455,6 +456,9 @@ AsmResult assemble(CV &cv, const Netlist &nl, const PackedNetlist &pk, const Pla
     }
     labs[{int(s.bt), CV::xy2pos(s.x, s.y)}].push_back({s.z, &a});
   }
+  for (auto it = labs.begin(); it != labs.end();) // B2: MLAB memory LABs (src/blocks/mlab)
+    it = mlab::asm_lab(cv, nl, block_type_t(it->first.first), it->first.second, it->second, C.pin_net, C.root_net,
+                       R.errors, R.warnings) ? labs.erase(it) : std::next(it);
   std::map<pos_t, std::array<AlmLogic, ALMS_PER_LAB>> logic;
   std::map<pos_t, LabPins> lpins;
   std::map<pos_t, std::vector<Hint>> hints;

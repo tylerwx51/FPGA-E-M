@@ -10,7 +10,8 @@ and the ALM/LAB legality model ([docs/alm.md](docs/alm.md)). K6: `asm`
 (stage files -> `.rbf`) and `unfit` (`.rbf` -> stage files) work and
 reproduce Quartus bitstreams bit for bit ([docs/asm.md](docs/asm.md)). K4: `qcvfitter
 route` routes ([docs/router.md](docs/router.md)). B4: the FPLL as an
-`altera_pll` cell, solver and codec ([docs/pll.md](docs/pll.md)). The other
+`altera_pll` cell, solver and codec ([docs/pll.md](docs/pll.md)). B2: MLAB
+memory as `MISTRAL_MLAB` cells ([docs/mlab.md](docs/mlab.md)). The other
 stage commands are stubs.
 
 ## Build and test
@@ -45,6 +46,7 @@ Tests (`tests/`):
 | `prepack`, `prepack_*` | inverter folds, `small.json` in four option sets; the calibration designs packed twice (byte-identical), validated, every cell once, every ALM legal, every LUT/adder half checked against the netlist by exhaustive evaluation (`tests/k2.cmake`) |
 | `alm_quartus_*` | the legality model accepts every ALM and LAB of the Quartus bitstreams in `/tmp/fitlab` and `hw/fdtd2d/build/qfit-base` (skipped when absent) |
 | `asm`, `asm_handmade` | K6: LAB encoder against decoder on synthetic logic, side file, DQS16 slots, design rules; a hand-written counter routed, assembled and decoded |
+| `mlab`, `mlab_yosys`, `b2_*` (`tests/b2.cmake`) | B2: MLAB memory codec and legality, the open flow's memory LABs encoded and decoded, Quartus's 224 memory LABs as cells against the fit report and the RTL, a simulated design ([docs/mlab.md](docs/mlab.md)) |
 | `pll`, `b4_*` (`tests/b4.cmake`) | B4: PLL solver against Quartus's reports, FPLL bits from parameters against both reference bitstreams, round trip with the PLL as a cell, stand-in simulation |
 | `k6_*` (`tests/k6.cmake`) | K6 round trips of the Quartus reference bitstreams, simulation of the decoded netlists against the RTL, a LUT edit through asm, the hand-written design simulated (skipped without `/tmp/fitlab` and `base.rbf`) |
 | `route`, `route_calib*` (K4) | router and independent checker: Quartus's routing of the calibration designs reduced to endpoints (`data/route/`), rerouted from scratch, with LUT input permutation, locked clocks, 90% locked, a region, boundary pins; the checker is shown to catch corrupted results |
