@@ -367,6 +367,9 @@ directly, and qcvFitter compiles them from `tools/qfit/src`. The layer adds:
    tile `dsp_get_pos()` lists, and some DSP ports sit on y+1 with a
    bindex. B1 and B3 should confirm that pnode bindex -1 is right for
    M10K/DSP block-wide ports, or define slots.
+   (DSP answered by B3, docs/dsp.md section 2.1: site `DSP.x.y.0` at the
+   lower row; ports named at (x, y) even on row y+1; bindex = data block for
+   DATAIN, -1 for every other port.)
 3. **MLAB memory packing.** One `MISTRAL_MLAB` (32×1) per ALM half is
    assumed. B2 decides whether that matches the MLAB's 64×10 / 32×20
    modes, and what a `lab mlab` group needs beyond a shared write port.

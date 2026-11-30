@@ -3,6 +3,7 @@
 #include "asm/devextra.h"
 #include "asm/labcodec.h"
 #include "asm/periph.h"
+#include "blocks/dsp/dsp.h"
 #include "formats/common.h"
 #include "util/text.h"
 
@@ -806,6 +807,10 @@ AsmResult assemble(CV &cv, const Netlist &nl, const PackedNetlist &pk, const Pla
           if (!bmux_from_name(r.first.substr(5), m) || !set_bmux_text(cv, s.bt, pos, m, s.z, r.second))
             C.err("clock buffer " + B.name + ": cannot set " + r.first + "=" + r.second);
         }
+      continue;
+    }
+    if (s.bt == CV::DSP) { // B3
+      dsp::assemble_block(cv, nl, B, s, C.pin_net, R.errors);
       continue;
     }
     C.err("block " + B.name + ": type " + B.type + " is not supported by asm (only GPIO, clock muxes and opaque)");

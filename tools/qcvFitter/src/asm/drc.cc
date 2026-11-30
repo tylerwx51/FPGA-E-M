@@ -1,4 +1,5 @@
 #include "asm/drc.h"
+#include "blocks/dsp/dsp.h"
 #include "asm/devextra.h"
 #include "physnet.h"
 
@@ -76,7 +77,7 @@ DrcResult drc_config(const CV &cv) {
   pn.extract(cv);
   for (const auto &n : pn.nets) {
     r.checked++;
-    if (n.driver_port)
+    if (n.driver_port || dsp::rnode_to_pnode(cv, n.driver)) // B3: the top DSPs' upper tile, unmapped by Mistral
       continue;
     for (pnode_t p : n.sink_ports)
       if (p)
