@@ -71,10 +71,10 @@ struct Options {
   int bb_margin_max = 12;   // grown by one each time a connection is rerouted for congestion
   int hot_radius = 0;       // also rip up connections through tiles within this distance of an overused node (-1: off)
   int hot_after = 4;        // from this iteration on; -1: from the first iteration whose overuse fell by less than hot_stall
-  float pres_crit = 0.9f;   // with timing: connections at least this critical see the present-congestion factor capped ...
+  float pres_crit = 2.f;    // with timing: connections at least this critical see the present-congestion factor capped (2 = off) ...
   float pres_crit_cap0 = 10.f; // ... at this after timing_dense iterations, growing by pres_crit_growth per iteration
   float pres_crit_growth = 1.1f;
-  float hot_crit = 0.5f;    // with timing: connections at least this critical are not ripped up for hot tiles (only for overuse)
+  float hot_crit = 2.f;     // with timing: connections at least this critical are not ripped up for hot tiles (2 = off)
   float hot_frac = 1.0f;    // share of the hot-tile connections ripped up per iteration (by a hash of connection and iteration)
   float hot_stall = 0.2f;   // (hot_after -1) relative drop in overused nodes below which the overuse counts as stalled
   int timing_dense = 8;     // with a hook: every iteration up to this one, then every timing_every-th
@@ -87,6 +87,7 @@ struct Options {
   TimingHook *hook = nullptr; // timing feedback (with timing); null: the sinks' fixed criticalities
   int timing_every = 1;     // call the hook after every N-th iteration after timing_dense (and before the first)
   int timing_until = 1000000; // ... up to this iteration
+  bool force_tail = false;  // forced timing reroutes also after timing_dense (and up to 3 rounds once legal)
   float crit_reroute = 0.8f; // after a timing update, reroute connections at least this critical ...
   float slack_reroute = 1.1f; // ... whose routed delay exceeds this times the delay lookahead's estimate
   long max_expand = 3000000; // per search

@@ -1033,7 +1033,10 @@ Result Router::run() {
       // With the capped present cost for critical connections (node_cost)
       // they may be rerouted in the end game too; once legal, at most three
       // such rounds.
-      if (legal && ++legal_rounds > 3)
+      // Without force_tail only in the dense phase: later a ripped critical
+      // connection comes back on a detour at the high present cost (8703173:
+      // -8.3 -> -15.2 ns from three rounds after convergence).
+      if ((!O.force_tail && (legal || it > O.timing_dense)) || (legal && ++legal_rounds > 3))
         forced = 0, clear_force();
     }
     ist.timing_secs = tsecs;
