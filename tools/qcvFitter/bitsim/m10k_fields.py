@@ -25,12 +25,32 @@ import re
 import sys
 
 
-def bits_of(netnames, name):
-    v = netnames.get(name)
-    return v["bits"] if v else None
+# Read-data ports per cell type: the lane order of the block's contents.
+READ_PORTS = {"MISTRAL_M10K": ("B1DATA",), "QCV_M10K": ("B_DATA", "A_RDATA")}
+
+
+def cell_read_bits(c):
+    """The cell's read-data bits (one list per lane), from the port that is connected."""
+    for port in READ_PORTS[c["type"]]:
+        bits = c["connections"].get(port)
+        if bits and any(isinstance(b, int) for b in bits):
+            return port, bits
+    return None, None
 
 
 def make_map(netlist, prefix, cfg_path, out):
+    """Which lane of which block holds bit k of each field.
+
+    The cells are found by their names (`<memory>.mem.<i>.0.0`, Yosys's
+    memory_libmap; area passes such as qcv_m10k_outreg change what is around
+    the cells, not the cells' names). Bit order, by preference:
+      1. a named net of exactly `width` bits whose bits are the cells'
+         read-data bits (the memory's `read_data` net, or any other net, e.g.
+         the parent's after the output register moved into the block);
+      2. the cells' own lane order: lane j of cell i is bit i * DBITS + j
+         (memory_libmap's width slices). Used only when no such net exists;
+         where both exist they are compared and must agree.
+    """
     cfg = json.load(open(cfg_path))
     f = cfg["fields"]
     words, width, rd = f["words"], f["width"], f["read_data"]
@@ -50,22 +70,34 @@ def make_map(netlist, prefix, cfg_path, out):
         t = line.split()
         if len(t) >= 3 and t[0] == "obj":
             site[t[1]] = t[2]
-    res = {"words": words, "width": width, "fields": {}, "cells": []}
+    # bit -> named nets of exactly `width` bits that carry it (candidates for rule 1)
+    wide = {}
+    for n, v in mod["netnames"].items():
+        if len(v["bits"]) == width and all(isinstance(b, int) for b in v["bits"]):
+            wide[n] = v["bits"]
+    res = {"words": words, "width": width, "fields": {}, "cells": [], "order": {}}
     errors = []
     for name in ("ez", "hx", "hy"):
         mem = f[name]
-        rbits = bits_of(mod["netnames"], mem + "." + rd)
-        if rbits is None or len(rbits) != width:
-            errors.append(f"{name}: no {width}-bit net {mem}.{rd} in the netlist")
-            continue
-        pos = {b: i for i, b in enumerate(rbits)}
-        lanes = [None] * width
-        pat = re.compile(re.escape(mem) + r"\.mem\.\d+\.0\.0$")
+        pat = re.compile(re.escape(mem) + r"\.mem\.(\d+)\.0\.0$")
+        cells = []  # (index, cell name, cell)
         for cn, c in mod["cells"].items():
-            if c["type"] != "MISTRAL_M10K" or not pat.match(cn):
-                continue
+            m = pat.match(cn)
+            if m and c["type"] in READ_PORTS:
+                cells.append((int(m.group(1)), cn, c))
+        cells.sort()
+        if not cells:
+            errors.append(f"{name}: no M10K cell named {mem}.mem.<i>.0.0 in the netlist")
+            continue
+        # rule 2: lane order
+        by_order = {}
+        off = 0
+        order_ok = [i for i, _, _ in cells] == list(range(len(cells)))
+        lane_bits = {}  # (cell, lane) -> netlist bit
+        for i, cn, c in cells:
             p = c["parameters"]
-            ab, db = int(p["CFG_ABITS"], 2), int(p["CFG_DBITS"], 2)
+            ab = int(p.get("CFG_ABITS", p.get("ABITS", "0")), 2)
+            db = int(p.get("CFG_DBITS", p.get("DBITS", "0")), 2)
             if 1 << ab != words:
                 errors.append(f"{cn}: {1 << ab} words, the memory has {words}")
                 continue
@@ -76,19 +108,54 @@ def make_map(netlist, prefix, cfg_path, out):
                 errors.append(f"{cn}: no M10K site in the fit ({blk}, {st})")
                 continue
             dec = f"M10K_{m.group(1)}_{m.group(2)}"
+            port, bits = cell_read_bits(c)
+            if bits is None:
+                errors.append(f"{cn}: no connected read-data port")
+                continue
+            if len(bits) != db:
+                errors.append(f"{cn}: {port} has {len(bits)} lanes, DBITS {db}")
+                continue
             res["cells"].append(dec)
-            for j, b in enumerate(c["connections"]["B1DATA"]):
+            for j, b in enumerate(bits):
+                lane_bits[(dec, j)] = b
+                by_order[off + j] = [dec, j, db]
+            off += db
+        order_ok = order_ok and off == width
+        # rule 1: a named net
+        rbset = set(b for b in lane_bits.values() if isinstance(b, int))
+        named = [n for n, bits in wide.items() if set(bits) == rbset]
+        pref = [mem + "." + rd] + [n for n in named if n.startswith(mem + ".")]
+        named.sort(key=lambda n: (pref.index(n) if n in pref else len(pref), n))
+        lanes = None
+        if named:
+            pos = {b: k for k, b in enumerate(wide[named[0]])}
+            dbits = {dec: db for dec, _, db in by_order.values()}
+            lanes = [None] * width
+            for (dec, j), b in lane_bits.items():
                 k = pos.get(b)
-                if k is None:
-                    errors.append(f"{cn}: read lane {j} is not a bit of {mem}.{rd}")
-                    continue
-                if lanes[k] is not None:
-                    errors.append(f"{name}: bit {k} on two lanes")
-                lanes[k] = [dec, j, db]
+                if k is not None:
+                    if lanes[k] is not None:
+                        errors.append(f"{name}: bit {k} of {named[0]} on two lanes")
+                    lanes[k] = [dec, j, dbits[dec]]
+            how = f"named net {named[0]}"
+            if order_ok:
+                same = all(lanes[k] == by_order.get(k) for k in range(width))
+                if not same:
+                    errors.append(f"{name}: lane order disagrees with {named[0]}")
+                how += ", agrees with the lane order" if same else ""
+        elif order_ok:
+            lanes = [by_order[k] for k in range(width)]
+            how = "lane order (no named net carries the read data)"
+        else:
+            errors.append(f"{name}: no {width}-bit net carries the read data of {len(cells)} cells, "
+                          f"and their lanes do not cover bits 0..{width - 1}")
+            continue
         miss = [k for k in range(width) if lanes[k] is None]
         if miss:
             errors.append(f"{name}: {len(miss)} bits on no M10K lane (first {miss[0]})")
         res["fields"][name] = lanes
+        res["order"][name] = how
+        print(f"m10k_fields: {name}: {len(cells)} cells, bit order from {how}")
     if errors:
         for e in errors[:20]:
             print("m10k_fields: " + e, file=sys.stderr)
