@@ -218,10 +218,10 @@ The prefix adder keeps the old structure's placeability with log depth.
   another worker are now skipped before anything of theirs is read. The new
   star cost (section 6) reads the driver through the phase snapshot, as
   `bb_full` does. Repeated 4-thread placements of 8703173 are now
-  byte-identical (5 standalone runs on two packs, and build G11), **but one
-  build (G10, run while a compile loaded the machine) placed differently**
-  (HPWL 610,347 against 610,335; 6 % of the ALMs elsewhere): a rarer race is
-  left in the parallel annealer that shows only under other thread timing.
+  byte-identical in 5 standalone runs on two packs and in builds G11 and
+  G13, **but builds G10 and G12 placed differently** (HPWL 610,347 and
+  610,280 against 610,335; about 6 % of the ALMs elsewhere): a race is left
+  in the parallel annealer that shows under some thread timings.
   Not found; candidates are reads of other strips' LAB slots in
   `propose_span`/`propose_chain_slots` before the ownership check.
 - The timing hook is deterministic: the delay memo gives the same delays
@@ -263,45 +263,56 @@ growing history, once the overuse is below ~500).
 ### 6.1 Final build (`qcvfitter build`, defaults, seed 1, 4 threads)
 
 Netlist: the F2a one (`synth/run.sh` before section 3; see 6.3 for why).
-`/tmp/q1/G10` (`build ... --allow-timing-fail`): route converged in 122
-iterations, `route --check` OK, drc 14 of 14 rules (D11 only by the waiver).
+`/tmp/q1/G12`: route converged in 143 iterations, `route --check` OK, drc
+14 of 14 rules (D11 only by `--allow-timing-fail`), `asm(unfit(x)) = x`
+byte for byte, and the pin-level simulation (`tests/f2a/bs_8703173.sh fit`)
+passes: Ez, Hx, Hy after 64 steps match the NumPy model bit for bit, the
+frame matches the model render, the hub enumerates (0x08086E04, one node),
+the probe reads `init_ok 1, step_count 64`.
 
-| clock | | before (F2a) | after (G10) |
+| clock | | before (F2a) | after (G12) |
 |---|---|---:|---:|
-| u_pll\|outclk[0] (13.468 ns) | WNS | −35.615 ns | **−9.167 ns** |
-| | TNS | −76,308 ns | **−8,304 ns** |
-| | failing / endpoints | 13,293 / 95,198 | **4,334** / 95,198 |
+| u_pll\|outclk[0] (13.468 ns) | WNS | −35.615 ns | **−11.020 ns** |
+| | TNS | −76,308 ns | **−7,732 ns** |
+| | failing / endpoints | 13,293 / 95,198 | **4,115** / 95,198 |
 | | WHS (failing) | +0.383 (0) | +0.383 (0) |
-| clk50 | WNS / WHS | +8.085 / +0.588 | +9.722 / +0.571 |
-| altera_reserved_tck | WNS / WHS | not analysed | +15.483 / +0.607 |
-| altera_reserved_tck~fall | WNS / WHS | not analysed | +15.036 / +14.324 |
+| clk50 | WNS / WHS | +8.085 / +0.588 | +9.276 / +0.601 |
+| altera_reserved_tck | WNS / WHS | not analysed | +12.741 / +0.470 |
+| altera_reserved_tck~fall | WNS / WHS | not analysed | +10.565 / +13.737 |
 
-Routed connections against their estimate (section 1.2 terms): ×1.25 overall
-(was ×1.64), fanout > 256: mean 4.2 ns against 3.3 estimated (was 10.8
-against 3.1), longest single connection 16.1 ns (was 35.4). Failing
-endpoints by cause: routing-dominated 2,012, one long hop 1,570, deep logic
-721; 243 end at an M10K (placeholder timing). The worst path is the one of
-section 1.5: `m_w` → `esub == 0` → the curl's LUT ripple of lane 9
-(16 cell arcs, 12.2 ns routing).
+A second build of the same configuration whose placement came out
+differently (G10, the placer race of 5.1) ended at −9.167 ns, TNS −8,304,
+4,334 failing; G13 (placement equal to G11 and the standalone runs) routed
+legally as well. Routed connections against their estimate (section 1.2
+terms): ×1.26 overall (was ×1.64); fanout > 256: mean 4.2 ns against 3.3
+(was 10.8 against 3.1); longest single connection 16 ns (was 35). Failing
+endpoints by cause: routing-dominated 2,007, one long hop 1,342, deep logic
+734; 380 end at an M10K (placeholder timing, docs/sta.md 4). The worst
+path is the one of section 1.5: `m_w` → `esub == 0` → the curl's LUT ripple
+(16 cell arcs, 12.2 ns of routing).
 
 Per stage (s, 4 threads, shared desktop):
 
 | | prepack | place | clocks | route | sta | asm | drc | build |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | before (F2a) | 2.6 | 64.3 | 1.9 | 700.8 | 9.7 | 4.6 | 16.9 | 800.9 |
-| after (G10) | 2.6 | 63.6 | 1.9 | **1,804.5** | 4.3 | 4.4 | 16.5 | 1,897.7 |
+| after (G12) | 2.6 | 64.7 | 1.9 | **1,476.6** | 4.4 | 4.4 | 17.0 | 1,571.7 |
 
-The route is 2.6x slower: 122 iterations instead of 166, but a full timing
-analysis every 2nd iteration (2 s each, ~120 s in all) and timing-driven
-searches that cost 2-4x more per connection in the congested end game
-(section 5.2).
+The route is 2.1x slower: 143 iterations instead of 166, but a full timing
+analysis every 2nd iteration (about 2 s each, ~140 s in all) and
+timing-driven searches that cost 2-4x more per connection in the congested
+end game (section 5.2).
+
+**Determinism**: G12 and G13 (same seed, 4 threads) give different
+bitstreams: their placements differ (section 5.1, the race left in the
+annealer). The router given the same placement is deterministic.
 
 ### 6.2 What each measure did
 
 | measure | effect (pixel clock, our sta) | kept |
 |---|---|---|
 | timing-driven router, first routed iteration, F2a placement | −35.6 → −8.8 ns | yes |
-| ... after the end game (iterations 9-122) | −6 to −8 ns in iterations 1-8 → −9.2 ns final (G10); earlier variants ended −12 to −19 (detours forced by congestion) | yes |
+| ... after the end game | −6 to −8 ns in iterations 1-8 → −11.0 ns final (G12; −9.2 on G10's placement); earlier variants ended −12 to −19 (detours forced by congestion) | yes |
 | criticality relative to WNS (default) vs absolute (`--crit-abs`) | absolute: TNS halved in the end game, convergence slower (did not finish in budget) | relative |
 | capped present cost for critical connections (`--pres-crit 0.9`) | end-game WNS −10 instead of −16 to −20, but the overuse climbed back (3,219 at iteration 59) | opt-in |
 | hot-tile rip-up spares critical connections (`--hot-crit 0.5`) | no gain measured | opt-in |
@@ -309,6 +320,74 @@ searches that cost 2-4x more per connection in the congested end game
 | placer star cost (`--star-weight 1`, build default) | placement-only −2.68 → −2.33 ns (within seed noise) | yes |
 | duplication (`build --dup`, 22 nets, 66 copies) | the duplicated netlist's placement did not route (overuse stalled at 5,900); WNS no better at iteration 20 | opt-in |
 | timing-driven hold: JTAG model, D11 hold | TCK hold −1.628 → +0.557 ns (model correction, section 4) | yes |
+
+### 6.4 Calibration designs (docs/flow.md 2 table, `tests/int/quality.py`)
+
+Before: the base commit b9c8fe4's binary on the same e2e runs (builds only;
+its bitsim step needs `QCV_SRC` from that tree). After: the ctest runs of
+this branch (all pass, bitsim and round trip included).
+
+Before:
+
+| Design | Fit | ALMs | LABs | Routing nodes | Worst setup slack, our sta (ns) | Quartus's own (ns) |
+|---|---|---:|---:|---:|---:|---:|
+| calib1 | ours, seed 1 | 2093 | 282 | 41120 | 5.448 | – |
+| calib1 | ours, seed 2 | 2093 | 284 | 40960 | 4.895 | – |
+| calib1 | ours, seed 3 | 2093 | 280 | 40810 | 3.126 | – |
+| calib1 | Quartus (report / bits) | 1944 / 2190 | 308 / 308 | 33536 | 9.519 | 9.450 |
+| calib_logic | ours, seed 1 | 275 | 52 | 6801 | 13.036 | – |
+| calib_logic | ours, seed 2 | 275 | 48 | 6871 | 13.373 | – |
+| calib_logic | ours, seed 3 | 275 | 49 | 6843 | 13.839 | – |
+| calib_logic | Quartus (report / bits) | 295 / 370 | 55 / 55 | 6159 | 14.676 | 14.682 |
+| calib_arith | ours, seed 1 | 2712 | 339 | 45753 | 7.113 | – |
+| calib_arith | ours, seed 2 | 2712 | 345 | 46046 | 7.012 | – |
+| calib_arith | ours, seed 3 | 2712 | 352 | 45912 | 6.666 | – |
+| calib_arith | Quartus (report / bits) | 2114 / 2324 | 309 / 309 | 35764 | 7.168 | 7.376 |
+| Design | Seed | yosys | prepack | place | clocks | route | sta | asm | drc | total (build) | router iterations |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| calib1 | 1 | 5.0 | 0.1 | 4.0 | 1.4 | 2.7 | 2.7 | 1.9 | 12.3 | 25.1 | 7 |
+| calib1 | 2 | 5.0 | 0.1 | 4.0 | 1.4 | 2.7 | 2.6 | 1.9 | 12.1 | 24.8 | 6 |
+| calib1 | 3 | 5.0 | 0.1 | 4.1 | 1.4 | 2.8 | 2.9 | 2.0 | 12.4 | 25.5 | 7 |
+| calib_logic | 1 | 0.8 | 0.0 | 1.5 | 1.4 | 2.2 | 2.6 | 1.8 | 12.0 | 21.4 | 6 |
+| calib_logic | 2 | 0.8 | 0.0 | 1.5 | 1.4 | 2.2 | 2.6 | 1.9 | 12.1 | 21.7 | 6 |
+| calib_logic | 3 | 0.8 | 0.0 | 1.5 | 1.4 | 2.3 | 2.7 | 1.8 | 12.2 | 21.9 | 6 |
+| calib_arith | 1 | 6.3 | 0.1 | 5.1 | 1.4 | 3.0 | 2.7 | 1.9 | 12.3 | 26.5 | 11 |
+| calib_arith | 2 | 6.3 | 0.1 | 5.0 | 1.4 | 2.7 | 2.9 | 2.0 | 12.3 | 26.5 | 6 |
+| calib_arith | 3 | 6.4 | 0.1 | 5.0 | 1.4 | 2.8 | 2.7 | 2.0 | 12.3 | 26.3 | 6 |
+
+After:
+
+| Design | Fit | ALMs | LABs | Routing nodes | Worst setup slack, our sta (ns) | Quartus's own (ns) |
+|---|---|---:|---:|---:|---:|---:|
+| calib1 | ours, seed 1 | 2093 | 286 | 41004 | 7.099 | – |
+| calib1 | ours, seed 2 | 2093 | 284 | 40865 | 7.020 | – |
+| calib1 | ours, seed 3 | 2093 | 283 | 40766 | 6.209 | – |
+| calib1 | Quartus (report / bits) | 1944 / 2190 | 308 / 308 | 33536 | 9.519 | 9.450 |
+| calib_logic | ours, seed 1 | 275 | 48 | 6700 | 12.923 | – |
+| calib_logic | ours, seed 2 | 275 | 51 | 6807 | 12.922 | – |
+| calib_logic | ours, seed 3 | 275 | 46 | 6715 | 14.293 | – |
+| calib_logic | Quartus (report / bits) | 295 / 370 | 55 / 55 | 6159 | 14.676 | 14.682 |
+| calib_arith | ours, seed 1 | 2712 | 342 | 46243 | 8.008 | – |
+| calib_arith | ours, seed 2 | 2712 | 343 | 46135 | 7.057 | – |
+| calib_arith | ours, seed 3 | 2712 | 344 | 45881 | 7.525 | – |
+| calib_arith | Quartus (report / bits) | 2114 / 2324 | 309 / 309 | 35764 | 7.168 | 7.376 |
+| Design | Seed | yosys | prepack | place | clocks | route | sta | asm | drc | total (build) | router iterations |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| calib1 | 1 | 5.0 | 0.1 | 4.0 | 1.4 | 5.2 | 2.4 | 1.8 | 12.2 | 27.1 | 7 |
+| calib1 | 2 | 5.0 | 0.1 | 4.0 | 1.4 | 5.7 | 2.5 | 1.8 | 12.1 | 27.5 | 10 |
+| calib1 | 3 | 5.0 | 0.1 | 4.1 | 1.4 | 5.4 | 2.5 | 1.8 | 12.0 | 27.4 | 9 |
+| calib_logic | 1 | 0.8 | 0.0 | 1.5 | 1.4 | 4.1 | 2.5 | 1.7 | 12.0 | 23.2 | 7 |
+| calib_logic | 2 | 0.8 | 0.0 | 1.5 | 1.4 | 4.2 | 2.5 | 1.7 | 12.0 | 23.3 | 8 |
+| calib_logic | 3 | 0.8 | 0.0 | 1.5 | 1.4 | 4.0 | 2.4 | 1.7 | 12.0 | 23.1 | 6 |
+| calib_arith | 1 | 6.2 | 0.1 | 5.1 | 1.4 | 5.6 | 2.5 | 1.8 | 12.0 | 28.5 | 9 |
+| calib_arith | 2 | 6.2 | 0.1 | 5.0 | 1.4 | 5.2 | 2.5 | 1.8 | 12.2 | 28.2 | 7 |
+| calib_arith | 3 | 6.3 | 0.1 | 5.3 | 1.4 | 5.4 | 2.5 | 1.8 | 12.2 | 28.8 | 10 |
+
+Worst setup slack, mean of three seeds: calib1 +4.49 → **+6.78 ns**,
+calib_logic +13.42 → +13.38 ns (seed 2 −0.45, seed 3 +0.45), calib_arith
++6.93 → **+7.53 ns** (Quartus +7.17 under our sta). ALMs equal, LABs and
+routing nodes within ±1 %. The route stage costs 2.7 → 5.2 s (the timing
+analysis in the loop: ~0.2 s per update on these designs).
 
 ### 6.3 What is left, and what it needs
 
