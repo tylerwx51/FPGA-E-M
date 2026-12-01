@@ -4,10 +4,10 @@
 // maccmap builds as a carry-save tree: every 3:2 layer is two LUTs per bit
 // (XOR3 and majority) before the final carry chain. On an ALM the chain is one
 // half per bit, so a binary adder tree is cheaper: 3 halves per bit for four
-// operands against 4 LUTs + 1 half (docs/area.md). flow.sh runs
-// `alumacc -macc-only` (sums with a product still become $macc, for the DSP
-// mapping), then this map, then `alumacc` for what is left (comparisons).
-// The $alu below is exactly what alumacc builds for a lone $add / $sub.
+// operands against 4 LUTs + 1 half (docs/area.md). flow.sh marks the trees with
+// at least three variable operands (qcv_sumtree in synth/qcv_area.cc), maps
+// their cells with this file, then runs alumacc for the rest. The $alu below is
+// exactly what alumacc builds for a lone $add / $sub.
 
 (* techmap_celltype = "$add" *)
 module _qcv_add_alu (A, B, Y);

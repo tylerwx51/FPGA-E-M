@@ -7,6 +7,7 @@
 //   --modules on|off       D1: with a hierarchical netlist (kept modules), pack each module once and
 //                          replicate it (on, default), or pack the expanded netlist flat (off)
 //   --module-dir D         D1: per-module packs and port maps (default <out>.modules)
+//   --module-local on|off  A1: --local for the kept modules alone (default: as --local)
 // qcvfitter prepack --validate-rbf <file.rbf>
 //   decode a Quartus bitstream and check every ALM and LAB with the legality model
 // Work package K2; rules and file conventions in docs/alm.md.
@@ -30,7 +31,7 @@ namespace qcv {
 namespace {
 
 const char *usage = "qcvfitter prepack <netlist.json> [--qsf f] -o <out.pack> [--density high|low] "
-                    "[--chain-spare fill|open] [--local on|off] [--no-route-through] [--no-dsp-regs] [--fit-rpt f] [--top T] "
+                    "[--chain-spare fill|open] [--local on|off] [--module-local on|off] [--no-route-through] [--no-dsp-regs] [--fit-rpt f] [--top T] "
                     "[--modules on|off] [--module-dir D]\n"
                     "qcvfitter prepack --validate-rbf <quartus.rbf>";
 
@@ -75,6 +76,11 @@ int cmd_prepack(int argc, char **argv) {
       if (v != "on" && v != "off")
         throw Error("prepack: --local on|off");
       opt.local = v == "on";
+    } else if (a == "--module-local") { // A1: kept modules' own locality (default: as --local)
+      std::string v = val();
+      if (v != "on" && v != "off")
+        throw Error("prepack: --module-local on|off");
+      opt.module_local = v == "on";
     } else if (a == "--chain-spare") {
       std::string v = val();
       if (v != "fill" && v != "open")
@@ -147,6 +153,7 @@ int cmd_prepack(int argc, char **argv) {
   p.header.meta.push_back({"options", std::string("density=") + (opt.dense ? "high" : "low") +
                                           ",chain-spare=" + (opt.chain_fill ? "fill" : "open") +
                                           (opt.local ? ",local=on" : "") + (hier ? ",modules=on" : "") +
+                                          (hier && opt.module_local >= 0 ? std::string(",module-local=") + (opt.module_local ? "on" : "off") : "") +
                                           ",route-through=" + (opt.route_through ? "on" : "off")});
   auto errs = p.validate();
   if (!errs.empty()) {

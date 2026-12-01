@@ -10,6 +10,11 @@
 # begin and map_bram.. still run inside synth_intel_alm.
 # QCV_BASELINE=1 gives the unmodified synth_intel_alm flow for comparison;
 # QCV_NO_CMPCONST=1 / QCV_NO_ADDLSB=1 leave out one of the two maps.
+# A1 (docs/area.md): map_ffs and map_luts are written out too, for the area
+# passes of the Yosys plugin synth/qcv_area.cc (built on first use, qcv_plugin).
+# Off switches: QCV_NO_BINADD (carry-save trees as before), QCV_NO_DSPSCLR,
+# QCV_NO_TRUEPOL, QCV_NO_OUTREG, QCV_NO_ARITHFOLD; QCV_A1_OFF=1 sets all five,
+# which gives the flow before A1 cell for cell.
 QCV_SYNTH_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 qcv_flow() {
@@ -17,6 +22,9 @@ qcv_flow() {
     if [ "${QCV_BASELINE:-0}" = 1 ]; then
         echo "synth_intel_alm -family cyclonev -top $top ${SYNTH_ARGS:-}"
         return
+    fi
+    if [ "${QCV_A1_OFF:-0}" = 1 ]; then
+        local QCV_NO_BINADD=1 QCV_NO_DSPSCLR=1 QCV_NO_TRUEPOL=1 QCV_NO_OUTREG=1 QCV_NO_ARITHFOLD=1
     fi
     local mul="techmap -map +/mul2dsp.v"
     local plug
@@ -60,9 +68,10 @@ $mul -D DSP_A_MAXWIDTH=18 -D DSP_B_MAXWIDTH=18 -D DSP_A_MINWIDTH=4 -D DSP_B_MINW
 chtype -set \$mul t:\$__soft_mul
 $mul -D DSP_A_MAXWIDTH=9 -D DSP_B_MAXWIDTH=9 -D DSP_A_MINWIDTH=4 -D DSP_B_MINWIDTH=4 -D DSP_NAME=__MUL9X9
 chtype -set \$mul t:\$__soft_mul
-# qcv (A1): sums stay binary adders on carry chains, not carry-save LUT trees (synth/addalu.v)
-${QCV_NO_BINADD:+# }alumacc -macc-only
-${QCV_NO_BINADD:+# }techmap -map $d/addalu.v
+# qcv (A1): sums of three or more variable operands stay binary adders on carry
+# chains, not carry-save LUT trees (qcv_sumtree marks them, synth/addalu.v maps them)
+${QCV_NO_BINADD:+# }qcv_sumtree -min 3
+${QCV_NO_BINADD:+# }techmap -map $d/addalu.v a:qcv_binadd
 alumacc
 ${QCV_NOIOPAD:+# }iopadmap -bits -outpad MISTRAL_OB I:PAD -inpad MISTRAL_IB O:PAD -toutpad MISTRAL_IO OE:O:PAD -tinoutpad MISTRAL_IO OE:O:I:PAD A:top
 techmap -map +/intel_alm/common/arith_alm_map.v -map +/intel_alm/common/dsp_map.v

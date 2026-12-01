@@ -36,7 +36,7 @@ namespace {
 const char *kUsage =
     "usage: qcvfitter build <netlist.json> --qsf f --sdc f -o <outdir> [--name N] [--seed N] [--threads N]\n"
     "                       [--pins quartus.pin] [--io-banks B,..] [--place-opt \"ARGS\"] [--route-opt \"ARGS\"]\n"
-    "                       [--lab-inputs N] [--prepack-local on|off] [--allow-timing-fail]\n"
+    "                       [--lab-inputs N] [--prepack-local on|off] [--prepack-module-local on|off] [--allow-timing-fail]\n"
     "                       [--shell f.shell] [--qsys soc_system.qsys]\n";
 
 std::vector<std::string> split_args(const std::string &s) {
@@ -131,6 +131,9 @@ int cmd_build(int argc, char **argv) {
   int seed = 1, threads = 4, lab_inputs = 36;
   bool allow_timing_fail = false;
   bool prepack_local = true; // K3b: local packing (docs/placer.md 9), on in the flow
+  // A1 (docs/area.md): kept modules (D1) packed dense; dense packing cannot glue
+  // two instances together, and it saves about 10% of each engine's ALMs
+  bool prepack_module_local = false;
   for (int i = 0; i < argc; i++) {
     std::string a = argv[i];
     auto val = [&]() -> std::string {
@@ -171,6 +174,11 @@ int cmd_build(int argc, char **argv) {
       if (v != "on" && v != "off")
         throw Error("build: --prepack-local on|off");
       prepack_local = v == "on";
+    } else if (a == "--prepack-module-local") { // A1
+      std::string v = val();
+      if (v != "on" && v != "off")
+        throw Error("build: --prepack-module-local on|off");
+      prepack_module_local = v == "on";
     }
     else if (a[0] != '-' && json.empty())
       json = a;
@@ -195,7 +203,8 @@ int cmd_build(int argc, char **argv) {
     std::string r = "qcvfitter build report\nnetlist " + json + "\nqsf " + qsf + "\nsdc " + sdc +
                     (shell.empty() ? "" : "\nshell " + shell + "\nqsys " + qsys) + "\nseed " +
                     std::to_string(seed) + "\nlab-inputs " + std::to_string(lab_inputs) +
-                    "\nprepack-local " + (prepack_local ? "on" : "off") + "\n";
+                    "\nprepack-local " + (prepack_local ? "on" : "off") +
+                    "\nprepack-module-local " + (prepack_module_local ? "on" : "off") + "\n";
     for (auto &s : log) {
       char b[160];
       snprintf(b, sizeof b, "stage %-8s rc %d  %7.2f s  peak %6.0f MiB\n", s.name.c_str(), s.rc, s.secs, s.rss);
@@ -236,7 +245,8 @@ int cmd_build(int argc, char **argv) {
   }
   // 1. prepack
   if (int rc = run_cmd(cmd_prepack, "prepack",
-                       {json, "--qsf", qsf, "-o", P + ".pack", "--local", prepack_local ? "on" : "off"}, log)) {
+                       {json, "--qsf", qsf, "-o", P + ".pack", "--local", prepack_local ? "on" : "off",
+                        "--module-local", prepack_module_local ? "on" : "off"}, log)) {
     failed = "prepack";
     return finish(rc);
   }

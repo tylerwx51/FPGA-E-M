@@ -206,7 +206,10 @@ HierPack prepack_modules(const Netlist &nl, const PrepackOptions &opt) {
     ModulePack mp;
     mp.module = int32_t(m);
     mp.instances = roots[m];
-    mp.pack = prepack(*nl.modules[m].def, opt, mp.st);
+    PrepackOptions mopt = opt; // A1: modules may be packed with their own locality
+    if (opt.module_local >= 0)
+      mopt.local = opt.module_local != 0;
+    mp.pack = prepack(*nl.modules[m].def, mopt, mp.st);
     mp.pack.header.netlist = fmt_hex64(nl.modules[m].hash);
     R.modules.push_back(std::move(mp));
   }

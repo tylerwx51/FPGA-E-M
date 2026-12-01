@@ -74,6 +74,17 @@ struct SinkIndex {
 	bool ext(SigBit b) { return external.count(sigmap(b)) > 0; }
 };
 
+// Test-only mutations (tests/a1): QCV_A1_MUTATE=<kind> makes one pass wrong on
+// purpose, so the tests can show that their check catches a wrong absorption.
+bool mutate(const char *kind)
+{
+	const char *m = getenv("QCV_A1_MUTATE");
+	if (!m || strcmp(m, kind))
+		return false;
+	log_warning("QCV_A1_MUTATE=%s: this netlist is deliberately wrong (test only)\n", kind);
+	return true;
+}
+
 bool is_mul(Cell *c)
 {
 	return c->type.in(QID(MISTRAL_MUL18X18), QID(MISTRAL_MUL27X27), QID(MISTRAL_MUL9X9));
@@ -171,6 +182,12 @@ struct QcvDspSclrPass : public Pass {
 				FfData ff(&initvals, f);
 				if (!ff.has_srst)
 					continue;
+				if (mutate("dsp-sclr")) { // wrong: the clear is dropped
+					ff.has_srst = false;
+					ff.emit();
+					regs++;
+					continue;
+				}
 				ff.unmap_srst();
 				ff.emit();
 				regs++;
@@ -245,6 +262,8 @@ struct QcvFfTruepolPass : public Pass {
 			}
 			for (auto c : todo) {
 				FfData ff(&initvals, c);
+				if (mutate("truepol")) // wrong: the set becomes a clear
+					ff.val_srst = Const(State::S0, GetSize(ff.val_srst));
 				ff.unmap_srst();
 				ff.emit();
 				regs++;
@@ -429,7 +448,7 @@ struct QcvM10kOutregPass : public Pass {
 				n->setParam(ID::INIT, ini);
 				n->setPort(QID(CLK0), clk);
 				n->setPort(QID(CLK1), State::S1);
-				n->setPort(QID(CE), ce ? SigSpec(e) : SigSpec(State::S1));
+				n->setPort(QID(CE), ce && !mutate("outreg-ce") ? SigSpec(e) : SigSpec(State::S1)); // mutant: enable lost
 				n->setPort(QID(A_ADDR), waddr);
 				n->setPort(QID(A_DATA), wdata);
 				n->setPort(QID(A_WE), rom ? SigSpec(dbits < 40 ? State::S1 : State::S0) : SigSpec(we));
@@ -893,6 +912,8 @@ struct QcvArithFoldPass : public Pass {
 						u->setParam(QID(LUT1), Const(table_on(n.second.f1, p1), 16));
 						fns[u] = n.second;
 						check_fold(u, before, y, g, ix.sigmap);
+						if (!folded && !sinks_total && mutate("fold")) // wrong: LUT0 complemented
+							u->setParam(QID(LUT0), Const(~table_on(n.second.f0, p0) & 0xffff, 16));
 						sinks_total++;
 					}
 					dead.insert(l);
@@ -908,5 +929,117 @@ struct QcvArithFoldPass : public Pass {
 		log("qcv_arith_fold: %d LUTs folded into %d adder bits\n", folded, sinks_total);
 	}
 } QcvArithFoldPass;
+
+
+// ---------------------------------------------------------------------------
+struct QcvSumtreePass : public Pass {
+	QcvSumtreePass() : Pass("qcv_sumtree", "qcvFitter: mark sums of many variable operands for binary adders") {}
+	void help() override
+	{
+		log("\n");
+		log("    qcv_sumtree [-min N] [selection]\n");
+		log("\n");
+		log("Run before alumacc. A tree of $add/$sub cells (each intermediate result read\n");
+		log("only by the next adder, as alumacc merges them) with at least N (default 3)\n");
+		log("non-constant leaf operands gets the attribute qcv_binadd on every cell. The\n");
+		log("flow maps those cells to one $alu each (synth/addalu.v: a carry chain per\n");
+		log("adder, the RTL's tree shape) instead of letting alumacc build a carry-save\n");
+		log("tree, whose 3:2 layers cost two LUTs per bit. Sums with constant terms (an\n");
+		log("address minus an offset) keep the carry-save form: one chain, not several in\n");
+		log("series. Only marks cells; the function is unchanged.\n");
+		log("\n");
+	}
+	void execute(std::vector<std::string> args, RTLIL::Design *design) override
+	{
+		log_header(design, "Executing QCV_SUMTREE pass.\n");
+		int min_ops = 3;
+		size_t argidx;
+		for (argidx = 1; argidx < args.size(); argidx++) {
+			if (args[argidx] == "-min" && argidx + 1 < args.size()) {
+				min_ops = atoi(args[++argidx].c_str());
+				continue;
+			}
+			break;
+		}
+		extra_args(args, argidx, design);
+		qcv_design = design;
+		int trees = 0, cells = 0;
+		for (auto m : design->selected_modules()) {
+			SinkIndex ix;
+			ix.build(m);
+			std::vector<Cell *> adds;
+			for (auto c : m->selected_cells())
+				if (c->type.in(ID($add), ID($sub)))
+					adds.push_back(c);
+			pool<Cell *> addset(adds.begin(), adds.end());
+			// parent: the one adder that reads all of this adder's output
+			dict<Cell *, Cell *> parent;
+			for (auto c : adds) {
+				Cell *p = nullptr;
+				bool one = true;
+				SigSpec y = ix.sigmap(c->getPort(ID::Y));
+				for (auto b : y) {
+					if (!b.wire)
+						continue;
+					if (ix.ext(b)) {
+						one = false;
+						break;
+					}
+					for (auto &s : ix.of(b)) {
+						if (!addset.count(s.first) || (p && p != s.first)) {
+							one = false;
+							break;
+						}
+						p = s.first;
+					}
+					if (!one)
+						break;
+				}
+				if (one && p && p != c)
+					parent[c] = p;
+			}
+			dict<Cell *, std::vector<Cell *>> kids;
+			for (auto &pc : parent)
+				kids[pc.second].push_back(pc.first);
+			for (auto root : adds) {
+				if (parent.count(root))
+					continue;
+				std::vector<Cell *> tree, stack = {root};
+				while (!stack.empty()) {
+					Cell *c = stack.back();
+					stack.pop_back();
+					tree.push_back(c);
+					if (kids.count(c))
+						for (auto k : kids.at(c))
+							stack.push_back(k);
+				}
+				if (tree.size() < 2)
+					continue;
+				pool<Cell *> inside(tree.begin(), tree.end());
+				int ops = 0;
+				for (auto c : tree)
+					for (auto port : {ID::A, ID::B}) {
+						SigSpec in = ix.sigmap(c->getPort(port));
+						bool from_tree = false;
+						for (auto b : in) {
+							auto it = ix.driver.find(b);
+							if (it != ix.driver.end() && inside.count(it->second.first))
+								from_tree = true;
+						}
+						if (!from_tree && !in.is_fully_const())
+							ops++;
+					}
+				if (ops < min_ops)
+					continue;
+				trees++;
+				for (auto c : tree) {
+					c->set_bool_attribute(QID(qcv_binadd));
+					cells++;
+				}
+			}
+		}
+		log("qcv_sumtree: %d trees of at least %d variable operands, %d adders marked\n", trees, min_ops, cells);
+	}
+} QcvSumtreePass;
 
 PRIVATE_NAMESPACE_END

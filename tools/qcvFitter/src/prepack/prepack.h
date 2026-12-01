@@ -26,6 +26,10 @@ struct PrepackOptions {
   // they connect to. Off: the dense rules above, which pack cells of one
   // engine into ALMs of another (broadcast inputs, netlist order).
   bool local = false;
+  // A1 (docs/area.md): `local` for kept modules (D1); -1 = as `local`. Inside one
+  // kept module the dense rules cannot glue instances together (each instance is
+  // its own unit), so a module may be packed dense while the glue stays local.
+  int module_local = -1;
 };
 
 struct PrepackStats {
