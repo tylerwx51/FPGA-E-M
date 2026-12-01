@@ -798,7 +798,10 @@ Hold slack at sta's slow corner must be at least 300 ps (docs/timing.md
 
 ### 10.7 Tests: `fast` and `slow` labels
 
-`build.sh` runs the `fast` label by default (about 8 minutes serially:
+`build.sh` runs the `fast` label by default (about 9 minutes serially:
 unit tests under ~10 s and one end-to-end design per block type),
 `build.sh --all` everything. The list of slow tests and the reasoning are in
 `tests/CMakeLists.txt` (last block); a new test is fast unless listed there.
+
+Measured on 1 Dec: `build.sh --all` 168 of 168 tests pass in 60 min
+(serial); the 98 `fast` tests took 9.0 min of that.

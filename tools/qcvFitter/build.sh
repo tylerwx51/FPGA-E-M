@@ -4,7 +4,7 @@
 #   nix develop -c tools/qcvFitter/build.sh [--no-test | --all] [cmake args...]
 #   QCV_JOBS=N sets the number of parallel compile jobs (default 4).
 #
-# Tests: by default the `fast` ctest label (about 8 minutes: unit tests and one
+# Tests: by default the `fast` ctest label (about 9 minutes: unit tests and one
 # end-to-end design per block type, tests/CMakeLists.txt); --all runs every
 # test (about 55 minutes). Either way serially, as the desktop is shared.
 #

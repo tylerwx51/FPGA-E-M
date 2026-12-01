@@ -38,7 +38,7 @@ foreach(f ${QCV_TEST_INCLUDES})
   include(${f})
 endforeach()
 
-# T1: labels. `fast` (build.sh's default run, about 8 minutes serially on the
+# T1: labels. `fast` (build.sh's default run, about 9 minutes serially on the
 # shared desktop): the unit tests and short checks (under ~10 s each), plus
 # one end-to-end design per block type: LAB logic (int_counter_leds), async
 # clears (int_async_rst), M10K (f2a_blk_ram), DSP (f2a_blk_mul), PLL and I/O
