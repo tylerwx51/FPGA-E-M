@@ -545,7 +545,7 @@ std::vector<DrcRule> run_drc(Device &dev, const DrcInput &in) {
   drc_hps(dev, in, R);    // F2c: D15-D17 (flow/drc_hps.cc)
 
   // ---- D11: timing ----------------------------------------------------------
-  DrcRule &d11 = rule("D11", "no failing constrained setup or hold path in the timing report (.sta)");
+  DrcRule &d11 = rule("D11", "no failing constrained setup path, hold slack >= 300 ps (fast-corner margin) in the timing report (.sta)");
   if (in.sta_text.empty())
     d11.not_run = "no .sta given";
   else {
@@ -568,13 +568,23 @@ std::vector<DrcRule> run_drc(Device &dev, const DrcInput &in) {
           d11.notes.push_back(line);
       }
       // Hold (Q1): `meta hold <clock> <WHS> <THS> <endpoints> <failing>`.
+      // sta models the slow 1100 mV 100 C corner only; hold is worst at the
+      // fast corners. Quartus's own fit of fdtd2d (qfit-base sta.rpt) loses
+      // 0.139-0.274 ns of worst hold slack per clock from slow 100 C to fast
+      // -40 C (u_pll 0.256 -> 0.117, clk50 0.368 -> 0.168, TCK 0.440 ->
+      // 0.166), so the slow-corner hold slack must be at least kHoldMargin
+      // (T1, docs/timing.md 7).
+      constexpr long kHoldMargin = 300;
       if (t.size() >= 7 && t[0] == "meta" && t[1] == "hold") {
         d11.checked++;
         long whs = std::stol(std::string(t[3]));
         long failing = std::stol(std::string(t[6]));
+        long nend = std::stol(std::string(t[5]));
         std::string line = "clock " + std::string(t[2]) + ": worst hold slack " + std::string(t[3]) + " ps, " +
                            std::string(t[6]) + " failing hold endpoints";
-        if (whs < 0 || failing > 0) {
+        if (whs < 0 || failing > 0 || (nend > 0 && whs < kHoldMargin)) {
+          if (failing == 0 && whs >= 0)
+            line += " (below the " + std::to_string(kHoldMargin) + " ps margin for the fast corner)";
           if (in.allow_timing_fail)
             d11.notes.push_back(line + " (allowed by --allow-timing-fail)");
           else
