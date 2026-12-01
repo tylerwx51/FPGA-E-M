@@ -113,7 +113,7 @@ struct QcvDspSclrPass : public Pass {
 		log_header(design, "Executing QCV_DSP_SCLR pass.\n");
 		extra_args(args, 1, design);
 		qcv_design = design;
-		int ops = 0, regs = 0, refused = 0;
+		int ops = 0, regs = 0, refused = 0, nolut = 0;
 		for (auto m : design->selected_modules()) {
 			SinkIndex ix;
 			ix.build(m);
@@ -129,6 +129,7 @@ struct QcvDspSclrPass : public Pass {
 					bool ok = true, any_srst = false;
 					SigSpec clk, ce;
 					bool have = false, pol_ce = true;
+					const bool any_d = getenv("QCV_DSPSCLR_ANY_D") != nullptr; // measurements: also D not from logic
 					for (auto b : ix.sigmap(c->getPort(port))) {
 						if (!b.wire)
 							continue;
@@ -166,6 +167,21 @@ struct QcvDspSclrPass : public Pass {
 									ok = false;
 						}
 						any_srst |= ff.has_srst;
+						// The clear must merge into logic that is there anyway: D from a gate
+						// (ABC packs the AND into its LUT). From a RAM, a register or a port
+						// it would be a new LUT per bit, which costs more ALM space than the
+						// register it frees (docs/area.md, measured on fdtd2d).
+						if (ff.has_srst && !any_d)
+							for (auto d : ix.sigmap(ff.sig_d)) {
+								auto it = ix.driver.find(d);
+								bool gate = it != ix.driver.end() && it->second.first->type.begins_with("$_") &&
+									    !is_ff(it->second.first);
+								if (!gate && d.wire) {
+									ok = false;
+									nolut++;
+									break;
+								}
+							}
 					}
 					if (!ok) {
 						refused++;
@@ -193,7 +209,7 @@ struct QcvDspSclrPass : public Pass {
 				regs++;
 			}
 		}
-		log("qcv_dsp_sclr: %d operands, %d registers rewritten; %d operands not eligible\n", ops, regs, refused);
+		log("qcv_dsp_sclr: %d operands, %d registers rewritten; %d operands not eligible (%d: D not from logic)\n", ops, regs, refused, nolut);
 	}
 } QcvDspSclrPass;
 

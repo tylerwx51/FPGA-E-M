@@ -61,7 +61,7 @@ module a1_area (input FPGA_CLK1_50, input [3:0] SW, input [1:0] KEY, output [7:0
     wire signed [21:0] ax = 22'(signed'(dq)) + 22'(signed'(f2[19:0])) + 22'(signed'(f2[19:0]));
     always_ff @(posedge clk)
         if (ce) begin
-            k <= active ? 18'(lfsr[17:0]) : 18'sd0;
+            k <= active ? 18'(lfsr[17:0]) ^ 18'({SW, KEY}) : 18'sd0;
             a <= ax > 22'sd131071 ? 18'sh1ffff : ax < -22'sd131072 ? 18'sh20000 : 18'(ax);
             p <= k * a;
         end
