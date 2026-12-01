@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 # Builds qcvfitter and its unit tests, then runs them.
 #
-#   nix develop -c tools/qcvFitter/build.sh [--no-test] [cmake args...]
+#   nix develop -c tools/qcvFitter/build.sh [--no-test | --all] [cmake args...]
 #   QCV_JOBS=N sets the number of parallel compile jobs (default 4).
+#
+# Tests: by default the `fast` ctest label (about 8 minutes: unit tests and one
+# end-to-end design per block type, tests/CMakeLists.txt); --all runs every
+# test (about 55 minutes). Either way serially, as the desktop is shared.
 #
 # Output: tools/qcvFitter/build/qcvfitter (build/ is ignored by git).
 # The dev shell has no cmake and no liblzma headers (Mistral needs both), and
@@ -24,14 +28,18 @@ if [ -z "${QCV_XZ_DONE:-}" ]; then
   export QCV_XZ_DONE=1
 fi
 
-test=1
+test=1 label=(-L fast)
 args=()
 for a in "$@"; do
-  if [ "$a" = --no-test ]; then test=0; else args+=("$a"); fi
+  case "$a" in
+    --no-test) test=0 ;;
+    --all) label=() ;;
+    *) args+=("$a") ;;
+  esac
 done
 cmake -S "$HERE" -B "$BUILD" -DMISTRAL_ROOT="$MISTRAL_ROOT" -DCMAKE_BUILD_TYPE=Release "${args[@]}" >/dev/null
 # The machine is shared by several agents: 4 jobs unless QCV_JOBS says otherwise.
 cmake --build "$BUILD" -j"${QCV_JOBS:-4}"
 if [ "$test" = 1 ]; then
-  ctest --test-dir "$BUILD" --output-on-failure
+  ctest --test-dir "$BUILD" --output-on-failure "${label[@]}"
 fi

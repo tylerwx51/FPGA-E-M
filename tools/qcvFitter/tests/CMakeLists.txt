@@ -37,3 +37,39 @@ file(GLOB QCV_TEST_INCLUDES CONFIGURE_DEPENDS *.cmake)
 foreach(f ${QCV_TEST_INCLUDES})
   include(${f})
 endforeach()
+
+# T1: labels. `fast` (build.sh's default run, about 8 minutes serially on the
+# shared desktop): the unit tests and short checks (under ~10 s each), plus
+# one end-to-end design per block type: LAB logic (int_counter_leds), async
+# clears (int_async_rst), M10K (f2a_blk_ram), DSP (f2a_blk_mul), PLL and I/O
+# registers (f2a_blk_pll), JTAG hub (f2a_blk_jtag), open drain (f2a_blk_od),
+# MLAB memory (f2c_mlab), the HPS unit test (hps) and the full-design
+# asm/unfit round trip (k6_roundtrip_fdtd2d); every stage (synthesis,
+# prepack, place, route, sta, asm, drc, bitsim, unfit) runs in each of the
+# end-to-end ones. `slow`: the rest (build.sh --all, about 55 minutes):
+# negative drc suites, three-seed calibration builds, the board designs,
+# the full-commit checks, reproducibility (int_det_mid_twice), M1/D2/A1.
+# Times: the serial run of 30 Nov (Testing/Temporary/LastTest.log).
+set(QCV_SLOW_TESTS
+    a1_e2e b1_fdtd2d b1_sim_iverilog b2_fdtd2d b4_roundtrip_fdtd2d_pll b5_commits b5_ddr b5_fdtd2d
+    b5_unfit_ctrl brd_e2e_blk_jtag brd_e2e_brd_dsp brd_e2e_brd_m10k_dc brd_e2e_brd_m10k_rom
+    brd_e2e_brd_m10k_sdp brd_e2e_brd_m10k_tdp brd_e2e_brd_pads brd_e2e_brd_pll brd_e2e_brd_regs
+    bs_rtl_test bs_unfit_pads d2_e2e dsp_roundtrip_fdtd2d f2a_bs_8703173_rtl f2a_drc_negative
+    f2b_flow_ba384c5 f2b_l8 f2b_live f2c_drc_negative f2c_hps f2c_hps_ddr f2c_m10k_const0
+    h1_roundtrip_ddr_test h1_roundtrip_fdtd2d h1_stitch_ddr_shell_fdtd2d h1_stitch_fdtd2d_shell_ddr
+    int_calib1_s1 int_calib1_s2 int_calib1_s3 int_calib_arith_s1 int_calib_arith_s2
+    int_calib_arith_s3 int_calib_logic_s1 int_calib_logic_s2 int_calib_logic_s3 int_comb_path
+    int_det_mid_twice int_drc_negative int_drc_quartus_calib1 int_drc_quartus_calib_logic
+    int_roundtrip_A int_roundtrip_C int_roundtrip_H int_sync_ctl int_two_clocks int_wide_lut
+    k5_vs_quartus k6_edit_calib1 k6_sim_calib_arith m1_caps m1_clocks m1_e3_loop m1_e3_region
+    place_calib1 place_calib_arith place_calib_logic place_dense_calib1 place_k3b_calib1
+    place_k3b_calib_arith place_k3b_strict_partial place_k3b_unfit_calib1
+)
+get_property(QCV_ALL_TESTS DIRECTORY PROPERTY TESTS)
+foreach(t ${QCV_ALL_TESTS})
+  if(t IN_LIST QCV_SLOW_TESTS)
+    set_tests_properties(${t} PROPERTIES LABELS slow)
+  else()
+    set_tests_properties(${t} PROPERTIES LABELS fast)
+  endif()
+endforeach()
