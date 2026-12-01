@@ -217,7 +217,13 @@ The prefix adder keeps the old structure's placeability with log depth.
   number of random draws then depended on thread timing. Candidates owned by
   another worker are now skipped before anything of theirs is read. The new
   star cost (section 6) reads the driver through the phase snapshot, as
-  `bb_full` does. Two 4-thread placements of 8703173 are now byte-identical.
+  `bb_full` does. Repeated 4-thread placements of 8703173 are now
+  byte-identical (5 standalone runs on two packs, and build G11), **but one
+  build (G10, run while a compile loaded the machine) placed differently**
+  (HPWL 610,347 against 610,335; 6 % of the ALMs elsewhere): a rarer race is
+  left in the parallel annealer that shows only under other thread timing.
+  Not found; candidates are reads of other strips' LAB slots in
+  `propose_span`/`propose_chain_slots` before the ownership check.
 - The timing hook is deterministic: the delay memo gives the same delays
   whatever was cached, and the router's own node delays are a fixed table.
 
@@ -251,3 +257,78 @@ die (the congestion term of the placer is relative and weak, docs/placer.md
 4), and a router that resolves the last few hundred nodes without re-routing
 the whole neighbourhood (e.g. rip up only nets using an overused node, with
 growing history, once the overuse is below ~500).
+
+## 6. Results on 8703173
+
+### 6.1 Final build (`qcvfitter build`, defaults, seed 1, 4 threads)
+
+Netlist: the F2a one (`synth/run.sh` before section 3; see 6.3 for why).
+`/tmp/q1/G10` (`build ... --allow-timing-fail`): route converged in 122
+iterations, `route --check` OK, drc 14 of 14 rules (D11 only by the waiver).
+
+| clock | | before (F2a) | after (G10) |
+|---|---|---:|---:|
+| u_pll\|outclk[0] (13.468 ns) | WNS | −35.615 ns | **−9.167 ns** |
+| | TNS | −76,308 ns | **−8,304 ns** |
+| | failing / endpoints | 13,293 / 95,198 | **4,334** / 95,198 |
+| | WHS (failing) | +0.383 (0) | +0.383 (0) |
+| clk50 | WNS / WHS | +8.085 / +0.588 | +9.722 / +0.571 |
+| altera_reserved_tck | WNS / WHS | not analysed | +15.483 / +0.607 |
+| altera_reserved_tck~fall | WNS / WHS | not analysed | +15.036 / +14.324 |
+
+Routed connections against their estimate (section 1.2 terms): ×1.25 overall
+(was ×1.64), fanout > 256: mean 4.2 ns against 3.3 estimated (was 10.8
+against 3.1), longest single connection 16.1 ns (was 35.4). Failing
+endpoints by cause: routing-dominated 2,012, one long hop 1,570, deep logic
+721; 243 end at an M10K (placeholder timing). The worst path is the one of
+section 1.5: `m_w` → `esub == 0` → the curl's LUT ripple of lane 9
+(16 cell arcs, 12.2 ns routing).
+
+Per stage (s, 4 threads, shared desktop):
+
+| | prepack | place | clocks | route | sta | asm | drc | build |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| before (F2a) | 2.6 | 64.3 | 1.9 | 700.8 | 9.7 | 4.6 | 16.9 | 800.9 |
+| after (G10) | 2.6 | 63.6 | 1.9 | **1,804.5** | 4.3 | 4.4 | 16.5 | 1,897.7 |
+
+The route is 2.6x slower: 122 iterations instead of 166, but a full timing
+analysis every 2nd iteration (2 s each, ~120 s in all) and timing-driven
+searches that cost 2-4x more per connection in the congested end game
+(section 5.2).
+
+### 6.2 What each measure did
+
+| measure | effect (pixel clock, our sta) | kept |
+|---|---|---|
+| timing-driven router, first routed iteration, F2a placement | −35.6 → −8.8 ns | yes |
+| ... after the end game (iterations 9-122) | −6 to −8 ns in iterations 1-8 → −9.2 ns final (G10); earlier variants ended −12 to −19 (detours forced by congestion) | yes |
+| criticality relative to WNS (default) vs absolute (`--crit-abs`) | absolute: TNS halved in the end game, convergence slower (did not finish in budget) | relative |
+| capped present cost for critical connections (`--pres-crit 0.9`) | end-game WNS −10 instead of −16 to −20, but the overuse climbed back (3,219 at iteration 59) | opt-in |
+| hot-tile rip-up spares critical connections (`--hot-crit 0.5`) | no gain measured | opt-in |
+| multi-operand sums as carry-save + Sklansky (section 3) | placement-only −4.36 → −2.68 ns; routed −6.2 ns over iterations 1-8 (G3); seed-1 placement leaves 2 TD nodes in LAB(22,72) unroutable (300 iterations at 2), seed 2 stalls at ~5,000 | in `synth/flow.sh`, not in the final build |
+| placer star cost (`--star-weight 1`, build default) | placement-only −2.68 → −2.33 ns (within seed noise) | yes |
+| duplication (`build --dup`, 22 nets, 66 copies) | the duplicated netlist's placement did not route (overuse stalled at 5,900); WNS no better at iteration 20 | opt-in |
+| timing-driven hold: JTAG model, D11 hold | TCK hold −1.628 → +0.557 ns (model correction, section 4) | yes |
+
+### 6.3 What is left, and what it needs
+
+1. **The congestion end game.** Every configuration reaches −6 to −8 ns by
+   iteration 8 and then loses 1-13 ns while the last few hundred overused
+   nodes in the middle of the die are resolved. Needed: a placement with
+   less demand there (the placer's congestion term is relative, and the
+   broadcast nets and M10K address nets all cross the middle), and a router
+   end game that resolves the last nodes by moving non-critical nets only
+   (tried: capped present cost; it keeps timing but does not converge).
+2. **The curl cone** (synthesis): the Sklansky mapping removes most of the
+   remaining depth, but needs a placement whose LABs the input crossbar can
+   serve. The placer's LAB input count (36, strict) accepted LAB(22,72),
+   whose inputs the TD lines cannot all reach: needed a legality check that
+   models the LAB input crossbar, or route-to-place feedback for the LABs
+   where the router stalls.
+3. **Duplication** works as a netlist transformation (`qcvfitter dup`, the
+   function preserved by construction: copies of the driver cell with the
+   same parameters and inputs) but the re-placed design congested; it needs
+   the copies placed incrementally (keep the first placement, drop the
+   copies near their clusters) rather than a full re-placement.
+4. **Run time**: 30 min for the route of 8703173 against the 3 min target.
+5. **`Sta::update_nets` with overused routings** (section 2).
