@@ -411,7 +411,7 @@ int cmd_build(int argc, char **argv) {
     // the overuse stalls.
     std::vector<std::string> a = {json, P + ".pack", P + ".place", "-o", P + ".route", "--threads", th, "--check",
                                   "--hot", "1", "--hot-after", "-1", "--max-iters", "500", "--timing", "--sdc", sdc,
-                                  "--timing-every", "2"};
+                                  "--timing-every", "2", "--polish", "12"};
     for (auto &x : split_args(route_opt))
       a.push_back(x);
     if (tiles) {

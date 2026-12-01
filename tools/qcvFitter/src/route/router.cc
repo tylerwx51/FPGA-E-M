@@ -245,6 +245,31 @@ private:
   bool congested(const Conn &c) const;
   void export_net(uint32_t ni, NetResult &nr);
   size_t timing_update(int it, double &secs);
+  bool polish_conn(Conn &c, Searcher &S);
+  size_t polish(int it);
+  // route_conn modes for polish: 1 = nodes used by other nets are off limits;
+  // 2 = a node used by one non-critical net (victim_ok) may be taken at a
+  // cost of polish_pen, its users then rerouted in mode 1.
+  int strict = 0;
+  std::vector<uint32_t> own;      // polish: the net on each used node (valid where occ == 1)
+  std::vector<float> net_crit;    // polish: per net, its largest connection criticality
+  bool victim_ok(uint32_t v) const {
+    if (occ[v] != 1)
+      return false;
+    uint32_t u = own[v];
+    return u != NO_ID && !nets[u].clock && !nets[u].locked && net_crit[u] <= O.polish_victim;
+  }
+  struct NetSnap {
+    uint32_t net;
+    std::unordered_map<uint32_t, TreeEnt> tree;
+    std::vector<uint32_t> sinks;
+  };
+  NetSnap snap_net(uint32_t ni) const;
+  void restore_net(const NetSnap &s);
+  void stamp_own(uint32_t ni) {
+    for (auto &e : nets[ni].tree)
+      own[e.first] = ni;
+  }
   void route_nets(const std::vector<uint32_t> &nets, Searcher &S, const BB &limit, std::vector<uint32_t> &deferred,
                   std::mutex &mu, std::atomic<size_t> &routed);
   bool node_ok_region(const Net &n, uint32_t v) const {
@@ -258,6 +283,8 @@ private:
     float cong = ctx.base_cost[g.type(v)] * (1.f + hist[v]) * (1.f + pf * float(occ[v]));
     if (!O.timing)
       return cong;
+    if (strict)
+      return delay[v] * O.delay_norm + (occ[v] ? O.polish_pen : 0.f);
     return (1.f - crit) * cong + crit * delay[v] * O.delay_norm;
   }
 
@@ -630,11 +657,11 @@ int Router::route_conn(Conn &c, Searcher &S, const BB &limit) {
       break;
     if (fl & F_SRC)
       for (const uint32_t *q = g.fo_leaf(u); q != g.fo_end(u); q++)
-        if (S.flags(*q) & F_TARGET)
+        if ((S.flags(*q) & F_TARGET) && !(strict && occ[*q]))
           relax(u, e.g, *q);
     for (const uint32_t *q = g.fo_begin(u); q != g.fo_leaf(u); q++) {
       uint32_t v = *q;
-      if (blocked[v])
+      if (blocked[v] || (strict && occ[v] && (strict == 1 || !victim_ok(v))))
         continue;
       uint32_t fv = S.flags(v);
       if (fv & F_TREE)
@@ -809,6 +836,201 @@ size_t Router::timing_update(int it, double &secs) {
   }
   secs = t.secs();
   return marked;
+}
+
+Router::NetSnap Router::snap_net(uint32_t ni) const {
+  NetSnap s;
+  s.net = ni;
+  s.tree = nets[ni].tree;
+  for (uint32_t ci : nets[ni].conns)
+    s.sinks.push_back(conns[ci].sink);
+  return s;
+}
+
+void Router::restore_net(const NetSnap &s) {
+  Net &n = nets[s.net];
+  for (auto &e : n.tree)
+    if (e.second.parent != NO_ID)
+      occ[e.first]--;
+  n.tree = s.tree;
+  for (auto &e : n.tree)
+    if (e.second.parent != NO_ID) {
+      occ[e.first]++;
+      own[e.first] = s.net;
+    }
+  for (size_t k = 0; k < n.conns.size(); k++) {
+    conns[n.conns[k]].sink = s.sinks[k];
+    conns[n.conns[k]].force = false;
+  }
+}
+
+// One critical connection, rerouted by delay (crit 1): on free nodes, or
+// (mode 2) also through nodes of one non-critical net each, whose
+// connections through them are then rerouted on free nodes. Kept if the
+// connection's delay from the root falls by at least 50 ps and every
+// displaced connection found a free path; otherwise every net involved is
+// put back exactly. The routing stays legal either way.
+bool Router::polish_conn(Conn &c, Searcher &S) {
+  Net &n = nets[c.net];
+  if (c.sink == NO_ID)
+    return false;
+  float old_d = n.tree.at(c.sink).delay;
+  std::vector<NetSnap> snaps;
+  snaps.push_back(snap_net(c.net));
+  auto undo = [&]() {
+    // Newest state off first (every net involved), then the snapshots back.
+    for (auto it = snaps.rbegin(); it != snaps.rend(); ++it) {
+      Net &m = nets[it->net];
+      for (auto &e : m.tree)
+        if (e.second.parent != NO_ID)
+          occ[e.first]--;
+      m.tree.clear();
+    }
+    for (auto it = snaps.rbegin(); it != snaps.rend(); ++it) {
+      Net &m = nets[it->net];
+      for (auto &e : it->tree)
+        if (e.second.parent != NO_ID)
+          occ[e.first]++;
+      m.tree = it->tree;
+      for (size_t k = 0; k < m.conns.size(); k++) {
+        conns[m.conns[k]].sink = it->sinks[k];
+        conns[m.conns[k]].force = false;
+      }
+      for (auto &e : m.tree)
+        own[e.first] = it->net;
+    }
+  };
+  for (int mode = 1; mode <= 2; mode++) {
+    rip(c);
+    n.tlist.clear();
+    for (auto &e : n.tree)
+      n.tlist.push_back(e.first);
+    float crit0 = c.crit;
+    c.crit = 1.f;
+    strict = mode;
+    int r = route_conn(c, S, kAll);
+    strict = 0;
+    c.crit = crit0;
+    if (!r || c.sink == NO_ID || n.tree.at(c.sink).delay >= old_d - 50.f) {
+      undo();
+      snaps.resize(1);
+      continue;
+    }
+    if (mode == 1) {
+      stamp_own(c.net);
+      return true;
+    }
+    // Mode 2: the nodes of the new path that another net also uses.
+    std::vector<uint32_t> taken;
+    for (uint32_t v = c.sink; v != NO_ID; v = n.tree.at(v).parent)
+      if (occ[v] > 1)
+        taken.push_back(v);
+    std::vector<uint32_t> victims; // connections to reroute
+    for (uint32_t v : taken) {
+      uint32_t u = own[v];
+      bool have = false;
+      for (const NetSnap &sn : snaps)
+        have |= sn.net == u;
+      if (!have)
+        snaps.push_back(snap_net(u));
+      for (uint32_t ci : nets[u].conns) {
+        const Conn &x = conns[ci];
+        if (x.sink == NO_ID)
+          continue;
+        for (uint32_t w = x.sink; w != NO_ID; w = nets[u].tree.at(w).parent)
+          if (w == v) {
+            victims.push_back(ci);
+            break;
+          }
+      }
+    }
+    std::sort(victims.begin(), victims.end());
+    victims.erase(std::unique(victims.begin(), victims.end()), victims.end());
+    // A displaced connection may get slower by at most polish_budget *
+    // (1 - sqrt(crit)) ps (router delays): criticality 0.5 -> 0.29 of the
+    // budget, 0.8 -> 0.11, so the less slack it has the less it may lose.
+    std::vector<float> vmax(victims.size());
+    for (size_t k = 0; k < victims.size(); k++) {
+      const Conn &x = conns[victims[k]];
+      vmax[k] = nets[x.net].tree.at(x.sink).delay + O.polish_budget * (1.f - std::sqrt(std::max(0.f, x.crit)));
+    }
+    for (uint32_t ci : victims)
+      rip(conns[ci]);
+    bool ok = true;
+    for (uint32_t v : taken)
+      ok &= occ[v] == 1;
+    for (size_t k = 0; k < victims.size() && ok; k++) {
+      Conn &x = conns[victims[k]];
+      Net &m = nets[x.net];
+      m.tlist.clear();
+      for (auto &e : m.tree)
+        m.tlist.push_back(e.first);
+      strict = 1;
+      ok = route_conn(x, S, kAll) != 0 && m.tree.at(x.sink).delay <= vmax[k];
+      strict = 0;
+    }
+    if (ok) {
+      for (const NetSnap &sn : snaps) {
+        stamp_own(sn.net);
+        dirty[sn.net] = 1;
+      }
+      return true;
+    }
+    undo();
+    snaps.resize(1);
+  }
+  return false;
+}
+
+// Rounds of polish_conn on the critical connections that are well above
+// their delay lookahead (timing_update's test), worst first, serially (so
+// the result does not depend on threads). A new timing analysis before each
+// round after the first. Returns the connections improved.
+size_t Router::polish(int it) {
+  size_t total = 0;
+  own.assign(g.size(), NO_ID);
+  for (uint32_t ni = 0; ni < nets.size(); ni++)
+    if (!nets[ni].locked)
+      stamp_own(ni);
+  for (int round = 0; round < O.polish_rounds; round++) {
+    Timer t;
+    double tsecs = 0;
+    if (round > 0) {
+      timing_update(it + round, tsecs);
+      clear_force();
+    }
+    net_crit.assign(nets.size(), 0.f);
+    for (const Conn &c : conns)
+      net_crit[c.net] = std::max(net_crit[c.net], c.crit);
+    std::vector<uint32_t> cand;
+    for (uint32_t ci = 0; ci < conns.size(); ci++) {
+      Conn &c = conns[ci];
+      if (c.sink == NO_ID || c.crit < O.polish_crit || g.type(c.sink) != CV::GOUT || nets[c.net].clock)
+        continue;
+      const Net &n = nets[c.net];
+      float best = INFINITY;
+      for (uint32_t r : n.roots)
+        best = std::min(best, ctx.la_delay.h(g.type(r), g.x(c.sink) - g.x(r), g.y(c.sink) - g.y(r)));
+      if (n.tree.at(c.sink).delay > O.slack_reroute * best + 100.f)
+        cand.push_back(ci);
+    }
+    std::stable_sort(cand.begin(), cand.end(), [&](uint32_t a, uint32_t b) { return conns[a].crit > conns[b].crit; });
+    size_t better = 0;
+    for (uint32_t ci : cand)
+      if (polish_conn(conns[ci], *searchers[0])) {
+        better++;
+        dirty[conns[ci].net] = 1;
+      }
+    total += better;
+    if (O.verbose) {
+      printf("route: polish %d: %zu critical connections above their delay estimate, %zu rerouted faster "
+             "(%.2f s, timing %.2f s)\n", round + 1, cand.size(), better, t.secs(), tsecs);
+      fflush(stdout);
+    }
+    if (!better)
+      break;
+  }
+  return total;
 }
 
 Result Router::run() {
@@ -1097,6 +1319,9 @@ Result Router::run() {
       pres_crit_cap = it < O.timing_dense ? 1e30f
                       : (it == O.timing_dense ? O.pres_crit_cap0 : pres_crit_cap * O.pres_crit_growth);
   }
+
+  if (success && use_hook && O.polish_rounds > 0 && !ctx.la_delay.empty())
+    polish(cur_iter + 1);
 
   // Results.
   size_t used = locked_nodes;

@@ -43,6 +43,8 @@ const char *kUsage =
     "options: --threads N --max-iters N --timing --sta f --lock-clocks --check --quiet --cong-out f\n"
     "         --sdc f (with --timing: criticalities from the timing analysis between iterations)\n"
     "         --crit-exp F --timing-every N --crit-reroute F --slack-reroute F --delay-norm F\n"
+    "         --polish N --polish-crit F --polish-victim F --polish-pen F --polish-budget PS (with --timing: once legal, N rounds of rerouting critical\n"
+    "           connections on free nodes by delay; build default 4)\n"
     "         --pres F --pres-mult F --hist F --astar F --margin N\n";
 
 int usage() {
@@ -248,6 +250,16 @@ int cmd_route(int argc, char **argv) {
       ro.crit_max = float(atof(val()));
     else if (a == "--crit-max-tail")
       ro.crit_max_tail = float(atof(val()));
+    else if (a == "--polish")
+      ro.polish_rounds = atoi(val());
+    else if (a == "--polish-crit")
+      ro.polish_crit = float(atof(val()));
+    else if (a == "--polish-victim")
+      ro.polish_victim = float(atof(val()));
+    else if (a == "--polish-pen")
+      ro.polish_pen = float(atof(val()));
+    else if (a == "--polish-budget")
+      ro.polish_budget = float(atof(val()));
     else if (a == "--reroute")
       fo.reroute = true;
     else if (a == "--permute-alm")

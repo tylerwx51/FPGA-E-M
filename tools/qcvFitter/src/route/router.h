@@ -90,6 +90,15 @@ struct Options {
   bool force_tail = false;  // forced timing reroutes also after timing_dense (and up to 3 rounds once legal)
   float crit_reroute = 0.8f; // after a timing update, reroute connections at least this critical ...
   float slack_reroute = 1.1f; // ... whose routed delay exceeds this times the delay lookahead's estimate
+  // With a hook, once the routing is legal: up to this many rounds of
+  // rerouting critical connections (crit >= polish_crit, routed delay above
+  // the slack_reroute test) on free nodes only, by delay, kept only where the
+  // delay falls. The routing stays legal (T1, docs/timing.md 7).
+  int polish_rounds = 0;
+  float polish_crit = 0.7f;
+  float polish_victim = 0.5f; // nets whose connections are all below this criticality may give way ...
+  float polish_pen = 1.0f;    // ... at this cost per node taken (cost units: delay_norm ps)
+  float polish_budget = 3000.f; // a displaced connection may lose at most this * (1 - sqrt(crit)) ps
   long max_expand = 3000000; // per search
   bool verbose = true;
   int report_max = 40;      // overused nodes listed on failure
