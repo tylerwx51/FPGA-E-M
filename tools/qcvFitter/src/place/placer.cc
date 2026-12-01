@@ -2264,10 +2264,21 @@ bool Placer::propose_alm(Worker &w, int a, int r) {
 bool Placer::propose_span(Worker &w, int a, int r, bool need_mlab) {
   int x = px[a];
   int ylo = py[a], yhi = py[a];
+  // Parallel phase: a tile outside the worker's strip belongs to another
+  // worker, which may be changing it. Neither run may reach one: not read
+  // (the closure below decides whether the rng is drawn next), and not
+  // swapped (an empty LAB outside the strip carries no atom, so try_move's
+  // ownership check would not catch it; T1: the remaining 4-thread
+  // nondeterminism of docs/timing.md 5.1, row bands only).
+  auto inside = [&](int tx_, int ty_) {
+    return !w.par || (tx_ >= w.x0 && tx_ <= w.x1 && ty_ >= w.y0 && ty_ <= w.y1);
+  };
   // Closure under chains crossing the span.
   for (bool grow = true; grow;) {
     grow = false;
     for (int y = ylo; y <= yhi; y++) {
+      if (!inside(x, y))
+        return false;
       int l = m.lab_at(x, y);
       for (int z = 0; z < 10; z++) {
         int b = slot[size_t(l) * 10 + z];
@@ -2296,6 +2307,8 @@ bool Placer::propose_span(Worker &w, int a, int r, bool need_mlab) {
   w.mv.clear();
   w.span_pairs.clear();
   for (int y = ylo; y <= yhi; y++) {
+    if (!inside(x + dx, y + dy))
+      return false;
     int ls = m.lab_at(x, y), lt = m.lab_at(x + dx, y + dy);
     if (lt < 0)
       return false;
@@ -2345,6 +2358,11 @@ bool Placer::propose_chain_slots(Worker &w, int a, int r) {
     tslot[i] = chain_slot(tx, ty, z0, md, L, i);
     if (tslot[i] < 0)
       return false;
+    if (w.par) { // a slot in another worker's strip is not read (see propose_span)
+      const LabTile &t = m.labs[tslot[i] / 10];
+      if (t.x < w.x0 || t.x > w.x1 || t.y < w.y0 || t.y > w.y1)
+        return false;
+    }
     int b = ch[i];
     oslot[i] = loc[b] * 10 + pz[b];
     const LabTile &t = m.labs[tslot[i] / 10];

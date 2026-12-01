@@ -30,6 +30,12 @@ if(YOSYS AND INT_IVERILOG)
                            ENVIRONMENT "${INT_ENV}")
     endforeach()
   endforeach()
+  # T1: two builds with the same seed and 4 threads are byte-identical
+  # (a mid-size design, so the placer runs its parallel phases).
+  add_test(NAME int_det_mid_twice
+           COMMAND ${INT}/det_twice.sh $<TARGET_FILE:qcvfitter> ${INT_DESIGNS}/det_mid ${INT_WORK}/det_mid 1 4)
+  set_tests_properties(int_det_mid_twice PROPERTIES PASS_REGULAR_EXPRESSION "det det_mid seed 1 threads 4: PASS"
+                       TIMEOUT 900 ENVIRONMENT "${INT_ENV}")
   # drc must catch each corruption of a passing build (counter_leds above).
   add_test(NAME int_drc_negative
            COMMAND test_int drc-negative ${INT_WORK}/counter_leds/out counter_leds
