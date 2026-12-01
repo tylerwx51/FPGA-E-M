@@ -91,6 +91,7 @@ netlists.)
 | `qcv_arith_fold` self-check | every rewrite proven by exhaustive evaluation inside the pass (357 in d204602) |
 | `a1_e2e` (`tests/a1`) | `a1_area` through synthesis, build, drc, bitsim against the RTL (3,000 cycles, 0 differing), round trip: PASS; mutants `outreg-ce`, `dsp-sclr`, `truepol`, `fold` each FAIL bitsim |
 | prepack legality | every ALM of every netlist above re-read and legal |
+| `build.sh` (full ctest, after merging `qcvfitter` with the D2-D4 tiles) | 167 of 167 pass (2 opt-in tests skipped as designed: `b5_commits`, `f2a_bs_8703173_rtl`); `a1_e2e` 138 s, `a1_equiv` 5 s |
 
 
 ## 1. Where the gap was (d204602, before A1)
@@ -347,7 +348,7 @@ default) and the glue local. Per engine 889 → 795 ALMs.
 | `synth/flow.sh` | plugin load (`qcv_plugin`), `qcv_sumtree` + `addalu.v` before `alumacc`, `map_ffs` and `map_luts` written out with the passes, `QCV_A1_OFF`, `QCV_ABC_LUTS` |
 | `src/prepack/prepack.h`, `src/prepack/modpack.cc` | `PrepackOptions::module_local` (default -1: as `local`, so output unchanged unless set) |
 | `src/cmd/prepack.cc` | `--module-local on|off`, recorded in the pack's `meta options` |
-| `src/cmd/build.cc` | `--prepack-module-local on|off`, default off (kept modules dense), in the build report |
+| `src/cmd/build.cc` | `--prepack-module-local on|off`, default off (kept modules dense), in the build report; not passed to the `--tiles` path, which has its own `--tile-module-local` |
 | `docs/dsp.md` | open question 2 points here |
 
 New: `synth/qcv_area.cc`, `synth/addalu.v`, `synth/equiv_a1.sh`,
