@@ -282,22 +282,45 @@ struct Packer {
   // window LAB-legal, not only the ALM (K3: chains with two sync clears in
   // one window could not be placed). chain_of/chain_idx: per ALM.
   std::vector<int32_t> chain_of, chain_idx;
-  bool window_ok(const std::vector<int> &ch, size_t k, const ProtoAlm &p) {
+  // `base`: p before the register being added. A chain's window may exceed
+  // the LAB input limit with its adders alone (two variable operands per bit:
+  // the 22-bit curl sums of 8703173 have 39-41 inputs per 10 ALMs against
+  // build's 36), and then no register could join it, not even one fed by
+  // its own adder, which adds no input (T1: the curl's last two registers
+  // landed 1-3 rows away on every failing path). With a base, the register
+  // may join if the window stays legal with the limit raised to the
+  // window's input count without it, i.e. it adds no external input.
+  bool window_ok(const std::vector<int> &ch, size_t k, const ProtoAlm &p, const ProtoAlm *base = nullptr) {
+    auto fill = [&](const ProtoAlm &q, LabState &lab) {
+      size_t w0 = k / 10 * 10;
+      for (size_t j = w0; j < std::min(ch.size(), w0 + 10); j++) {
+        AlmResult r;
+        if (!check_alm(make_req(ctx, j == k ? q : alms[ch[j]]), r))
+          return false;
+        lab.add(r.sum);
+      }
+      if (k >= ch.size()) { // q is being appended
+        AlmResult r;
+        if (!check_alm(make_req(ctx, q), r))
+          return false;
+        lab.add(r.sum);
+      }
+      return true;
+    };
     LabState lab(false);
-    size_t w0 = k / 10 * 10;
-    for (size_t j = w0; j < std::min(ch.size(), w0 + 10); j++) {
-      AlmResult r;
-      if (!check_alm(make_req(ctx, j == k ? p : alms[ch[j]]), r))
-        return false;
-      lab.add(r.sum);
-    }
-    if (k >= ch.size()) { // p is being appended
-      AlmResult r;
-      if (!check_alm(make_req(ctx, p), r))
-        return false;
-      lab.add(r.sum);
-    }
-    return lab.legal();
+    if (!fill(p, lab))
+      return false;
+    if (lab.legal() || !base)
+      return lab.legal();
+    LabState lab0(false);
+    if (!fill(*base, lab0))
+      return false;
+    LabLimits lim;
+    if (lab0.ext_inputs() <= lim.ext_inputs)
+      return false; // the window was within the limit: the register breaks it
+    lim.ext_inputs = lab0.ext_inputs();
+    LabState lab2(false, lim);
+    return fill(p, lab2) && lab2.legal();
   }
   bool chain_window_ok(int ai, const ProtoAlm &p) {
     if (ai < 0 || ai >= int(chain_of.size()) || chain_of[ai] < 0)
@@ -320,9 +343,10 @@ struct Packer {
         int i = h * 2 + f;
         if (p.ff[i] >= 0)
           continue;
+        ProtoAlm before = p;
         p.ff[i] = int32_t(ff);
         p.ffpin[i] = false;
-        if (legal(p) && (!chain || window_ok(*chain, chain->size(), p))) {
+        if (legal(p) && (!chain || window_ok(*chain, chain->size(), p, &before))) {
           ff_done[ff] = 1;
           break;
         }
