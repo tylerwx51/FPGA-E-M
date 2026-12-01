@@ -67,10 +67,12 @@ design -save pre
 qcv_dsp_sclr
 qcv_ff_truepol
 $(cut $bb)
+techmap -map +/intel_alm/common/alm_sim.v t:MISTRAL_ALUT_ARITH
 opt_clean
 design -save gate
 design -load pre
 $(cut $bb)
+techmap -map +/intel_alm/common/alm_sim.v t:MISTRAL_ALUT_ARITH
 opt_clean
 design -save gold
 $(prove)

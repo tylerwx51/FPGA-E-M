@@ -30,7 +30,7 @@ log=$W/good/syn/yosys.log
 blog=$W/good/build.log
 need() { # need <what> <regex over the logs> <min>
   local n
-  n=$(grep -hoE "$2" "$log" "$blog" | grep -oE '[0-9]+' | head -1 || true)
+  n=$(grep -hoE "$2" "$log" "$blog" | grep -oE '(^|[ (])[0-9]+' | tr -dc '0-9\n' | head -1 || true)
   if [ -z "$n" ] || [ "$n" -lt "$3" ]; then echo "a1: missing: $1 (${n:-none} < $3)"; fail=1; else echo "a1: $1: $n"; fi
 }
 need "M10K blocks with output register" 'qcv_m10k_outreg: [0-9]+ blocks' 2
