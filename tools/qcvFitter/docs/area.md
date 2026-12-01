@@ -86,7 +86,7 @@ netlists.)
 |---|---|
 | `simcheck` d204602 hierarchical, final flow | `make test` PASS (ez, hx, hy, snapshots at 600 / half-res / 300, frame), `make test-live` PASS |
 | `simcheck` d204602 flat, final flow | `make test` PASS, `make test-live` PASS |
-| `simcheck` 8703173, ba384c5 | SIM_OTHER |
+| `simcheck` 8703173, ba384c5 (flat, final flow) | 8703173 `make test` PASS; ba384c5 `make test` PASS, `make test-live` PASS |
 | `synth/equiv_a1.sh` (formal) | d204602 `fdtd_engine`: register passes PASS (2,247 `$equiv`), adder fold PASS (4,283); `a1_area`: both PASS; each mutant fails the check of its pass (truepol, dsp-sclr: regs FAIL; fold: fold FAIL) |
 | `qcv_arith_fold` self-check | every rewrite proven by exhaustive evaluation inside the pass (357 in d204602) |
 | `a1_e2e` (`tests/a1`) | `a1_area` through synthesis, build, drc, bitsim against the RTL (3,000 cycles, 0 differing), round trip: PASS; mutants `outreg-ce`, `dsp-sclr`, `truepol`, `fold` each FAIL bitsim |
