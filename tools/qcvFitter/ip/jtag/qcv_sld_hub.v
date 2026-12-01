@@ -60,33 +60,40 @@ module qcv_sld_hub #(
     // ---- shadow TAP state machine (power-up in Test-Logic-Reset)
     localparam TLR = 0, RTI = 1, SDRS = 2, CDR = 3, SDR = 4, E1DR = 5, PDR = 6, E2DR = 7, UDR = 8,
                SIRS = 9, CIR = 10, SIR = 11, E1IR = 12, PIR = 13, E2IR = 14, UIR = 15;
-    reg [3:0] s = TLR;
-    always @(posedge tck)
+    reg [3:0] s = TLR, sn;
+    always @*
         case (s)
-            TLR:  s <= tms ? TLR : RTI;
-            RTI:  s <= tms ? SDRS : RTI;
-            SDRS: s <= tms ? SIRS : CDR;
-            CDR:  s <= tms ? E1DR : SDR;
-            SDR:  s <= tms ? E1DR : SDR;
-            E1DR: s <= tms ? UDR : PDR;
-            PDR:  s <= tms ? E2DR : PDR;
-            E2DR: s <= tms ? UDR : SDR;
-            UDR:  s <= tms ? SDRS : RTI;
-            SIRS: s <= tms ? TLR : CIR;
-            CIR:  s <= tms ? E1IR : SIR;
-            SIR:  s <= tms ? E1IR : SIR;
-            E1IR: s <= tms ? UIR : PIR;
-            PIR:  s <= tms ? E2IR : PIR;
-            E2IR: s <= tms ? UIR : SIR;
-            default: s <= tms ? SDRS : RTI;
+            TLR:  sn = tms ? TLR : RTI;
+            RTI:  sn = tms ? SDRS : RTI;
+            SDRS: sn = tms ? SIRS : CDR;
+            CDR:  sn = tms ? E1DR : SDR;
+            SDR:  sn = tms ? E1DR : SDR;
+            E1DR: sn = tms ? UDR : PDR;
+            PDR:  sn = tms ? E2DR : PDR;
+            E2DR: sn = tms ? UDR : SDR;
+            UDR:  sn = tms ? SDRS : RTI;
+            SIRS: sn = tms ? TLR : CIR;
+            CIR:  sn = tms ? E1IR : SIR;
+            SIR:  sn = tms ? E1IR : SIR;
+            E1IR: sn = tms ? UIR : PIR;
+            PIR:  sn = tms ? E2IR : PIR;
+            E2IR: sn = tms ? UIR : SIR;
+            default: sn = tms ? SDRS : RTI;
         endcase
+    always @(posedge tck) s <= sn;
+    // The state lines to the nodes and the hub's own asynchronous clear (tlr)
+    // come from a registered one-hot copy of the state (st_q[k] == (s == k)
+    // at all times), as in Quartus's hub (docs/jtag.md 3). A decode of the
+    // binary state is not glitch-free: RTI (0001) -> Select-DR-Scan (0010)
+    // can pass through 0000 = TLR while the bits settle, and as an async
+    // clear that pulse resets usr1 and the IR shadow in the middle of a scan
+    // (T1: the full-size 8703173 hub did not enumerate on the board while
+    // the zero-delay simulation of the same bitstream did; docs/board.md 7).
+    reg [15:0] st_q = 16'h0001;
+    always @(posedge tck) st_q <= 16'h0001 << sn;
     genvar g;
-    generate
-        for (g = 0; g < 16; g = g + 1) begin : g_st
-            assign st[g] = s == g;
-        end
-    endgenerate
-    wire tlr = s == TLR;
+    assign st = st_q;
+    wire tlr = st_q[TLR];
     wire to_udr = (s == E1DR || s == E2DR) && tms;   // the edge into Update-DR
     wire to_uir = (s == E1IR || s == E2IR) && tms;
 
