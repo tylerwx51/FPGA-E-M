@@ -111,9 +111,17 @@ hx_d)` as a **LUT ripple adder**, not a carry chain (section 3.2).
   the routed trees (sinks not yet routed count as zero); then
   `Sta::update_nets` on the nets the router changed. Every iteration up to
   `--timing-dense` (8), then every `--timing-every` (build: 4) and whenever
-  the routing is legal. Checked against a full analysis of the same routing
-  (`QCV_HOOK_CHECK=1`): the incremental WNS is within 14 ps of the full one
-  over 8 iterations of 8703173.
+  the routing is legal. **The analysis is a full one at every call**
+  (`--timing-full-every 1`, about 2-3 s with the delay cache warm). The
+  incremental update (`Sta::update_nets`) agreed with a full analysis to
+  14 ps over the first 8 iterations (`QCV_HOOK_CHECK=1`), but drifts while
+  nodes are overused (two nets on one routing node: resetting one net's
+  muxes changes the other's configuration without marking it): on 8703173
+  it reported −6.83 ns where a full analysis of the same routing gave
+  −13.16 ns, 8 updates later, and the router had steered by it for 400
+  iterations (final routed WNS −12.37 against −6.34 believed). Fixing
+  `update_nets` for overused routings is open; until then the hook does not
+  use it.
 - **Criticality per connection** (route sink): the worst slack over the
   netlist sink pins behind the route pin (`Sta::pin_slacks`, the matching of
   `sink_delay`, by ALM for exchangeable inputs), `c = (1 - (s - w)/(R - w))^2`

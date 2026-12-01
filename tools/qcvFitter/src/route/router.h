@@ -71,6 +71,10 @@ struct Options {
   int bb_margin_max = 12;   // grown by one each time a connection is rerouted for congestion
   int hot_radius = 0;       // also rip up connections through tiles within this distance of an overused node (-1: off)
   int hot_after = 4;        // from this iteration on; -1: from the first iteration whose overuse fell by less than hot_stall
+  float pres_crit = 0.9f;   // with timing: connections at least this critical see the present-congestion factor capped ...
+  float pres_crit_cap0 = 10.f; // ... at this after timing_dense iterations, growing by pres_crit_growth per iteration
+  float pres_crit_growth = 1.1f;
+  float hot_crit = 0.5f;    // with timing: connections at least this critical are not ripped up for hot tiles (only for overuse)
   float hot_frac = 1.0f;    // share of the hot-tile connections ripped up per iteration (by a hash of connection and iteration)
   float hot_stall = 0.2f;   // (hot_after -1) relative drop in overused nodes below which the overuse counts as stalled
   int timing_dense = 8;     // with a hook: every iteration up to this one, then every timing_every-th

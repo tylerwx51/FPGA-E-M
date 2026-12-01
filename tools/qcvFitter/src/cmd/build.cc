@@ -262,7 +262,7 @@ int cmd_build(int argc, char **argv) {
     // the overuse stalls.
     std::vector<std::string> a = {json, P + ".pack", P + ".place", "-o", P + ".route", "--threads", th, "--check",
                                   "--hot", "1", "--hot-after", "-1", "--max-iters", "500", "--timing", "--sdc", sdc,
-                                  "--timing-every", "4", "--margin", "6", "--margin-max", "8", "--crit-max-tail", "0.9"};
+                                  "--timing-every", "2", "--margin", "6", "--margin-max", "8"};
     for (auto &x : split_args(route_opt))
       a.push_back(x);
     if (int rc = run_cmd(cmd_route, "route", a, log)) {

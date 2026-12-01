@@ -208,12 +208,22 @@ int cmd_route(int argc, char **argv) {
       sta = val();
     else if (a == "--sdc")
       sdc_path = val();
+    else if (a == "--timing-full-every")
+      rto.full_every = atoi(val());
     else if (a == "--crit-exp")
       rto.crit_exp = float(atof(val()));
     else if (a == "--timing-every")
       ro.timing_every = atoi(val());
     else if (a == "--timing-dense")
       ro.timing_dense = atoi(val());
+    else if (a == "--pres-crit")
+      ro.pres_crit = float(atof(val()));
+    else if (a == "--pres-crit-cap")
+      ro.pres_crit_cap0 = float(atof(val()));
+    else if (a == "--pres-crit-growth")
+      ro.pres_crit_growth = float(atof(val()));
+    else if (a == "--hot-crit")
+      ro.hot_crit = float(atof(val()));
     else if (a == "--hot-frac")
       ro.hot_frac = float(atof(val()));
     else if (a == "--hot-stall")

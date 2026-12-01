@@ -65,10 +65,10 @@ bool StaRouteHook::update(int iter, const std::vector<route::NetResult> &nets, c
     // it: the incremental update drifts over hundreds of iterations (on
     // 8703173 it reported -6.3 ns where a full analysis of the same routing
     // gave -12.4), so it is re-anchored, and the drift is reported.
-    bool refresh = routed_ && (calls % 8) == 0;
+    bool refresh = routed_ && (o_.full_every <= 1 || (calls % o_.full_every) == 0);
     if (!routed_ || refresh) {
       int64_t inc_wns = routed_ ? sta_->worst_slack() : 0;
-      if (refresh) {
+      if (refresh && (o_.full_every > 1 || getenv("QCV_HOOK_CHECK"))) {
         std::vector<int32_t> ids;
         for (uint32_t i : changed)
           if (net_id_[i] >= 0)
@@ -80,7 +80,7 @@ bool StaRouteHook::update(int iter, const std::vector<route::NetResult> &nets, c
       sta_ = std::make_unique<sta::Sta>(nl_, pk_, pl_, &rf_, sdc_, dev_, so);
       sta_->build(*model_);
       sta_->analyse();
-      if (refresh && o_.verbose)
+      if (refresh && o_.verbose && (o_.full_every > 1 || getenv("QCV_HOOK_CHECK")))
         printf("route: timing refresh: incremental WNS %.3f ns, full analysis %.3f ns\n", double(inc_wns) / 1000,
                double(sta_->worst_slack()) / 1000);
       routed_ = true;
@@ -114,8 +114,12 @@ bool StaRouteHook::update(int iter, const std::vector<route::NetResult> &nets, c
     }
   if (wns == INT64_MAX)
     wns = 0;
-  const double w = double(std::min<int64_t>(0, wns));
-  const double span = std::max(1.0, double(sta_->crit_ref()) - w);
+  // Absolute scale (Q1): shifting by the WNS compressed everything when the
+  // WNS was very negative (at -20 ns a connection with +5 ns of slack got
+  // 0.14), and the router's end game then detoured connections that became
+  // critical a few iterations later.
+  const double w = 0;
+  const double span = std::max(1.0, double(sta_->crit_ref()));
   auto to_crit = [&](int64_t s) -> float {
     if (s == INT64_MAX)
       return 0.f;

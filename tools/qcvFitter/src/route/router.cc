@@ -251,7 +251,11 @@ private:
     return n.region < 0 || P.regions[size_t(n.region)].contains(g.x(v), g.y(v));
   }
   float node_cost(uint32_t v, float crit) const {
-    float cong = ctx.base_cost[g.type(v)] * (1.f + hist[v]) * (1.f + pres_fac * float(occ[v]));
+    // Critical connections see a capped present-congestion factor in the end
+    // game, so the non-critical users of a contested node are pushed off it
+    // first (docs/timing.md 2).
+    float pf = O.timing && crit >= O.pres_crit ? std::min(pres_fac, pres_crit_cap) : pres_fac;
+    float cong = ctx.base_cost[g.type(v)] * (1.f + hist[v]) * (1.f + pf * float(occ[v]));
     if (!O.timing)
       return cong;
     return (1.f - crit) * cong + crit * delay[v] * O.delay_norm;
@@ -281,6 +285,7 @@ private:
   std::vector<NetResult> snap;    // per net: the trees given to the timing hook
   bool hook_called = false;
   int cur_iter = 0;
+  float pres_crit_cap = 1e30f;
   void clear_force() {
     for (Conn &c : conns)
       c.force = false;
@@ -479,7 +484,10 @@ bool Router::congested(const Conn &c) const {
   if (c.sink == NO_ID || c.force)
     return true;
   const Net &n = nets[c.net];
-  bool hot_ok = !hot.empty();
+  // Critical connections are not ripped up for being near congestion, only
+  // for using an overused node: rerouted at high present cost they come back
+  // on detours (8703173: -6.2 -> -16.8 ns in 8 iterations).
+  bool hot_ok = !hot.empty() && !(O.timing && c.crit >= O.hot_crit);
   if (hot_ok && O.hot_frac < 1.f) {
     // Deterministic subset: a hash of the connection and the iteration.
     uint64_t h = (uint64_t(&c - conns.data()) + 1) * 0x9E3779B97F4A7C15ull ^ (uint64_t(cur_iter) * 0xC2B2AE3D27D4EB4Full);
@@ -849,6 +857,7 @@ Result Router::run() {
       printf("route: timing update before iteration 1: %.2f s\n", tsecs);
   }
   bool hot_on = false;
+  int legal_rounds = 0;
   size_t prev_over_count = 0;
   if (O.verbose)
     printf("route: %zu nets (%zu locked), %zu connections, %d threads\n", nets.size(),
@@ -1021,11 +1030,10 @@ Result Router::run() {
     bool due = it <= O.timing_dense || it % std::max(1, O.timing_every) == 0;
     if (use_hook && ((due && it <= O.timing_until) || legal)) {
       forced = timing_update(it, tsecs);
-      // Forced reroutes only while the present-congestion cost is moderate:
-      // later (and once legal) every node another net holds is out of reach
-      // and a ripped critical connection comes back on a detour (measured on
-      // 8703173: -8.3 -> -15.2 ns from three such rounds after convergence).
-      if (legal || it > O.timing_dense)
+      // With the capped present cost for critical connections (node_cost)
+      // they may be rerouted in the end game too; once legal, at most three
+      // such rounds.
+      if (legal && ++legal_rounds > 3)
         forced = 0, clear_force();
     }
     ist.timing_secs = tsecs;
@@ -1068,6 +1076,9 @@ Result Router::run() {
       for (Conn &c : conns)
         c.crit = std::min(c.crit, O.crit_max_tail);
     pres_fac = std::min(O.pres_max, pres_fac * O.pres_mult);
+    if (use_hook)
+      pres_crit_cap = it < O.timing_dense ? 1e30f
+                      : (it == O.timing_dense ? O.pres_crit_cap0 : pres_crit_cap * O.pres_crit_growth);
   }
 
   // Results.
