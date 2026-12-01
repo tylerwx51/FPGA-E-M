@@ -216,6 +216,8 @@ int cmd_route(int argc, char **argv) {
       ro.timing_every = atoi(val());
     else if (a == "--timing-dense")
       ro.timing_dense = atoi(val());
+    else if (a == "--crit-abs")
+      rto.crit_abs = true;
     else if (a == "--force-tail")
       ro.force_tail = true;
     else if (a == "--pres-crit")

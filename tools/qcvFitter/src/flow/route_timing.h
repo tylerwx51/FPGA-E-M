@@ -6,9 +6,9 @@
 // connection; after that it analyses the routed trees (unrouted sinks count
 // as zero delay), first in full, then incrementally (Sta::update_nets) for
 // the nets the router changed. Criticality of a sink with slack s:
-//   c = clamp(1 - s / R, 0, 1) ^ crit_exp
-// with R the largest setup relationship: every failing connection has 1,
-// one with a whole period of slack 0.
+//   c = clamp(1 - (s - w) / (R - w), 0, 1) ^ crit_exp
+// with w = min(0, worst slack over all clocks) and R the largest setup
+// relationship (crit_abs: w = 0, so every failing connection has 1).
 #pragma once
 
 #include "constraints/constraints.h"
@@ -43,6 +43,7 @@ struct RouteTimingOptions {
   // 1 = always full: with overused nodes (two nets on one routing node) the
   // incremental update drifts (8703173: -6.8 against -13.2 ns after 8 updates).
   int full_every = 1;
+  bool crit_abs = false;   // criticality on an absolute scale (see the file comment)
 };
 
 class StaRouteHook : public route::TimingHook {

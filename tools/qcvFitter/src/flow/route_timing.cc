@@ -114,12 +114,12 @@ bool StaRouteHook::update(int iter, const std::vector<route::NetResult> &nets, c
     }
   if (wns == INT64_MAX)
     wns = 0;
-  // Absolute scale (Q1): shifting by the WNS compressed everything when the
-  // WNS was very negative (at -20 ns a connection with +5 ns of slack got
-  // 0.14), and the router's end game then detoured connections that became
-  // critical a few iterations later.
-  const double w = 0;
-  const double span = std::max(1.0, double(sta_->crit_ref()));
+  // Relative to the WNS by default; --crit-abs: absolute (every failing
+  // connection at 1). The absolute scale halved TNS in the end game on
+  // 8703173 but slowed convergence (more connections near the cap, where
+  // congestion hardly counts); docs/timing.md 2.
+  const double w = o_.crit_abs ? 0.0 : double(std::min<int64_t>(0, wns));
+  const double span = std::max(1.0, double(sta_->crit_ref()) - w);
   auto to_crit = [&](int64_t s) -> float {
     if (s == INT64_MAX)
       return 0.f;
