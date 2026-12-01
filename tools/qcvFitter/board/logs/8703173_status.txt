@@ -43,3 +43,146 @@ Error: Quartus Prime Signal Tap was unsuccessful. 1 error, 0 warnings
     Error: Elapsed time: 00:00:00
     Error: Total CPU time (on all processors): 00:00:00
 make: *** [Makefile:50: status] Error 3
+### 2026-12-01T01:32:42-06:00 8703173 T1 seed 2 (new hub) sha256 b009abc785ae53aaff1a87d0bc3deb8112a269af296a6d8e6f9b3eb5c175c187
+board-test: t1/F2/fdtd2d sha256 b009abc785ae53aaff1a87d0bc3deb8112a269af296a6d8e6f9b3eb5c175c187: drc PASS 17 rules; bitsim.ok bs_8703173.sh   compare: PASS;run: unfit_dec test-64: PASS (simulation 321 s);
+board-test: loaded t1/F2/fdtd2d in 3.0s; HPS UART: FPGA reconfiguring: f2sdram ports held in reset|FPGA in user mode: bridge enabled|
+1) DE-SoC [1-10.3]
+  4BA00477   SOCVHPS
+  02D020DD   5CSEBA6(.|ES)/5CSEMA6/..
+    Design hash    00000000000000000000
+    + Node 00486E00  Source/Probe #0
+
+quartus_stp -t scripts/read_status.tcl
+hardware          : DE-SoC [1-10.3] / @2: 5CSEBA6(.|ES)/5CSEMA6/.. (0x02D020DD)
+raw probe         : 900001101201000001A4 -> 900001101201000001E0
+ADV7513 reg 0x42  : 0x90  (HPD=0, monitor sense=0)
+I2C NACKs         : 0
+init passes       : 1
+init_ok           : 1
+ADV7513 reg 0x3E  : 0x10  (detected VIC 4; 4 = 1280x720p60)
+ADV7513 reg 0x9E  : 0x12  (internal PLL locked=1)
+FDTD step_count   : 420 -> 480  (60 steps/s)
+quartus_stp -t scripts/read_status.tcl
+hardware          : DE-SoC [1-10.3] / @2: 5CSEBA6(.|ES)/5CSEMA6/.. (0x02D020DD)
+raw probe         : 9000011012010000032F -> 9000011012010000036B
+ADV7513 reg 0x42  : 0x90  (HPD=0, monitor sense=0)
+I2C NACKs         : 0
+init passes       : 1
+init_ok           : 1
+ADV7513 reg 0x3E  : 0x10  (detected VIC 4; 4 = 1280x720p60)
+ADV7513 reg 0x9E  : 0x12  (internal PLL locked=1)
+FDTD step_count   : 815 -> 875  (60 steps/s)
+### T1 c_old2 (sha256 bd7f99768b10e9f30c294177a0994858ff97bd93119173018a03fddc409c6083)
+board-test: t1/OLD2/fdtd2d sha256 bd7f99768b10e9f30c294177a0994858ff97bd93119173018a03fddc409c6083: drc PASS 17 rules (D11 waived: --allow-timing-fail); bitsim.ok bs_8703173.sh   compare: PASS;run: unfit_dec test-64: PASS (simulation 305 s);
+board-test: loaded t1/OLD2/fdtd2d in 3.0s; HPS UART: FPGA reconfiguring: f2sdram ports held in reset|FPGA in user mode: bridge enabled|
+1) DE-SoC [1-10.3]
+  4BA00477   SOCVHPS
+  02D020DD   5CSEBA6(.|ES)/5CSEMA6/..
+    Design hash    00000000000000000000
+    + Node 00486E00  Source/Probe #0
+1) DE-SoC [1-10.3]
+  4BA00477   SOCVHPS
+  02D020DD   5CSEBA6(.|ES)/5CSEMA6/..
+    Design hash    00000000000000000000
+    + Node 00486E00  Source/Probe #0
+quartus_stp -t scripts/read_status.tcl
+hardware          : DE-SoC [1-10.3] / @2: 5CSEBA6(.|ES)/5CSEMA6/.. (0x02D020DD)
+raw probe         : 90000110130100000409 -> 90000110130100000445
+ADV7513 reg 0x42  : 0x90  (HPD=0, monitor sense=0)
+I2C NACKs         : 0
+init passes       : 1
+init_ok           : 1
+ADV7513 reg 0x3E  : 0x10  (detected VIC 4; 4 = 1280x720p60)
+ADV7513 reg 0x9E  : 0x13  (internal PLL locked=1)
+FDTD step_count   : 1033 -> 1093  (60 steps/s)
+### T1 c_f2a (sha256 009de4b9edabddb6b1536b1115fb391a8c3d41933870ce83651682f261ab8c80)
+board-test: t1/F2A/fdtd2d sha256 009de4b9edabddb6b1536b1115fb391a8c3d41933870ce83651682f261ab8c80: drc PASS 17 rules (D11 waived: --allow-timing-fail); bitsim.ok bs_8703173.sh   compare: PASS;run: unfit_dec test-64: PASS (simulation 302 s);
+board-test: loaded t1/F2A/fdtd2d in 3.0s; HPS UART: FPGA reconfiguring: f2sdram ports held in reset|FPGA in user mode: bridge enabled|
+1) DE-SoC [1-10.3]
+  4BA00477   SOCVHPS
+  02D020DD   5CSEBA6(.|ES)/5CSEMA6/..
+1) DE-SoC [1-10.3]
+  4BA00477   SOCVHPS
+  02D020DD   5CSEBA6(.|ES)/5CSEMA6/..
+quartus_stp -t scripts/read_status.tcl
+------------------------------------------------
+ERROR: No In-System Sources and Probes instance was found.
+    while executing
+"start_insystem_source_probe -device_name $dev -hardware_name $hw"
+    (file "scripts/read_status.tcl" line 12)
+------------------------------------------------
+Error (23031): Evaluation of Tcl script scripts/read_status.tcl unsuccessful
+Error: Quartus Prime Signal Tap was unsuccessful. 1 error, 0 warnings
+    Error: Peak virtual memory: 458 megabytes
+    Error: Processing ended: Tue Dec  1 01:57:19 2026
+    Error: Elapsed time: 00:00:01
+    Error: Total CPU time (on all processors): 00:00:00
+make: *** [Makefile:50: status] Error 3
+### T1 d_8703173 (sha256 b009abc785ae53aaff1a87d0bc3deb8112a269af296a6d8e6f9b3eb5c175c187)
+board-test: t1/F2/fdtd2d sha256 b009abc785ae53aaff1a87d0bc3deb8112a269af296a6d8e6f9b3eb5c175c187: drc PASS 17 rules; bitsim.ok bs_8703173.sh   compare: PASS;run: unfit_dec test-64: PASS (simulation 321 s);
+board-test: loaded t1/F2/fdtd2d in 3.0s; HPS UART: FPGA reconfiguring: f2sdram ports held in reset|FPGA in user mode: bridge enabled|
+1) DE-SoC [1-10.3]
+  4BA00477   SOCVHPS
+  02D020DD   5CSEBA6(.|ES)/5CSEMA6/..
+    Design hash    00000000000000000000
+    + Node 00486E00  Source/Probe #0
+quartus_stp -t scripts/read_status.tcl
+hardware          : DE-SoC [1-10.3] / @2: 5CSEBA6(.|ES)/5CSEMA6/.. (0x02D020DD)
+raw probe         : 900001101201000001A4 -> 900001101201000001E0
+ADV7513 reg 0x42  : 0x90  (HPD=0, monitor sense=0)
+I2C NACKs         : 0
+init passes       : 1
+init_ok           : 1
+ADV7513 reg 0x3E  : 0x10  (detected VIC 4; 4 = 1280x720p60)
+ADV7513 reg 0x9E  : 0x12  (internal PLL locked=1)
+FDTD step_count   : 420 -> 480  (60 steps/s)
+quartus_stp -t scripts/read_status.tcl
+hardware          : DE-SoC [1-10.3] / @2: 5CSEBA6(.|ES)/5CSEMA6/.. (0x02D020DD)
+raw probe         : 900001101201000006B2 -> 900001101201000006EE
+ADV7513 reg 0x42  : 0x90  (HPD=0, monitor sense=0)
+I2C NACKs         : 0
+init passes       : 1
+init_ok           : 1
+ADV7513 reg 0x3E  : 0x10  (detected VIC 4; 4 = 1280x720p60)
+ADV7513 reg 0x9E  : 0x12  (internal PLL locked=1)
+FDTD step_count   : 1714 -> 1774  (60 steps/s)
+quartus_stp -t scripts/read_status.tcl 1
+hardware          : DE-SoC [1-10.3] / @2: 5CSEBA6(.|ES)/5CSEMA6/.. (0x02D020DD)
+raw probe         : 90000110120100003EB1 -> 9000011012010001547E
+ADV7513 reg 0x42  : 0x90  (HPD=0, monitor sense=0)
+I2C NACKs         : 0
+init passes       : 1
+init_ok           : 1
+ADV7513 reg 0x3E  : 0x10  (detected VIC 4; 4 = 1280x720p60)
+ADV7513 reg 0x9E  : 0x12  (internal PLL locked=1)
+FDTD step_count   : 16049 -> 87166  (71117 steps/s)
+quartus_stp -t scripts/read_status.tcl
+hardware          : DE-SoC [1-10.3] / @2: 5CSEBA6(.|ES)/5CSEMA6/.. (0x02D020DD)
+raw probe         : 9000011012010001F32B -> 90000110130100030914
+ADV7513 reg 0x42  : 0x90  (HPD=0, monitor sense=0)
+I2C NACKs         : 0
+init passes       : 1
+init_ok           : 1
+ADV7513 reg 0x3E  : 0x10  (detected VIC 4; 4 = 1280x720p60)
+ADV7513 reg 0x9E  : 0x13  (internal PLL locked=1)
+FDTD step_count   : 127787 -> 198932  (71145 steps/s)
+quartus_stp -t scripts/read_status.tcl 0
+hardware          : DE-SoC [1-10.3] / @2: 5CSEBA6(.|ES)/5CSEMA6/.. (0x02D020DD)
+raw probe         : 9000011012010003A806 -> 9000011012010003A842
+ADV7513 reg 0x42  : 0x90  (HPD=0, monitor sense=0)
+I2C NACKs         : 0
+init passes       : 1
+init_ok           : 1
+ADV7513 reg 0x3E  : 0x10  (detected VIC 4; 4 = 1280x720p60)
+ADV7513 reg 0x9E  : 0x12  (internal PLL locked=1)
+FDTD step_count   : 239622 -> 239682  (60 steps/s)
+quartus_stp -t scripts/read_status.tcl
+hardware          : DE-SoC [1-10.3] / @2: 5CSEBA6(.|ES)/5CSEMA6/.. (0x02D020DD)
+raw probe         : 9000011012010003A865 -> 9000011012010003A8A1
+ADV7513 reg 0x42  : 0x90  (HPD=0, monitor sense=0)
+I2C NACKs         : 0
+init passes       : 1
+init_ok           : 1
+ADV7513 reg 0x3E  : 0x10  (detected VIC 4; 4 = 1280x720p60)
+ADV7513 reg 0x9E  : 0x12  (internal PLL locked=1)
+FDTD step_count   : 239717 -> 239777  (60 steps/s)

@@ -1,0 +1,49 @@
+DE10-Nano shell: quartus, quartus_pgm, openFPGALoader, verilator, iverilog, gtkwave
+Check the board is visible with: jtagconfig
+1) DE-SoC [1-10.3]
+  4BA00477   SOCVHPS
+  02D020DD   5CSEBA6(.|ES)/5CSEMA6/..
+    Design hash    076A1FFD71F417BEFBA8
+    + Node 00406E00  Virtual JTAG #0
+    + Node 00406E01  Virtual JTAG #1
+    + Node 00486E00  Source/Probe #0
+
+quartus_stp -t scripts/read_status.tcl
+Info: *******************************************************************
+Info: Running Quartus Prime Signal Tap
+    Info: Version 25.1std.0 Build 1129 10/21/2025 SC Lite Edition
+    Info: Copyright (C) 2025  Altera Corporation. All rights reserved.
+    Info: Your use of Altera Corporation's design tools, logic functions 
+    Info: and other software and tools, and any partner logic 
+    Info: functions, and any output files from any of the foregoing 
+    Info: (including device programming or simulation files), and any 
+    Info: associated documentation or information are expressly subject 
+    Info: to the terms and conditions of the Altera Program License 
+    Info: Subscription Agreement, the Altera Quartus Prime License Agreement,
+    Info: the Altera IP License Agreement, or other applicable license
+    Info: agreement, including, without limitation, that your use is for
+    Info: the sole purpose of programming logic devices manufactured by
+    Info: Altera and sold by Altera or its authorized distributors.  Please
+    Info: refer to the Altera Software License Subscription Agreements 
+    Info: on the Quartus Prime software download page.
+    Info: Processing started: Tue Dec  1 01:01:42 2026
+Info: Command: quartus_stp -t scripts/read_status.tcl
+hardware          : DE-SoC [1-10.3] / @2: 5CSEBA6(.|ES)/5CSEMA6/.. (0x02D020DD)
+raw probe         : 003500212EB890000410120100212EB7 -> 003500212EF490000410120100212EF3
+ADV7513 reg 0x42  : 0x90  (HPD=0, monitor sense=0)
+I2C NACKs         : 0
+init passes       : 4
+init_ok           : 1
+scene             : 0  (slot; 0 double slit, 1 grating, 2-4 the 512 x 512 scenes)
+ADV7513 reg 0x3E  : 0x10  (detected VIC 4; 4 = 1280x720p60)
+ADV7513 reg 0x9E  : 0x12  (internal PLL locked=1)
+FDTD step_count   : 2174647 -> 2174707  (60 steps/s)
+DDR               : state idle, probe passed, maps loaded, 0 probe retries
+passes            : 2174648 -> 2174708  (60 passes/s, up to 32 steps each)
+Info (23030): Evaluation of Tcl script scripts/read_status.tcl was successful
+Info: Quartus Prime Signal Tap was successful. 0 errors, 0 warnings
+    Info: Peak virtual memory: 458 megabytes
+    Info: Processing ended: Tue Dec  1 01:01:43 2026
+    Info: Elapsed time: 00:00:01
+    Info: Total CPU time (on all processors): 00:00:00
+24M

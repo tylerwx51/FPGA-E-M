@@ -411,3 +411,124 @@ analysis in the loop: ~0.2 s per update on these designs).
    copies near their clusters) rather than a full re-placement.
 4. **Run time**: 30 min for the route of 8703173 against the 3 min target.
 5. **`Sta::update_nets` with overused routings** (section 2).
+
+## 7. T1: 8703173 after the area passes (1 Dec)
+
+Starting point (the merged tree, commit 76f7f17): 146 s build, pixel clock
+−0.733 ns, 11 failing endpoints; a second build with the same seed gave
+−1.075 ns (placement not reproducible).
+
+### 7.1 What the last endpoints were
+
+`sta --diag` of that build: three groups, all on the pixel clock.
+
+| group | endpoints | cause |
+|---|---:|---|
+| `m_w[0]` → decode LUTs → the 1,344-fanout broadcast (`…_ALUT5_E_Q[1]`) → the 22-bit curl sum of a far lane | 4 (−0.733 worst) | driver at (64,30)-(65,33) on the east edge, sinks over the whole die (centroid (36,35)): a 4.6 ns hop; plus an adjacent-column chain-to-chain hop routed at 2.07 ns (estimate 0.75) and a 1.0-1.3 ns hop from the sum's last adder to its register in another LAB |
+| `h6_b[1][504]` → `h7_b` | 6 (−0.044) | a fanout-1 connection inside one LAB routed through 17 wires, 5.18 ns (estimate 0.34) |
+| `e9_c[6]` → `e10_a[0]` | 1 (−0.240) | same: 2.99 ns inside one LAB |
+
+### 7.2 Placer race (determinism)
+
+In a row-band phase, `propose_span`'s target run (rows ty−k..ty) and its
+chain closure could reach LAB tiles of the next band. The closure read their
+slots (and decided from what it read whether the rng was drawn next), and
+an empty LAB there carried no atom, so `try_move`'s ownership check passed
+and `swap_labs` rewrote another worker's LAB state while that worker moved
+atoms into it. Both proposal functions now stop at the strip edge before
+reading. Result: seed 1 of 8703173 built twice (4 threads, full build) gives
+byte-identical `.place`, `.route` and `.rbf` (sha256 of the rbf identical);
+`int_det_mid_twice` checks the same on a 10,770-ALM design. No fallback
+(single thread) was needed; cost: none measurable (place 59-60 s as before).
+
+### 7.3 Router polish (`--polish N`, build 12)
+
+The two in-LAB detours above were left by the end game (every TD path into
+the LAB taken while the last overuse was resolved). After the routing is
+legal, polish rounds reroute critical connections (crit ≥ 0.7) whose delay
+fails the lookahead test (`slack_reroute`): first on free nodes only by
+delay; else through nodes of one non-critical net (net crit ≤ 0.5) whose
+connections through them are rerouted on free nodes and may each lose at
+most 3000·(1 − √crit) ps. Kept only if the connection gains ≥ 50 ps and
+every displaced connection found a path; else every net is restored. A
+timing update between rounds. Serial (deterministic).
+
+| placement | no polish | polish (mode 1 only) | polish (displacement, 0.5) |
+|---|---:|---:|---:|
+| merged-tree seed 1 (−0.733 before) | −0.733 | −0.729 | −0.743 (5 failing instead of 11; the in-LAB groups gone) |
+| a seed-1 placement after 7.4 | **−5.476** | | −1.725 (4 rounds) / −1.412 (12 rounds) |
+
+Allowing more critical victims (0.8) without a loss bound gave −4.1 ns
+(victims became the worst paths); with the bound, no better than 0.5.
+Cost: 18-224 s of route time per build (stops when a round gains nothing).
+
+### 7.4 Registers into over-limit chain windows (prepack)
+
+The curl sum's last two registers of every lane (128) sat outside their
+adder's ALM: the 22-bit sums have 39-41 external inputs per 10-ALM window
+from their adders alone (two variable operands per bit) against build's 36,
+and `window_ok` refused any register there, even one fed by its own adder,
+which adds no input. Now a register may join when the window with it is
+legal under the limit raised to the window's count without it. 8703173:
+33,195 → 33,289 ALMs on the hub-fixed netlist (33,323 before on the old
+one), 22,552 registers with their adder (was 21,400).
+
+Star weight (driver of a high-fanout critical net pulled to its sinks'
+box): `--star-weight 4` moved the broadcast driver from (65,33) to (45,38)
+and that placement from −0.672 to −0.290 ns, but over seeds 1-3 (with 7.4)
+it gave −1.460, −1.948, +0.139 ns: not better than seed noise, so the
+default stays 1. Placement with the routed `.sta` as criticalities
+(`--place-opt "--sta f"`): −0.954 against −0.672 for the same seed.
+
+### 7.5 Hold margin instead of a fast corner
+
+sta models slow 1100 mV 100 C. Mistral has fast-corner routing tables, but
+there are no fast cell delays (nextpnr's are the slow ones), so a fast
+corner would rest on a guessed cell scale. Instead D11 requires 300 ps of
+hold slack at the slow corner: Quartus's own fit of fdtd2d (qfit-base
+`sta.rpt`) loses 0.139-0.274 ns of worst hold slack per clock from slow
+100 C to fast −40 C (u_pll 0.256 → 0.117, clk50 0.368 → 0.168, TCK
+0.440 → 0.166). Our builds: 383-385 ps (pixel), 541-554 (TCK), 569-581
+(clk50).
+
+### 7.6 Final: hub-fixed netlist, build defaults, seeds 1-3
+
+`synth/run.sh` of 8703173 with the hub of docs/board.md 7.3 (`/tmp/t1/syn2`),
+`qcvfitter build … --threads 4 --seed S` (defaults: star 1, polish 12).
+Slack in ns (setup WNS / hold WHS), our sta.
+
+| seed | u_pll\|outclk[0] (13.468) | failing | clk50 | altera_reserved_tck | tck~fall | router iterations | route s | build s | drc |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| 1 | −2.456 / 0.383 | 21 | 9.494 / 0.574 | 14.846 / 0.541 | 15.093 / 14.330 | 28 | 127 | 215 | D11 fails (setup) |
+| 2 | **+0.054 / 0.383** | 0 | 9.922 / 0.581 | 14.320 / 0.547 | 14.806 / 13.346 | 26 | 198 | 286 | **17/17, no waiver** |
+| 3 | −4.913 / 0.385 | 168 | 9.612 / 0.569 | 15.193 / 0.554 | 15.094 / 12.076 | 52 | 344 | 433 | D11 fails (setup) |
+| 1 again | identical to seed 1 (byte for byte) | | | | | | | | |
+
+**Accept not met:** timing closes on 1 seed of 3. clk50 and TCK meet setup
+and hold with large margins on all seeds; hold ≥ 383 ps everywhere.
+
+**What the failing seeds fail on** (`sta --diag`): not the broadcast cone
+of 7.1 any more, but single connections the congestion end game left on
+long detours through the middle of the die (x 47-49, y 34-52), which polish
+cannot shorten because every node near them belongs to a critical net:
+
+- seed 1 (−2.456, 21 endpoints): `e9_c[29][18]`, (47,35) → (47,52), routed
+  6.98 ns against an estimate of 1.72 ns; 17 of the 21 endpoints.
+- seed 3 (−4.913, 168 endpoints): `disp_q[44]`, M10K (49,34) → (48,42),
+  11.93 ns against 1.43; then `src_f[*]` (fanout 64, 8.1 ns hops) and
+  `h6_a`/`h3_hx` connections near the same spot.
+
+This is item 1 of 6.3 (the end game in the congested centre), not
+modelling: the placeholder block arcs are not on these paths beyond the
+M10K's tCO (1.0 ns placeholder) on seed 3's worst one.
+
+### 7.7 Open
+
+1. The congested-centre end game (above): needs placement with less demand
+   in the middle (the broadcast and M10K address nets cross it) or a router
+   end game that keeps critical connections off detours while the last
+   overuse is resolved. The accept (3 seeds) is not met.
+2. Polish costs 18-224 s of route time; a candidate filter by real slack
+   (not crit, which is relative) would cut it.
+3. The LAB clock inversion for the falling-edge TCK domain (board.md 7.4).
+4. A fast-corner sta (needs fast cell delays); D11's 300 ps margin stands in.

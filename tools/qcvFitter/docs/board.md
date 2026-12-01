@@ -294,7 +294,7 @@ readable; PLL lock is shown only on LED3, which nobody looked at. No
 conclusion about function can be drawn, and none about timing-failing data
 paths was attempted.
 
-**What this does and does not say about the hub failure** (cause not found):
+**What this does and does not say about the hub failure** (cause not found here; found in T1, section 7.3):
 
 - It is not the TCK frequency: setup at 1 MHz has 500 ns.
 - It is not the clock-buffer arrangement as such: TCK on CMUXVG.42.81.0 and
@@ -337,3 +337,85 @@ original state.**
 - `tests/brd.cmake`: `brd_expected_*` (the RTL still gives the expected
   values), `brd_e2e_*` (build + proof, no board), `brd_judge` (the recorded
   readings still pass the checks).
+
+## 7. T1: commit 8703173 runs on the board (1 Dec)
+
+### 7.1 Procedure and loads
+
+Board state recorded first (`board/logs/baseline_t1.txt`): the user's
+design, hash 076A1FFD71F417BEFBA8, Virtual JTAG #0/#1, Source/Probe #0,
+`make status` init_ok 1, 0 NACKs, 0x3E 0x10, 0x9E 0x12, 60 steps/s, DDR maps
+loaded, cable clock 24M. No web server or other Quartus process running.
+Every load through `scripts/board-test.sh` (drc rerun, `bitsim.ok` for the
+exact sha256), in `board/logs/loads.log`; readings in
+`board/logs/8703173_status.txt`, `blk_jtag.txt`, `brd_regs.txt`.
+
+| # | Design | sha256 (first 16) | drc | Proof | Read back | Result |
+|---|---|---|---|---|---|---|
+| a1 | `blk_jtag`, rebuilt with today's flow (new hub) | 1ee0323643968e72 | 17/17 | e2e + TDO streams 206 + 637 scans identical | hub, S/P #0, instance `0 4 80 STAT`, constants, all source writes read back, count rates 50/300/550/800 M/s | **pass** |
+| a2 | `brd_regs`, rebuilt | 1e810aec1477a506 | 17/17 | e2e | every signature = simulation, nbad 0 | **pass** |
+| b | 8703173 seed 2 (new hub) | b009abc785ae53aa | **17/17, no waiver** | pin-level harness, 64 steps: PASS | hash 0, S/P #0; `make status`: init_ok 1, NACKs 0, 0x42 0x90, 0x3E 0x10 (VIC 4), 0x9E 0x12 (PLL locked), step_count 420 → 480 (60/s) | **pass** |
+| c1 | 8703173 seed 2, **old hub** netlist (A/B) | bd7f99768b10e9f3 | 17/17, D11 waived (−1.016 ns) | pin-level harness: PASS | hash 0, S/P #0; init_ok 1, 0 NACKs, 0x9E 0x13, 60 steps/s | **pass** |
+| c2 | the F2a bitstream of section 5, reloaded | 009de4b9edabddb6 | 17/17, D11 waived | pin-level harness rerun today: PASS | **no hash, no nodes**, `make status`: no S/P instance (as on 30 Nov) | **fail, reproduced** |
+| d | 8703173 seed 2 again | b009abc785ae53aa | 17/17 | as b | 60 steps/s over 20 s (1714 → 1774); `make turbo TURBO=1`: 71,117 and 71,145 steps/s; TURBO=0: 60/s; init_ok 1, 0 NACKs all along | **pass** |
+| r | restore: `make program` of the user's checkout | .sof 827359754de88448 | n/a | n/a | hash 076A1FFD71F417BEFBA8, VJTAG #0 #1, S/P #0; init_ok 1, 0 NACKs, 60 steps/s, DDR maps loaded; JtagClock 24M | **restored** |
+
+The first attempt at b was refused by the gate (the build report names its
+netlist by a relative path; nothing was loaded; `--netlist` given after).
+
+### 7.2 Against the model
+
+- Probe over time: step_count advances by exactly 60 per second at the
+  board's switch setting (one step per 720p60 frame, as the RTL and the
+  user's design); with the turbo source bit, 71,1xx steps per second, i.e.
+  about 1,044 pixel clocks per step for the 1,024-word field (74.25 MHz /
+  71,131). init_ok 1, init_count 1, no NACKs; ADV7513 0x3E = 0x10 (it
+  detects VIC 4, 1280x720p60, from our video timing), 0x9E = 0x12/0x13
+  (its PLL locked). 0x42 = 0x90 (HPD 0, no monitor sensed), the same as the
+  user's design reads on this board; the simulation's 0x60 models a monitor.
+- The fields themselves: 8703173 exposes no field over JTAG (the live view
+  came later), so the fields are checked only in the pin-level simulation of
+  this exact bitstream (Ez, Hx, Hy after 64 steps bit-identical to the
+  NumPy model). The HDMI picture cannot be checked by machine; nobody looked
+  at a monitor.
+
+### 7.3 Cause of the hub failure of section 5
+
+The rewritten hub (docs/jtag.md 3) kept its TAP state in a 4-bit binary
+register and cleared the IR shadow, `usr0` and `usr1` asynchronously with
+`tlr = (s == TLR)`, a LUT decode of that register. In the F2a bitstream the
+decode was split over two LUTs nine columns apart (hub spread over x 71-88):
+`s[3]` reached the final LUT at 1.35 ns, the `s[0]|s[1]` term after about
+2.5-3 ns (`sta --diag`, routed delays). On every Update-DR → Run-Test/Idle
+transition (1000 → 0001) the decode therefore reads 0000 = TLR for about
+1.3 ns, an asynchronous clear of `usr1`/`usr0` after each DR scan: the
+enumeration's USER0 scans then reach no node, at any TCK frequency.
+Zero-delay simulation cannot show it and sta does not analyse hazards on
+asynchronous clears. In the working old-hub build (c1) the decode is one
+LUT next to the state register, its inputs arriving within 0.18 ns, and the
+1000 → 0001 race is 13 ps wide; the hub there is compact (x 64-66).
+
+The evidence: c2 fails again today (the failure belongs to that bitstream,
+not to the board's state); c1 (same hub RTL, other placement) works; the
+skew numbers above. It is not a hardware proof on one placement with only
+the hub changed (that netlist change moves the placement). The fix removes
+the hazard by construction: the state lines and `tlr` come from a
+registered one-hot copy of the state, as in Quartus's hub; in the 8703173
+netlist every asynchronous clear is now a register output, a register
+through an inverter, or the PLL's `locked` (b works).
+
+### 7.4 TCK as Quartus does it
+
+Decoded from `qfit-base/base.rbf` (Quartus's fit of the HPS-era fdtd2d):
+TCK leaves CTRL(0,2) through general routing (H3, H14, V4, V2, TD) to
+`CMUXVG.42.0:CLKIN.1`, one global network, as ours (we use CMUXVG.42.81.0).
+The hub's TDO register sits at LAB(1,2), next to CTRL, and is clocked by the
+LAB's own clock-line inversion (`CLK1_INV = 1` on `CLKB`). Ours makes the
+inverted TCK with a LUT inverter onto a second global (CMUXVG.42.0.3) and
+places the TDO register with the hub. **Not changed**: the construction
+works on silicon in every design here (blk_jtag, all BRD designs, and
+8703173 now), the falling-edge domain has 12-15 ns of setup and hold slack
+in our model, and its extra insertion delay only matters against half a TCK
+period. Doing it Quartus's way needs the LAB line model to carry an
+inversion (alm lines, physmap, asm's CLKn_INV, sta's falling-edge capture):
+open, a quality item.

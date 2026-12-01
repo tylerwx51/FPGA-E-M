@@ -742,3 +742,63 @@ What they cannot prove, and what a person should check first:
   to MLAB (board finding); d204602 does not need it.
 - MLAB memory and the HPS through the open flow rest on decode and
   simulation, not on the board.
+
+## 10. Commit 8703173 to the board (work package T1, 1 Dec)
+
+Results per acceptance check, slack per seed and the board: docs/timing.md 7
+and docs/board.md 7. What changed in the flow:
+
+### 10.1 bitsim field map (`bitsim/m10k_fields.py map`)
+
+The A1 area passes move the registers after the field memories into the
+M10K output registers (`qcv_m10k_outreg`), so `u_core.u_ez.ra` no longer
+exists and the map stopped ("no 1280-bit net"). The map now finds the cells
+by name (`<memory>.mem.<i>.0.0`, `MISTRAL_M10K` or `QCV_M10K`; read data on
+`B1DATA`, `B_DATA` or `A_RDATA`, whichever is connected) and takes the bit
+order (1) from any named net of exactly `width` bits whose bits are the
+cells' read-data bits (today `u_core.ez_qa`, on the F2a netlist
+`u_core.u_ez.ra`), else (2) from the lane order, lane j of cell i = bit
+i·DBITS + j. Where both exist they must agree (they do on both netlists);
+the log says which was used. On the F2a netlist the map is identical to the
+old one.
+
+### 10.2 Placer race (row bands)
+
+`propose_span` and `propose_chain_slots` stop at the worker's strip edge
+before reading anything there (docs/timing.md 7.2). Test
+`int_det_mid_twice` (slow label): `tests/designs/det_mid` (10,770 ALMs,
+160 carry chains of 20 ALMs, so 4 workers and spans near strip edges)
+built twice, seed 1, 4 threads; `.place` (without its source-path line),
+`.route`, `.rbf` identical.
+
+### 10.3 Router polish (`route --polish N`, build 12)
+
+After the routing is legal: rounds of rerouting critical connections by
+delay on free nodes, or through nodes of one non-critical net that is then
+rerouted on free nodes with a bounded loss; kept only where the connection
+gains; serial (docs/timing.md 7.3).
+
+### 10.4 prepack: registers into over-limit chain windows
+
+A register fed by its own adder may join a chain window whose adders alone
+exceed the LAB input limit, if it adds no input (docs/timing.md 7.4).
+
+### 10.5 JTAG hub: no decoded async clear
+
+The hub's TAP state lines and its `tlr` asynchronous clear come from a
+registered one-hot copy of the state instead of a LUT decode of the binary
+state (docs/board.md 7.3, docs/jtag.md 3). All asynchronous clears in the
+8703173 netlist are now register outputs, a register through an inverter,
+or the PLL's `locked`.
+
+### 10.6 drc D11 hold margin
+
+Hold slack at sta's slow corner must be at least 300 ps (docs/timing.md
+7.5); setup unchanged.
+
+### 10.7 Tests: `fast` and `slow` labels
+
+`build.sh` runs the `fast` label by default (about 8 minutes serially:
+unit tests under ~10 s and one end-to-end design per block type),
+`build.sh --all` everything. The list of slow tests and the reasoning are in
+`tests/CMakeLists.txt` (last block); a new test is fast unless listed there.

@@ -210,6 +210,12 @@ what each package needs as test input:
   relaxed carry-chain rules matter more (26–35% fewer LABs); splitting under
   congestion works (routing feedback from a 40-input placement); a global
   36-input limit is as good where it fits.
+- **T1 (1 Dec, docs/board.md 7, timing.md 7):** 8703173 runs on the board:
+  hub enumerates, init_ok 1, 0 NACKs, step count 60/s (71k/s turbo); cause
+  of the earlier hub failure: a LUT-decoded TLR async clear in the rewritten
+  hub (glitch), now registered. Builds reproducible (placer race fixed).
+  Timing met on 1 of 3 seeds (+0.054 ns; others -2.5 / -4.9 ns from the
+  congested-centre end game).
 - **Running:** Q1 (timing closure on 8703173, now including the JTAG clock and
   hold), F2c (MLAB memory and HPS through the flow; d204602 end to end in
   simulation).

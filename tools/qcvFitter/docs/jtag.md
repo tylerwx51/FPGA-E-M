@@ -80,7 +80,11 @@ splits on control signals (`--fix` cofactors). The structure that came out:
 
 - **Shadow TAP**: one-hot state machine on TMS (Test-Logic-Reset stored
   inverted, power-up in TLR) plus a 3-bit counter forcing TLR after five
-  TMS=1. qcvFitter uses a binary state machine: same states, same cycle.
+  TMS=1. qcvFitter uses a binary state machine: same states, same cycle; since T1
+  the state lines and TLR (an asynchronous clear of the IR shadow and the
+  USER0/USER1 latches) come from a registered one-hot copy of it, as in
+  Quartus's hub: a LUT decode of the binary state can pulse through TLR on
+  a transition such as RTI -> Select-DR-Scan (docs/board.md 7.3).
 - **IR shadow**: a 10-bit shift register in Shift-IR, cleared in TLR; USER0
   (0x00C) and USER1 (0x00E) latched on the edge into Update-IR.
 - **Virtual IR** (USER1 data register): `{address (AW bits), instruction

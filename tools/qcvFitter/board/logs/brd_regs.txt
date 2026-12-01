@@ -24,3 +24,29 @@ PASS KEY[0] released, as read                 read 3                            
 PASS KEY[0]-cleared counter runs (per window) read 1024                         expected 1024
 PASS switches as read (information)           read 0                            expected any
 board brd_regs: PASS
+### 2026-12-01T01:31:34-06:00 brd_regs sha256 1e810aec1477a506be2660849eac0e9722e94245f151f2b2e93c846ca6e3bccb
+R jtagconfig 1) DE-SoC [1-10.3]
+R jtagconfig   4BA00477   SOCVHPS
+R jtagconfig   02D020DD   5CSEBA6(.|ES)/5CSEMA6/..
+R jtagconfig     Design hash    00000000000000000000
+R jtagconfig     + Node 00486E00  Source/Probe #0
+R jtagconfig 
+R hardware {DE-SoC [1-10.3]} {@2: 5CSEBA6(.|ES)/5CSEMA6/.. (0x02D020DD)}
+R sp_instance {0 1 198 BRD}
+R probe_a0 2C00625DC00027F404A5096089AFFBE4D9D76940003FC10030
+R probe_b0 2C0041D8800027F404A5096089AFFBE4D9D76940003FC10030
+PASS hub lists Source/Probe #0                read + Node 00486E00  Source/Probe #0 expected Source/Probe #0
+PASS magic                                    read b001                         expected b001
+PASS windows advance (2 s apart)              read 35191 -> 1890                expected changes
+PASS windows differing from the previous (nbad) read 0                            expected 0
+PASS res_ff = simulation                      read 9fd01294                     expected 9fd01294
+PASS res_carry = simulation                   read 258226bf                     expected 258226bf
+PASS res_lut = simulation                     read ef93675d                     expected ef93675d
+PASS pu_a = simulation                        read a5                           expected a5
+PASS pu_0 = simulation                        read 0                            expected 0
+PASS pu_f = simulation                        read ff                           expected ff
+PASS pu_x (no initial value) = 0              read 0                            expected 0 (flow convention; RTL: X)
+PASS KEY[0] released, as read                 read 3                            expected bit 0 = 1
+PASS KEY[0]-cleared counter runs (per window) read 1024                         expected 1024
+PASS switches as read (information)           read 0                            expected any
+board brd_regs: PASS
