@@ -78,11 +78,21 @@ class Design:
             return self.memo[name]
         m = self.mods[name]
         cells, nets = m.get("cells", {}), m.get("netnames", {})
-        nums = sorted({int(x) for k in list(cells) + list(nets) for x in AUTO.findall(k)})
-        rank = {v: i for i, v in enumerate(nums)}
+        # Ranks per name family (the text since the previous '$'): Yosys's
+        # counters are global, so "$procmux$21" in one instance is
+        # "$procmux$19" in an identical one; one rank over all numbers keeps
+        # them apart when other families' numbers interleave (D2).
+        def fam(k, mo):
+            return k[k.rfind("$", 0, mo.start()) + 1:mo.start()]
+
+        nums = {}
+        for k in list(cells) + list(nets):
+            for mo in AUTO.finditer(k):
+                nums.setdefault(fam(k, mo), set()).add(int(mo.group(1)))
+        rank = {f: {v: i for i, v in enumerate(sorted(ns))} for f, ns in nums.items()}
 
         def rn(k):
-            return AUTO.sub(lambda mo: "$%d" % rank[int(mo.group(1))], k)
+            return AUTO.sub(lambda mo: "$%d" % rank[fam(k, mo)][int(mo.group(1))], k)
 
         bitname = {}
         for wn, w in sorted(((rn(k), v) for k, v in nets.items()), key=lambda e: e[0]):

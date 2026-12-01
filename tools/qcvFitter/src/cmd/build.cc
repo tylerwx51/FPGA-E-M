@@ -19,6 +19,7 @@
 #include "formats/pack.h"
 #include "formats/place.h"
 #include "netlist/netlist.h"
+#include "tile/flow.h"
 #include "util/text.h"
 
 #include <algorithm>
@@ -37,7 +38,9 @@ const char *kUsage =
     "usage: qcvfitter build <netlist.json> --qsf f --sdc f -o <outdir> [--name N] [--seed N] [--threads N]\n"
     "                       [--pins quartus.pin] [--io-banks B,..] [--place-opt \"ARGS\"] [--route-opt \"ARGS\"]\n"
     "                       [--lab-inputs N] [--prepack-local on|off] [--prepack-module-local on|off] [--allow-timing-fail]\n"
-    "                       [--shell f.shell] [--qsys soc_system.qsys]\n";
+    "                       [--shell f.shell] [--qsys soc_system.qsys]\n"
+    "                       [--tiles [--tile-cache dir] [--tile-fill F] [--tile-max N] [--tile-only M] [--tile-jobs N]\n"
+    "                                [--tile-period ns] [--tile-seed N] [--tile-iters N] [--tile-module-local on|off]]\n";
 
 std::vector<std::string> split_args(const std::string &s) {
   std::vector<std::string> v;
@@ -65,6 +68,23 @@ int run_cmd(int (*fn)(int, char **), const std::string &name, std::vector<std::s
   int rc;
   try {
     rc = fn(int(args.size()), av.data());
+  } catch (const Error &e) {
+    fprintf(stderr, "qcvfitter %s: %s\n", name.c_str(), e.what());
+    rc = 1;
+  }
+  fflush(stdout);
+  log.push_back({name, rc, t.secs(), peak_rss_mib()});
+  return rc;
+}
+
+// D2-D4 (docs/tiles.md 5): a step that is a library call, logged like a stage.
+template <class F> int run_fn(const std::string &name, F fn, std::vector<Stage> &log) {
+  printf("\n== build: %s\n", name.c_str());
+  fflush(stdout);
+  Timer t;
+  int rc;
+  try {
+    rc = fn();
   } catch (const Error &e) {
     fprintf(stderr, "qcvfitter %s: %s\n", name.c_str(), e.what());
     rc = 1;
@@ -134,6 +154,8 @@ int cmd_build(int argc, char **argv) {
   // A1 (docs/area.md): kept modules (D1) packed dense; dense packing cannot glue
   // two instances together, and it saves about 10% of each engine's ALMs
   bool prepack_module_local = false;
+  bool tiles = false;        // design D: kept modules fitted once per class and stamped (docs/tiles.md)
+  tile::BuildOptions topt;
   for (int i = 0; i < argc; i++) {
     std::string a = argv[i];
     auto val = [&]() -> std::string {
@@ -169,6 +191,13 @@ int cmd_build(int argc, char **argv) {
       shell = val();
     else if (a == "--qsys")
       qsys = val();
+    else if (a == "--tiles")
+      tiles = true;
+    else if (a.rfind("--tile-", 0) == 0) {
+      std::string v = val();
+      if (!tile::parse_option(a, v, topt))
+        throw Error("build: unknown option " + a);
+    }
     else if (a == "--prepack-local") {
       std::string v = val();
       if (v != "on" && v != "off")
@@ -204,7 +233,7 @@ int cmd_build(int argc, char **argv) {
                     (shell.empty() ? "" : "\nshell " + shell + "\nqsys " + qsys) + "\nseed " +
                     std::to_string(seed) + "\nlab-inputs " + std::to_string(lab_inputs) +
                     "\nprepack-local " + (prepack_local ? "on" : "off") +
-                    "\nprepack-module-local " + (prepack_module_local ? "on" : "off") + "\n";
+                    "\nprepack-module-local " + (prepack_module_local ? "on" : "off") + "\n" + (tiles ? "tiles on\n" : "");
     for (auto &s : log) {
       char b[160];
       snprintf(b, sizeof b, "stage %-8s rc %d  %7.2f s  peak %6.0f MiB\n", s.name.c_str(), s.rc, s.secs, s.rss);
@@ -243,10 +272,19 @@ int cmd_build(int argc, char **argv) {
       return finish(1);
     }
   }
-  // 1. prepack
-  if (int rc = run_cmd(cmd_prepack, "prepack",
-                       {json, "--qsf", qsf, "-o", P + ".pack", "--local", prepack_local ? "on" : "off",
-                        "--module-local", prepack_module_local ? "on" : "off"}, log)) {
+  // 1. prepack (with --tiles: pack, floorplan, tile fits, stamps; docs/tiles.md 5)
+  if (tiles) {
+    if (topt.cache.empty())
+      topt.cache = out + "/tiles";
+    topt.threads = threads;
+    topt.glue_local = prepack_local;
+    if (int rc = run_fn("tiles", [&] { return tile::prepare(json, qsf, P, topt); }, log)) {
+      failed = "tiles";
+      return finish(rc);
+    }
+  } else if (int rc = run_cmd(cmd_prepack, "prepack",
+                              {json, "--qsf", qsf, "-o", P + ".pack", "--local", prepack_local ? "on" : "off",
+                               "--module-local", prepack_module_local ? "on" : "off"}, log)) {
     failed = "prepack";
     return finish(rc);
   }
@@ -261,6 +299,8 @@ int cmd_build(int argc, char **argv) {
       a.insert(a.end(), {"--pins", pins});
     if (!banks.empty())
       a.insert(a.end(), {"--io-banks", banks});
+    if (tiles)
+      a.insert(a.end(), {"--fixed", P + ".fixed.place"});
     for (auto &x : split_args(place_opt))
       a.push_back(x);
     if (int rc = run_cmd(cmd_place, "place", a, log)) {
@@ -332,7 +372,12 @@ int cmd_build(int argc, char **argv) {
                                   "--hot", "1", "--max-iters", "500"};
     for (auto &x : split_args(route_opt))
       a.push_back(x);
-    if (int rc = run_cmd(cmd_route, "route", a, log)) {
+    if (tiles) {
+      if (int rc = run_fn("route", [&] { return tile::route(json, P, topt); }, log)) {
+        failed = "route";
+        return finish(rc);
+      }
+    } else if (int rc = run_cmd(cmd_route, "route", a, log)) {
       failed = "route";
       return finish(rc);
     }

@@ -449,8 +449,22 @@ int Router::route_conn(Conn &c, Searcher &S, const BB &limit) {
       S.set_flag(e.first, F_TREE);
   int ntarg = 0;
   for (uint32_t t : c.cands) {
-    if (in_tree(t))
+    if (in_tree(t)) {
+      // D3 (docs/tiles.md 3): a node sink with one candidate that is not a
+      // block input (a tile's boundary pin) that the net's tree already
+      // passes through is reached; count it like a routed path so rip-up
+      // stays consistent.
+      if (c.cands.size() == 1 && !g.is_leaf(t)) {
+        for (uint32_t x = t; x != NO_ID;) {
+          TreeEnt &te = n.tree[x];
+          te.ref++;
+          x = te.parent;
+        }
+        c.sink = t;
+        return 1;
+      }
       continue; // taken by another sink of this net
+    }
     S.set_flag(t, F_TARGET);
     for (const uint32_t *q = g.fi_begin(t); q != g.fi_end(t); q++)
       S.set_flag(*q, F_SRC);
