@@ -41,7 +41,7 @@ const char *usage =
     "  --sta f                  net criticalities (else the built-in estimate)\n"
     "  --cong f                 router feedback: 'tile X Y V' / 'node NAME [V]' / 'lab X Y inputs|alms|dinputs|dalms N' lines\n"
     "  --caps-out f             write the per-tile caps in force ('lab' lines of --cong, resolved)\n"
-    "  --inner F --t0 F --t0-acc F --rlim F --timing-weight F --crit-exp F --cong-weight F --cong-target F --lab-swap F --qp-rounds N --qp-growth F --qp-hier\n"
+    "  --inner F --t0 F --t0-acc F --rlim F --timing-weight F --crit-exp F --star-weight F --star-fanout N --cong-weight F --cong-target F --lab-swap F --qp-rounds N --qp-growth F --qp-hier\n"
     "  --global best|mincut|qp  start: both, the one with the lower HPWL (default); min-cut global placement; quadratic\n"
     "  --gp-leaf N --gp-slack F --gp-fill F --gp-min-fill F   min-cut leaf area, fill slack, maximum and minimum fill\n"
     "  --quench-only            greedy pass only (with --fixed --refine)\n"
@@ -183,6 +183,10 @@ int cmd_place(int argc, char **argv) {
       opt.timing_weight = num();
     else if (a == "--crit-exp")
       opt.crit_exp = num();
+    else if (a == "--star-weight")
+      opt.star_weight = num();
+    else if (a == "--star-fanout")
+      opt.star_fanout = int(num());
     else if (a == "--cong-weight")
       opt.cong_weight = num();
     else if (a == "--cong-target")

@@ -193,6 +193,8 @@ private:
   std::vector<BB> bb;
   std::vector<double> ncost;
   std::vector<float> crit, wfac;
+  std::vector<int32_t> pdrv;          // placement net -> atom of its driver, -1
+  std::vector<float> wstar;           // star cost weight per net (Options::star_weight)
   std::vector<int32_t> hp;
   double total = 0;
   double cur_exp = 1;
@@ -292,7 +294,7 @@ private:
   void revert(Worker &w);
   // ---- cost
   void bb_full(int n, BB &b, const Worker *w = nullptr) const;
-  double net_cost(int n, const BB &b) const;
+  double net_cost(int n, const BB &b, const Worker *w = nullptr) const;
   void recompute_all();
   void update_crit();
   void update_penalty();
@@ -1829,11 +1831,19 @@ void Placer::bb_full(int n, BB &b, const Worker *w) const {
   }
 }
 
-double Placer::net_cost(int n, const BB &b) const {
+double Placer::net_cost(int n, const BB &b, const Worker *w) const {
   int h = (b.x1 - b.x0) + (b.y1 - b.y0);
   if (h == 0)
     return 0;
   double c = double(wfac[n]) * h;
+  if (!wstar.empty() && wstar[n] > 0) {
+    int d = pdrv[n];
+    int dx = px[d], dy = py[d];
+    if (w && w->par && owner[d] != w->id) // another worker's atom: the phase snapshot (as bb_full)
+      dx = snx[d], dy = sny[d];
+    int ex = std::max(dx - b.x0, b.x1 - dx), ey = std::max(dy - b.y0, b.y1 - dy);
+    c += double(wstar[n]) * (ex + ey);
+  }
   if (o.cong_weight > 0 && !pen_ps.empty()) {
     size_t H1 = size_t(m.H) + 1;
     auto P = [&](int x, int y) { return pen_ps[size_t(x) * H1 + y]; };
@@ -1849,6 +1859,12 @@ void Placer::recompute_all() {
   wfac.resize(nn);
   for (size_t n = 0; n < nn; n++)
     wfac[n] = m.q[n] * float(1.0 + o.timing_weight * std::pow(double(crit[n]), cur_exp));
+  if (o.star_weight > 0 && pdrv.size() == nn) {
+    wstar.assign(nn, 0.f);
+    for (size_t n = 0; n < nn; n++)
+      if (pdrv[n] >= 0 && int(m.np_begin[n + 1] - m.np_begin[n]) >= o.star_fanout)
+        wstar[n] = float(o.star_weight * o.timing_weight * std::pow(double(crit[n]), cur_exp));
+  }
   total = 0;
   for (size_t n = 0; n < nn; n++) {
     ncost[n] = net_cost(int(n), bb[n]);
@@ -1965,7 +1981,7 @@ double Placer::eval_delta(Worker &w) {
           int n = m.an[k];
           if (w.lph[n] != w.phase) {
             bb_full(n, w.lbb[n], &w);
-            w.lcost[n] = net_cost(n, w.lbb[n]);
+            w.lcost[n] = net_cost(n, w.lbb[n], &w);
             w.lph[n] = w.phase;
           }
         }
@@ -1997,7 +2013,7 @@ double Placer::eval_delta(Worker &w) {
         if (w.par) {
           if (w.lph[n] != w.phase) {
             bb_full(n, w.lbb[n], &w);
-            w.lcost[n] = net_cost(n, w.lbb[n]);
+            w.lcost[n] = net_cost(n, w.lbb[n], &w);
             w.lph[n] = w.phase;
           }
           w.tbb[t] = w.lbb[n];
@@ -2072,7 +2088,7 @@ double Placer::eval_delta(Worker &w) {
     int n = w.touched[t];
     if (w.tfull[t])
       bb_full(n, w.tbb[t], &w);
-    w.tcost[t] = net_cost(n, w.tbb[t]);
+    w.tcost[t] = net_cost(n, w.tbb[t], &w);
     d += w.tcost[t] - w.tocost[t];
   }
   return d;
@@ -2382,6 +2398,11 @@ bool Placer::propose_chain_swap(Worker &w, int a, int r) {
       continue;
     const auto &cb = m.chains[d];
     int hb = cb[0];
+    // Parallel phase: another worker's chain is moving under us; its
+    // position and shape must not be read (Q1: this made 4-thread placement
+    // depend on thread timing).
+    if (w.par && owner[hb] != w.id)
+      continue;
     if (std::abs(px[hb] - px[ha]) > r || std::abs(py[hb] - py[ha]) > r || !movable[hb] ||
         pz[hb] != pz[ha] || cmode[d] != cmode[c] || cmode[c] == 3) // same head slot and shape: both stay legal
       continue;
@@ -2818,6 +2839,12 @@ Result Placer::run() {
   ncost.assign(nn, 0);
   crit.assign(nn, 0.f);
   wfac.assign(nn, 1.f);
+  pdrv.assign(nn, -1);
+  for (size_t n = 0; n < nn; n++) {
+    const qcv::Net &N = m.nl.nets[size_t(m.net_raw[n])];
+    if (N.dkind == DriverKind::CELL)
+      pdrv[n] = m.cell_atom[m.nl.pins[N.driver].cell];
+  }
   if (in.sta) {
     have_sta = true;
     for (const StaNet &s : in.sta->nets) {

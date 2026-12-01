@@ -22,6 +22,7 @@ const Command commands[] = {
     {"clocks", qcv::cmd_clocks, "clock buffers onto global clock muxes; .pin file (build's step 3)"},
     {"route", qcv::cmd_route, "placement -> routing (.route)             [K4, stub]"},
     {"sta", qcv::cmd_sta, "timing analysis (.sta)                    [K5, stub]"},
+    {"dup", qcv::cmd_dup, "duplicate drivers of critical high-fanout nets (netlist -> netlist) [Q1]"},
     {"asm", qcv::cmd_asm, "bitstream assembly (.rbf)                 [K6, stub]"},
     {"drc", qcv::cmd_drc, "bitstream design rule check               [K6, stub]"},
     {"bitsim", qcv::cmd_bitsim, "simulate the bitstream against the RTL     [K6, stub]"},

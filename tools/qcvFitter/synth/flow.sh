@@ -15,6 +15,8 @@
 # Off switches: QCV_NO_BINADD (carry-save trees as before), QCV_NO_DSPSCLR,
 # QCV_NO_TRUEPOL, QCV_NO_OUTREG, QCV_NO_ARITHFOLD; QCV_A1_OFF=1 sets all five,
 # which gives the flow before A1 cell for cell.
+# Q1 (docs/timing.md): QCV_NO_MACCMAP=1 leaves the multi-operand sums that A1's qcv_sumtree
+# did not take to Yosys's generic lowering (LUT ripple adders) instead of carry-save + Sklansky.
 QCV_SYNTH_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 qcv_flow() {
@@ -73,6 +75,12 @@ chtype -set \$mul t:\$__soft_mul
 ${QCV_NO_BINADD:+# }qcv_sumtree -min 3
 ${QCV_NO_BINADD:+# }techmap -map $d/addalu.v a:qcv_binadd
 alumacc
+# qcv (Q1): sums of three or more operands (\$macc, e.g. the curl (a - b) - (c - d)) -> a
+# carry-save layer and one final adder in LUTs as a Sklansky prefix adder (log depth). Left as
+# \$macc they became LUT ripple adders (one LUT level per bit); on carry chains they routed
+# badly (docs/timing.md 3.2)
+${QCV_NO_MACCMAP:+# }maccmap
+${QCV_NO_MACCMAP:+# }techmap -map +/techmap.v -map +/choices/sklansky.v t:\$alu n:*maccmap* %i
 ${QCV_NOIOPAD:+# }iopadmap -bits -outpad MISTRAL_OB I:PAD -inpad MISTRAL_IB O:PAD -toutpad MISTRAL_IO OE:O:PAD -tinoutpad MISTRAL_IO OE:O:I:PAD A:top
 techmap -map +/intel_alm/common/arith_alm_map.v -map +/intel_alm/common/dsp_map.v
 opt

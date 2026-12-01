@@ -47,6 +47,12 @@ struct Options {
   double rlim0 = 0;             // initial range limit (0: from t0_scale and the region size)
   double timing_weight = 1.0;   // cost multiplier 1 + w * crit^e on a net's wirelength
   double crit_exp = 8.0;        // final criticality exponent (ramps from 1)
+  // Q1 (docs/timing.md): on nets with at least star_fanout pins, also cost the
+  // driver's distance to the far edges of the net's box (its longest
+  // connection), weighted star_weight * timing_weight * crit^e. HPWL alone
+  // does not see where a high-fanout driver sits inside its box.
+  double star_weight = 0.0;
+  int star_fanout = 16;
   double cong_weight = 1.0;     // cost multiplier 1 + w * mean penalty over the net's box
   double cong_target = 1.5;     // utilisation relative to the mean above which a tile is penalised
   double lab_swap_prob = 0.1;   // E2: share of moves that swap whole LAB contents

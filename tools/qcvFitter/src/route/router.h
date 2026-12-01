@@ -44,6 +44,21 @@ struct Problem {
   std::vector<Region> regions;
 };
 
+struct NetResult;
+
+// Timing feedback between iterations (Options::timing with a hook): the
+// router passes the current trees and asks for new criticalities per sink.
+// `changed` lists the nets whose trees differ from the previous call (all
+// nets on the first call). `iter` is the iteration just finished, 0 before
+// the first. Return false to keep the old criticalities. Implemented by
+// flow::StaRouteHook (src/flow/route_timing.h) with the K5 timing analysis.
+class TimingHook {
+public:
+  virtual ~TimingHook() = default;
+  virtual bool update(int iter, const std::vector<NetResult> &nets, const std::vector<uint32_t> &changed,
+                      std::vector<std::vector<float>> &crit) = 0;
+};
+
 struct Options {
   int threads = 16;
   int max_iters = 200;
@@ -55,11 +70,26 @@ struct Options {
   int bb_margin = 10;       // bounding box margin in tiles, at the start
   int bb_margin_max = 12;   // grown by one each time a connection is rerouted for congestion
   int hot_radius = 0;       // also rip up connections through tiles within this distance of an overused node (-1: off)
-  int hot_after = 4;        // from this iteration on
+  int hot_after = 4;        // from this iteration on; -1: from the first iteration whose overuse fell by less than hot_stall
+  float pres_crit = 2.f;    // with timing: connections at least this critical see the present-congestion factor capped (2 = off) ...
+  float pres_crit_cap0 = 10.f; // ... at this after timing_dense iterations, growing by pres_crit_growth per iteration
+  float pres_crit_growth = 1.1f;
+  float hot_crit = 2.f;     // with timing: connections at least this critical are not ripped up for hot tiles (2 = off)
+  float hot_frac = 1.0f;    // share of the hot-tile connections ripped up per iteration (by a hash of connection and iteration)
+  float hot_stall = 0.2f;   // (hot_after -1) relative drop in overused nodes below which the overuse counts as stalled
+  int timing_dense = 8;     // with a hook: every iteration up to this one, then every timing_every-th
   int big_tree = 1000;      // trees larger than this start each search near the sink
   float other_h = 0.1f;     // A* estimate per tile for targets other than GOUT (clock inputs, node sinks)
   bool timing = false;      // use criticalities: cost = (1-c) congestion + c delay
   float delay_norm = 1.0f / 200; // ps -> cost units for the delay term
+  float crit_max = 0.99f;   // criticalities are capped here, so congestion always counts a little
+  float crit_max_tail = 0.99f; // ... and here after timing_dense iterations (the congestion end game)
+  TimingHook *hook = nullptr; // timing feedback (with timing); null: the sinks' fixed criticalities
+  int timing_every = 1;     // call the hook after every N-th iteration after timing_dense (and before the first)
+  int timing_until = 1000000; // ... up to this iteration
+  bool force_tail = false;  // forced timing reroutes also after timing_dense (and up to 3 rounds once legal)
+  float crit_reroute = 0.8f; // after a timing update, reroute connections at least this critical ...
+  float slack_reroute = 1.1f; // ... whose routed delay exceeds this times the delay lookahead's estimate
   long max_expand = 3000000; // per search
   bool verbose = true;
   int report_max = 40;      // overused nodes listed on failure
@@ -73,6 +103,8 @@ struct IterStat {
   size_t unrouted;    // connections without a route after it
   double secs;        // wall time of the iteration
   float pres;
+  double timing_secs = 0; // of which in the timing hook
+  size_t timing_rerouted = 0; // connections ripped up for timing before it
 };
 
 struct NetResult {
@@ -109,6 +141,19 @@ struct Context {
   Lookahead la;
   std::unique_ptr<DelayModel> delay;
   std::vector<float> base_cost; // per rnode type
+  // Timing-driven routing: per-node delays from `d` (replaces `delay`) and a
+  // second lookahead over them (delay to the target, ps), cached like `la`.
+  void enable_timing(std::unique_ptr<DelayModel> d, const std::string &model, int threads);
+  Lookahead la_delay;
+  std::vector<float> type_delay; // per rnode type: the smallest node delay of that type (lookahead costs)
+  // Both lookaheads interleaved (one cache line per query): {congestion, delay}.
+  struct LA2 {
+    float c, d;
+  };
+  std::vector<LA2> la2;
+  const LA2 &h2(CV::rnode_type_t t, int dx, int dy) const {
+    return la2[(size_t(t) * Lookahead::DIM + size_t(dx + Lookahead::OFF)) * Lookahead::DIM + size_t(dy + Lookahead::OFF)];
+  }
 };
 
 Result route(Context &ctx, const Problem &p, const Options &o);

@@ -219,6 +219,47 @@ void Sta::route_delays(DelayModel &model, const RouteFile &route, const std::vec
 
 // ------------------------------------------------------------------ net sink delays
 
+std::vector<int64_t> Sta::pin_slacks(int32_t net, const std::vector<PortNode> &pins) const {
+  std::vector<int64_t> r(pins.size(), INT64_MAX);
+  std::vector<uint8_t> hit(pins.size(), 0);
+  int64_t worst = INT64_MAX;
+  if (net < 0 || size_t(net) >= nl_.nets.size())
+    return r;
+  const Net &n = nl_.nets[size_t(net)];
+  for (uint32_t k = n.sink_begin; k < n.sink_end; k++) {
+    uint32_t sp = nl_.sinks[k];
+    if (sp >= nl_.pins.size())
+      continue;
+    int64_t sl = node_slack(sp);
+    worst = std::min(worst, sl);
+    const Pin &p = nl_.pins[sp];
+    const Cell &sc = nl_.cells[p.cell];
+    int32_t ss = cell_site_[p.cell];
+    if (ss < 0)
+      continue;
+    const Site &s = sites_[size_t(ss)];
+    const std::string &port = nl_.port_names[p.port];
+    bool alm = is_alm_bt(s.bt);
+    bool ctrl = sc.kind == CellKind::FF && (port == "ENA" || port == "SCLR" || port == "SLOAD" || port == "ACLR" || port == "CLK");
+    for (size_t i = 0; i < pins.size(); i++) {
+      const PortNode &pn = pins[i];
+      if (pn.x != s.x || pn.y != s.y)
+        continue;
+      if (alm && is_alm_bt(pn.bt)) {
+        if (ctrl ? !is_lab_wide(pn.port.pt) : (pn.bindex != s.z || phys_class(pn.port.pt) < 0))
+          continue;
+      } else if (pn.bt != s.bt)
+        continue;
+      hit[i] = 1;
+      r[i] = std::min(r[i], sl);
+    }
+  }
+  for (size_t i = 0; i < pins.size(); i++)
+    if (!hit[i])
+      r[i] = worst;
+  return r;
+}
+
 void Sta::sink_delay(DelayModel &model, int32_t net, uint32_t sink_pin, int32_t &dmax, int32_t &dmin, int &phys) {
   const Pin &sp = nl_.pins[sink_pin];
   const Cell &sc = nl_.cells[sp.cell];

@@ -124,10 +124,26 @@ public:
   // re-propagate only the affected cone. Same result as analyse().
   void update_nets(DelayModel &model, const RouteFile &route, const std::vector<int32_t> &nets);
 
+  // Worst setup slack (ps, INT64_MAX if unconstrained) at each of `pins`,
+  // route pins of netlist net `net`: over the netlist sink pins of that net
+  // that sit behind the pin (the matching of sink_delay; ALM data inputs by
+  // ALM, so it does not depend on which exchangeable input was chosen). A
+  // pin no sink matches gets the net's worst slack. For the router.
+  std::vector<int64_t> pin_slacks(int32_t net, const std::vector<PortNode> &pins) const;
+  // Largest setup relationship (the criticality reference) and worst slack over all clocks.
+  int64_t crit_ref() const { return crit_ref_; }
+  int64_t worst_slack() const;
+
   StaFile result(int npaths) const;
   // Routed delay against the placement estimate over all routed data
   // connections between different tiles: text with fit and correlation.
   std::string estimate_check(DelayModel &model) const;
+  // Diagnosis dump (docs/timing.md): one `C` line per routed data connection
+  // between two placed sites (net, fanout, tiles, routed delay, estimate,
+  // slack) and one `P` line per failing setup endpoint (its worst path split
+  // into routing, cells, carry, blocks, clock skew; LUT levels; the longest
+  // routing hop and its net).
+  std::string diag_dump(DelayModel &model) const;
   std::string report_text(int npaths) const;   // readable path report
   std::string summary_text() const;
 
@@ -205,6 +221,7 @@ public:
   std::vector<uint8_t> net_clock_inv_;
   std::vector<int32_t> ff_clk_max_, ff_clk_min_;  // per cell: clock arrival at its clock pin
   std::vector<ClockDef> clocks_;
+  int n_base_clocks_ = -1;           // clocks from the .sdc and PLLs; derived inverted ones follow
   std::vector<std::vector<uint8_t>> cut_;        // [launch][capture] false path between clocks
   std::vector<std::vector<int32_t>> mc_setup_, mc_hold_;  // clock-to-clock multicycles
   // Per routed net: sink route pins with their delays.
