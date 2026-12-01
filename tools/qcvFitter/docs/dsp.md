@@ -307,6 +307,11 @@ and `dsp::rnode_to_pnode` for the reverse.
 2. The 4,608 operand registers with synchronous clears in d204602 (2,176 of
    them also inverted): synthesis or a netlist rewrite, not the pack
    (section 5).
+   A1 (docs/area.md 2.6, 2.4): done in synthesis (`qcv_dsp_sclr`,
+   `qcv_ff_truepol`) where the register's D comes from logic, so the clear
+   merges into the LUT that computes D; d204602 now absorbs 108 operand
+   registers per engine. Where D comes from the MLAB (`h5_k`, `e9_k`) the
+   rewrite would cost a LUT per bit and is left.
 3. docs/asm.md section 1 attributes the six drc findings to HPS wires; they
    were the top DSP blocks' outputs and are gone (section 2.3).
 4. Other DSP modes (9x9 triple, sum of two, 18x18+36, pre-adder, accumulator,
