@@ -604,6 +604,16 @@ struct Packer {
     return k;
   }
 
+  // The net a half puts on its output: the cell's (or folded inverter's)
+  // output, or a route-through LUT's single input.
+  static bool half_drives(const ProtoHalf &H, int32_t d) {
+    if (d < NET_FIRST_REAL)
+      return false;
+    if (H.rt)
+      return H.mask == 2 && H.in.size() == 1 && H.in[0] == d;
+    return H.cell >= 0 && H.out == d;
+  }
+
   bool try_pin_slot(int ai, uint32_t ff) {
     if (alm_arith[ai] && !opt.chain_fill)
       return false;
@@ -614,7 +624,11 @@ struct Packer {
       if (p.ff[i] >= 0)
         continue;
       p.ff[i] = int32_t(ff);
-      p.ffpin[i] = true;
+      // A register whose D is what its half already computes (a second
+      // register on the same net, e.g. a sign-extension copy) takes the
+      // half's output, not another copy of the net on the pin path: asm
+      // derives L for it, and the pin stays free.
+      p.ffpin[i] = !half_drives(p.h[i / 2], pin(ff, "DATAIN"));
       if (legal(p) && chain_window_ok(ai, p)) {
         alm_of[ff] = ai;
         ff_done[ff] = 1;
@@ -828,7 +842,7 @@ struct Packer {
               t.h[h] = rt;
               t.ffpin[i] = false;
             } else {
-              t.ffpin[i] = true;
+              t.ffpin[i] = !half_drives(t.h[h], d); // same net as the half's output: take it there
             }
             if (legal(t)) {
               cur = t;
